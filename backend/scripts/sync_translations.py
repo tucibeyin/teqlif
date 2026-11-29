@@ -108,7 +108,9 @@ async def sync() -> None:
         print("[sync_translations] Redis i18n cache temizlendi")
 
         # Warm-up: pack'leri hemen Redis'e yaz — lazy rebuild beklenmez
-        _CACHE_TTL = 3600
+        # i18n.py lazy rebuild ile aynı TTL (90000s ≈ 25h); 3600 kullanmak
+        # hiç aktif olmayan dillerin (ör. de) 1 saatte silinmesine yol açıyor
+        _CACHE_TTL = 90000
         warmed: list[str] = []
         for lang, pack in packs.items():
             packed = json.dumps(pack, ensure_ascii=False)
