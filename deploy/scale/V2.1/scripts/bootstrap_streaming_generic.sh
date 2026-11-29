@@ -147,17 +147,17 @@ EOF
 }
 
 install_certbot() {
-    apt-get install -y -qq certbot
+    apt-get install -y -qq certbot python3-certbot-nginx
 }
 
 install_nginx() {
     log_step "nginx"
     apt-get install -y -qq nginx
-    systemctl stop nginx   # certbot --standalone için portu boşalt
+    systemctl start nginx
     # nginx config: manuel adım — bootstrap sonrası:
-    #   certbot certonly --standalone -d <live-domain>.teqlif.com
+    #   certbot certonly --nginx -d <live-domain>.teqlif.com
     #   cp nginx.conf + conf.d/livekit.conf → /etc/nginx/
-    #   systemctl start nginx
+    #   systemctl reload nginx
     log_ok "nginx kuruldu (config manuel adım — bootstrap tamamlandı bölümüne bak)"
 }
 

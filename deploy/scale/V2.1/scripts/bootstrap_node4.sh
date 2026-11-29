@@ -58,10 +58,9 @@ main() {
     print_summary "${NODE_ID}" "${WG_IP}" \
         "wg_mesh_apply.sh çalıştır" \
         "wg-quick up wg0 && systemctl enable wg-quick@wg0" \
-        "certbot certonly --standalone -d stream4.teqlif.com (TURN cert)" \
-        "certbot certonly --standalone -d live1.teqlif.com (LiveKit TLS cert)" \
+        "certbot certonly --nginx -d stream4.teqlif.com (TURN cert)" \
+        "certbot certonly --nginx -d live1.teqlif.com (LiveKit TLS cert)" \
         "systemctl start haproxy" \
-        "systemctl start nginx" \
         "systemctl start teqlif-livekit"
 }
 
@@ -106,7 +105,9 @@ setup_livekit() {
 }
 
 install_certbot() {
-    apt-get install -y -qq certbot
+    log_step "Certbot"
+    apt-get install -y -qq certbot python3-certbot-nginx
+    log_ok "Certbot kuruldu"
 }
 
 setup_certbot_hook() {
@@ -123,7 +124,7 @@ setup_certbot_hook() {
 install_nginx() {
     log_step "nginx"
     apt-get install -y -qq nginx
-    systemctl stop nginx   # certbot --standalone için portu boşalt
+    systemctl start nginx
     log_ok "nginx kuruldu"
 }
 
