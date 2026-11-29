@@ -73,11 +73,13 @@ async def release_pending_earnings_task(ctx: dict) -> None:
                         RETURNING user_id, delta_teqlik
                     ),
                     gift_update AS (
-                        UPDATE gift_events
+                        UPDATE gift_events ge
                         SET payout_status = 'released',
                             released_at   = NOW()
-                        WHERE payout_status = 'pending'
-                          AND sent_at <= :cutoff
+                        FROM wallet_update wu
+                        WHERE ge.payout_status = 'pending'
+                          AND ge.sent_at <= :cutoff
+                          AND ge.receiver_id = wu.user_id
                         RETURNING 1
                     )
                     SELECT
