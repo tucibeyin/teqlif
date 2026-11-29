@@ -23,8 +23,8 @@ class InputSanitizationMiddleware(BaseHTTPMiddleware):
         if request.url.path.startswith('/static'):
             return await call_next(request)
 
-        # Skip health check (uptime monitors)
-        if request.url.path == '/api/health':
+        # Skip health check and Prometheus metrics (internal monitoring)
+        if request.url.path in ('/api/health', '/metrics'):
             return await call_next(request)
 
         # Get client IP

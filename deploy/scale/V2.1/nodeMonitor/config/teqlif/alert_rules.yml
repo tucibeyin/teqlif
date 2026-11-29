@@ -85,7 +85,8 @@ groups:
           description: "PgBouncer {{ $labels.database }}/{{ $labels.user }} havuzunda boş bağlantı yok — yeni sorgular bloke olabilir."
 
       - alert: RedisMemoryHigh
-        expr: redis_memory_used_bytes / redis_memory_max_bytes * 100 > 85
+        # redis_memory_max_bytes=0 sınırsız (unlimited) demek; sıfıra bölmeyi önle
+        expr: redis_memory_max_bytes > 0 and redis_memory_used_bytes / redis_memory_max_bytes * 100 > 85
         for: 5m
         labels:
           severity: warning
