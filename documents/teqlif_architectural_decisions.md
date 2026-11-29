@@ -1178,7 +1178,9 @@ sudo teqlif-restart          # node'u otomatik algılar, git pull + pip sync + r
 sudo teqlif-restart --livekit  # node3/node4: LiveKit'i de yeniden başlatır
 ```
 
-`teqlif-restart` sırası: git pull (tucibeyin kullanıcısıyla) → requirements değişmişse pip install → alembic upgrade head (ExecStartPre) → sync_main.py (ExecStartPre) → servis restart → son loglar.
+`teqlif-restart` sırası: git pull (tucibeyin kullanıcısıyla) → requirements değişmişse pip install → alembic upgrade head → sync_main.py → servis restart → son loglar.
+
+Servis dosyasında (`teqlif.service`, `teqlif-staging.service`) `ExecStartPre=alembic upgrade head` tanımlıdır — crash restart veya `git pull` sonrası `teqlif-restart` atlandığında migration otomatik uygulanır (head'deyse no-op). `teqlif-restart`'ın kendi alembic adımını kaldırmak **yasak**: `sync_main.py` migration'dan sonra çalışması gerekir.
 
 ### Tüm Node'larda Toplu Güncelleme
 
