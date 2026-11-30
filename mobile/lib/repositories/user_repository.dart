@@ -42,7 +42,8 @@ class UserRepository {
         headers: headers,
       ),
     );
-    await _cache.clearData(StorageService.cacheBlockedUsers);
+    final _blockKey = StorageService.cacheBlockedUsers;
+    if (_blockKey != null) await _cache.clearData(_blockKey);
   }
 
   // ── Follow list ──────────────────────────────────────────────────────────

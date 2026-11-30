@@ -64,9 +64,11 @@ class RatingsRepository {
         body: jsonEncode({'reply': text}),
       ),
     );
+    final rk1 = StorageService.cacheMyRatingsReceived;
+    final rk2 = StorageService.cacheMyRatingsGiven;
     await Future.wait([
-      _cache.clearData(StorageService.cacheMyRatingsReceived),
-      _cache.clearData(StorageService.cacheMyRatingsGiven),
+      if (rk1 != null) _cache.clearData(rk1),
+      if (rk2 != null) _cache.clearData(rk2),
     ]);
     return true;
   }
@@ -84,9 +86,11 @@ class RatingsRepository {
         }),
       ),
     );
+    final sk1 = StorageService.cacheMyRatingsReceived;
+    final sk2 = StorageService.cacheMyRatingsGiven;
     await Future.wait([
-      _cache.clearData(StorageService.cacheMyRatingsReceived),
-      _cache.clearData(StorageService.cacheMyRatingsGiven),
+      if (sk1 != null) _cache.clearData(sk1),
+      if (sk2 != null) _cache.clearData(sk2),
     ]);
     return true;
   }

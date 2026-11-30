@@ -41,7 +41,8 @@ class NotificationPrefsRepository {
         body: jsonEncode(payload),
       ),
     );
-    await _cache.clearData(StorageService.cacheNotificationSettings);
+    final _prefKey = StorageService.cacheNotificationSettings;
+    if (_prefKey != null) await _cache.clearData(_prefKey);
   }
 }
 

@@ -60,7 +60,8 @@ class SalesViewModel extends AutoDisposeAsyncNotifier<SalesState> {
   }
 
   Future<void> reload() async {
-    await _cache.clearData(StorageService.cacheSales);
+    final _reloadKey = StorageService.cacheSales;
+    if (_reloadKey != null) await _cache.clearData(_reloadKey);
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() => _fetchData());
   }
