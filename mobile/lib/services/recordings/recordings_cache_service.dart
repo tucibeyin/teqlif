@@ -8,8 +8,8 @@ class RecordingsCacheService {
   final CacheService _cache;
   RecordingsCacheService(this._cache);
 
-  // CACHE-02: kullanıcıya özel anahtar; static const → instance getter
-  String get _keyMyRecordings => StorageService.userScopedKey('recordings:my');
+  // CACHE-02: kullanıcıya özel anahtar; ID bilinmiyorsa null → cache atlanır
+  String? get _keyMyRecordings => StorageService.userScopedKey('recordings:my');
   static const _ttlMyRecordings = Duration(minutes: 3);
 
   static const _ttlRecordingUrlFallback     = Duration(minutes: 55);
@@ -28,7 +28,9 @@ class RecordingsCacheService {
   // ── My Recordings (LIFECYCLE, 3 min) ──────────────────────────────────────
 
   List<RecordingItem>? getMyRecordings() {
-    final raw = _cache.getData(_keyMyRecordings);
+    final key = _keyMyRecordings;
+    if (key == null) return null;
+    final raw = _cache.getData(key);
     if (raw == null) return null;
     try {
       return (raw as List)
@@ -41,14 +43,19 @@ class RecordingsCacheService {
   }
 
   Future<void> saveMyRecordings(List<RecordingItem> items) async {
+    final key = _keyMyRecordings;
+    if (key == null) return;
     await _cache.saveData(
-      _keyMyRecordings,
+      key,
       items.map((e) => e.toJson()).toList(),
       ttl: _ttlMyRecordings,
     );
   }
 
-  Future<void> clearMyRecordings() => _cache.clearData(_keyMyRecordings);
+  Future<void> clearMyRecordings() async {
+    final key = _keyMyRecordings;
+    if (key != null) await _cache.clearData(key);
+  }
 
   // ── Recording URL (EPHEMERAL, 55 min) ─────────────────────────────────────
 

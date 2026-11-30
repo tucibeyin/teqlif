@@ -16,8 +16,10 @@ class UserRepository {
 
   // ── Senkron cache okuma — ViewModel build() için ─────────────────────────
 
-  dynamic getCachedBlockedUsers() =>
-      _cache.getWithStaleness(StorageService.cacheBlockedUsers)?.data;
+  dynamic getCachedBlockedUsers() {
+    final k = StorageService.cacheBlockedUsers;
+    return k != null ? _cache.getWithStaleness(k)?.data : null;
+  }
 
   dynamic getCachedFollowList(int userId, FollowListType type) =>
       _cache.getWithStaleness(_followKey(userId, type))?.data;

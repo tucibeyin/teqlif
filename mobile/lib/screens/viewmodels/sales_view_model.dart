@@ -35,7 +35,8 @@ class SalesViewModel extends AutoDisposeAsyncNotifier<SalesState> {
   @override
   FutureOr<SalesState> build() async {
     // SWR: cache varsa hemen göster, arka planda taze veri çek
-    final cached = _cache.getWithStaleness(StorageService.cacheSales);
+    final _salesKey = StorageService.cacheSales;
+    final cached = _salesKey != null ? _cache.getWithStaleness(_salesKey) : null;
     if (cached != null) {
       final cachedState = SalesState(
         sales: List<Map<String, dynamic>>.from(
@@ -50,7 +51,8 @@ class SalesViewModel extends AutoDisposeAsyncNotifier<SalesState> {
 
   Future<SalesState> _fetchData() async {
     final sales = await ref.read(authServiceProvider).getMySales();
-    await _cache.saveData(StorageService.cacheSales, sales,
+    final _salesKey2 = StorageService.cacheSales;
+    if (_salesKey2 != null) await _cache.saveData(_salesKey2, sales,
         ttl: const Duration(minutes: 3));
     final categories = state.valueOrNull?.categories;
     final filter = state.valueOrNull?.filter ?? const ListingFilterState();

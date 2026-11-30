@@ -15,8 +15,10 @@ class NotificationPrefsRepository {
 
   // ── Senkron cache okuma ──────────────────────────────────────────────────
 
-  dynamic getCached() =>
-      _cache.getWithStaleness(StorageService.cacheNotificationSettings)?.data;
+  dynamic getCached() {
+    final k = StorageService.cacheNotificationSettings;
+    return k != null ? _cache.getWithStaleness(k)?.data : null;
+  }
 
   // ── Query ────────────────────────────────────────────────────────────────
 

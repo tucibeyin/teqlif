@@ -15,11 +15,15 @@ class RatingsRepository {
 
   // ── Senkron cache okuma ──────────────────────────────────────────────────
 
-  dynamic getCachedReceived() =>
-      _cache.getWithStaleness(StorageService.cacheMyRatingsReceived)?.data;
+  dynamic getCachedReceived() {
+    final k = StorageService.cacheMyRatingsReceived;
+    return k != null ? _cache.getWithStaleness(k)?.data : null;
+  }
 
-  dynamic getCachedGiven() =>
-      _cache.getWithStaleness(StorageService.cacheMyRatingsGiven)?.data;
+  dynamic getCachedGiven() {
+    final k = StorageService.cacheMyRatingsGiven;
+    return k != null ? _cache.getWithStaleness(k)?.data : null;
+  }
 
   // ── Queries ──────────────────────────────────────────────────────────────
 

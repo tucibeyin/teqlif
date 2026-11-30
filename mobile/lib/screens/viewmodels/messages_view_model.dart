@@ -143,7 +143,8 @@ class MessagesTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
 
     final myUserId = StorageService.currentUserIdSync;
 
-    final result = _cache.getWithStaleness(StorageService.cacheMessages);
+    final _msgKey = StorageService.cacheMessages;
+    final result = _msgKey != null ? _cache.getWithStaleness(_msgKey) : null;
     final cached = result?.data;
 
     Future.microtask(() => load(silent: true));
@@ -165,7 +166,8 @@ class MessagesTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
 
     try {
       final data = await ref.read(notificationServiceProvider).getConversations();
-      await _cache.saveData(StorageService.cacheMessages, data, ttl: _kConvCacheTtl);
+      final _msgKey2 = StorageService.cacheMessages;
+      if (_msgKey2 != null) await _cache.saveData(_msgKey2, data, ttl: _kConvCacheTtl);
       state = AsyncValue.data(state.value!.copyWith(
         conversations: data,
         loading: false,
@@ -221,7 +223,8 @@ class MessagesTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
     }
     updated..removeAt(idx)..insert(0, conv);
     state = AsyncValue.data(currentState.copyWith(conversations: updated));
-    _cache.saveData(StorageService.cacheMessages, updated, ttl: _kConvCacheTtl).ignore();
+    final _msgKey3 = StorageService.cacheMessages;
+    if (_msgKey3 != null) _cache.saveData(_msgKey3, updated, ttl: _kConvCacheTtl).ignore();
   }
 
   /// İlk [_kPreWarmCount] konuşmayı arka planda cache'ler.
@@ -287,7 +290,8 @@ class NotificationsTabViewModel extends AutoDisposeAsyncNotifier<NotificationsUi
     _sub = PushNotificationService.notificationStream.stream.listen((_) => load(silent: true).ignore());
     ref.onDispose(() => _sub?.cancel());
 
-    final result = _cache.getWithStaleness(StorageService.cacheNotifications);
+    final _notifKey = StorageService.cacheNotifications;
+    final result = _notifKey != null ? _cache.getWithStaleness(_notifKey) : null;
     final cached = result?.data;
 
     Future.microtask(() => load(silent: true));
@@ -306,7 +310,8 @@ class NotificationsTabViewModel extends AutoDisposeAsyncNotifier<NotificationsUi
 
     try {
       final data = await ref.read(notificationServiceProvider).getNotifications();
-      await _cache.saveData(StorageService.cacheNotifications, data, ttl: const Duration(hours: 1));
+      final _notifKey2 = StorageService.cacheNotifications;
+      if (_notifKey2 != null) await _cache.saveData(_notifKey2, data, ttl: const Duration(hours: 1));
       state = AsyncValue.data(state.value!.copyWith(
         notifications: data,
         loading: false,
@@ -328,7 +333,8 @@ class NotificationsTabViewModel extends AutoDisposeAsyncNotifier<NotificationsUi
         notif['is_read'] = true;
         updated[index] = notif;
         state = AsyncValue.data(state.value!.copyWith(notifications: updated));
-        _cache.saveData(StorageService.cacheNotifications, updated, ttl: const Duration(hours: 1)).ignore();
+        final _notifKey3 = StorageService.cacheNotifications;
+        if (_notifKey3 != null) _cache.saveData(_notifKey3, updated, ttl: const Duration(hours: 1)).ignore();
       }
     }
   }
@@ -358,7 +364,8 @@ class RequestsTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
       _wsSub?.cancel();
     });
 
-    final result = _cache.getWithStaleness(StorageService.cacheMessageRequests);
+    final _reqKey = StorageService.cacheMessageRequests;
+    final result = _reqKey != null ? _cache.getWithStaleness(_reqKey) : null;
     final cached = result?.data;
 
     Future.microtask(() => load(silent: true));
@@ -377,7 +384,8 @@ class RequestsTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
     }
     try {
       final data = await ref.read(notificationServiceProvider).getMessageRequests();
-      await _cache.saveData(StorageService.cacheMessageRequests, data, ttl: const Duration(hours: 1));
+      final _reqKey2 = StorageService.cacheMessageRequests;
+      if (_reqKey2 != null) await _cache.saveData(_reqKey2, data, ttl: const Duration(hours: 1));
       state = AsyncValue.data(state.value!.copyWith(
         conversations: data,
         loading: false,
