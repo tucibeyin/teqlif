@@ -638,7 +638,7 @@ class _StreamerAvatarCard extends ConsumerWidget {
                                 cacheManager: TeqlifCacheManager(),
                                 memCacheWidth: 400,
                                 fit: BoxFit.cover,
-                                alignment: Alignment.topCenter,
+                                alignment: Alignment.center,
                                 width: double.infinity,
                                 height: double.infinity,
                                 placeholder: (_, _) => _AvatarInitial(

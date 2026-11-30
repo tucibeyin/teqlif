@@ -18,6 +18,12 @@ class AccountInfoViewModel extends AutoDisposeAsyncNotifier<AccountInfoState> {
   @override
   FutureOr<AccountInfoState> build() async {
     final u = await ref.read(authServiceProvider).me();
+    // Sync verification state to "Ayarlarım": if the provider was disposed while
+    // the user confirmed phone in a browser, reload() never ran, so fire from build() too.
+    eventBus.fire(UserVerificationChangedEvent(
+      emailVerified: u.isVerified,
+      phoneVerified: u.phoneVerified,
+    ));
     return AccountInfoState(user: {
       'id': u.id,
       'email': u.email,
