@@ -65,7 +65,7 @@ class StreamerAvatarCard extends ConsumerWidget {
                                 memCacheWidth: 400,
                                 imageUrl: imageUrl,
                                 fit: BoxFit.cover,
-                                alignment: Alignment.topCenter,
+                                alignment: Alignment.center,
                                 width: double.infinity,
                                 height: double.infinity,
                                 placeholder: (_, _) => _AvatarInitial(initial: initial, context: context),
