@@ -36,32 +36,33 @@ class StorageService {
 
   // ── Cache key yardımcısı (CACHE-02) ──────────────────────────────────────
   /// Aktif kullanıcının ID'siyle namespace'lenmiş api_cache anahtarı döner.
-  /// Login öncesi (token yüklenmemiş) 'anon' kullanır; bu durum hassas veri
-  /// içermez çünkü auth gerektiren endpoint'ler login sonrası çağrılır.
-  static String userScopedKey(String baseKey) {
-    final uid = currentUserIdSync ?? 'anon';
+  /// Kullanıcı ID'si henüz yüklenmemişse null döner — SWR doğrudan HTTP fetch
+  /// yapar, anon-scoped key altında başka kullanıcının verisi gösterilmez.
+  static String? userScopedKey(String baseKey) {
+    final uid = currentUserIdSync;
+    if (uid == null) return null;
     return 'u_${uid}_$baseKey';
   }
 
   // ── Kasa (Cache) key sabitleri ────────────────────────────────────────────
   // Kullanıcıya özel olanlar static getter — her çağrıda aktif kullanıcı
   // ID'siyle namespace'lenir (CACHE-02). Call site değişmez; Dart syntax aynı.
-  static String get cacheMessages         => userScopedKey('cache_messages');
-  static String get cacheMessageRequests  => userScopedKey('cache_message_requests');
-  static String get cacheNotifications    => userScopedKey('cache_notifications');
-  static const cacheFeed                  = 'cache_feed'; // kullanılmıyor; global tutuldu
-  static String get cacheProfile          => userScopedKey('cache_profile');
-  static String get cacheUserListings     => userScopedKey('cache_user_listings');
-  static String get cacheAuctions         => userScopedKey('cache_auctions');
-  static String get cacheStreams          => userScopedKey('cache_streams');
-  static String get cacheStories          => userScopedKey('cache_stories');
-  static String get cacheMyStories        => userScopedKey('cache_my_stories');
-  static String get cacheSales            => userScopedKey('cache_sales');
-  static String get cacheMyRatingsReceived     => userScopedKey('cache_my_ratings_received');
-  static String get cacheMyRatingsGiven        => userScopedKey('cache_my_ratings_given');
-  static String get cacheNotificationSettings  => userScopedKey('cache_notification_settings');
-  static String get cacheBlockedUsers          => userScopedKey('cache_blocked_users');
-  static String get cacheWalletData            => userScopedKey('user_wallet_data');
+  static String? get cacheMessages         => userScopedKey('cache_messages');
+  static String? get cacheMessageRequests  => userScopedKey('cache_message_requests');
+  static String? get cacheNotifications    => userScopedKey('cache_notifications');
+  static const cacheFeed                   = 'cache_feed'; // kullanılmıyor; global tutuldu
+  static String? get cacheProfile          => userScopedKey('cache_profile');
+  static String? get cacheUserListings     => userScopedKey('cache_user_listings');
+  static String? get cacheAuctions         => userScopedKey('cache_auctions');
+  static String? get cacheStreams          => userScopedKey('cache_streams');
+  static String? get cacheStories          => userScopedKey('cache_stories');
+  static String? get cacheMyStories        => userScopedKey('cache_my_stories');
+  static String? get cacheSales            => userScopedKey('cache_sales');
+  static String? get cacheMyRatingsReceived     => userScopedKey('cache_my_ratings_received');
+  static String? get cacheMyRatingsGiven        => userScopedKey('cache_my_ratings_given');
+  static String? get cacheNotificationSettings  => userScopedKey('cache_notification_settings');
+  static String? get cacheBlockedUsers          => userScopedKey('cache_blocked_users');
+  static String? get cacheWalletData            => userScopedKey('user_wallet_data');
 
 
   /// JWT payload'dan userId ayrıştırır — tek parse noktası.
