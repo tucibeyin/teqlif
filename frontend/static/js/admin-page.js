@@ -141,7 +141,8 @@ async function loadUsers(page) {
         } else {
             statusPills.push('<span class="status-pill" style="background:#10b981;color:#0f172a;">✅ Aktif</span>');
         }
-        if (u.is_premium) statusPills.push('<span class="status-pill" style="background:#f59e0b;color:#0f172a;">⭐ PRO</span>');
+        const _tierPill = { tier1: '⭐ PRO', tier2: '🌟 PRO+', tier3: '💎 PREMIUM', tier4: '👑 PREMIUM+' }[u.user_type];
+        if (_tierPill) statusPills.push(`<span class="status-pill" style="background:#f59e0b;color:#0f172a;">${_tierPill}</span>`);
         if (u.is_shadowbanned) statusPills.push('<span class="status-pill" style="background:#7c3aed;color:white;">👁 Gizli Kısıtlı</span>');
         if (!u.is_verified && !u.deleted_at) statusPills.push('<span class="status-pill" style="background:#f59e0b;color:#0f172a;">✉ Doğrulanmamış</span>');
         return `
@@ -163,7 +164,7 @@ async function loadUsers(page) {
                     data-modal-email="${u.email}"
                     data-modal-active="${u.is_active}"
                     data-modal-shadow="${u.is_shadowbanned}"
-                    data-modal-pro="${u.is_premium}"
+                    data-modal-user-type="${u.user_type || ''}"
                     data-modal-plan="${u.plan_type || 'monthly'}"
                     class="action-btn">Yönet</button>
             </td>
@@ -188,7 +189,9 @@ async function loadUsers(page) {
     }
 }
 
-function openModal(id, un, fn, email, act, shadow, isPro, plan) {
+const _TIER_LABELS = { tier1: 'PRO', tier2: 'PRO+', tier3: 'PREMIUM', tier4: 'PREMIUM+' };
+
+function openModal(id, un, fn, email, act, shadow, userType, plan) {
     currentUserId = id;
     document.getElementById("modal-title").innerText = "@" + un;
     document.getElementById("edit-fullname").value = fn === 'null' ? '' : fn;
@@ -198,10 +201,12 @@ function openModal(id, un, fn, email, act, shadow, isPro, plan) {
     const shadowBtn = document.getElementById("btnToggleShadowban");
     shadowBtn.textContent = shadow ? '👁 Gizli Kısıtlamayı Kaldır' : '👁 Gizli Kısıtlama (Shadowban) Uygula';
     shadowBtn.style.background = shadow ? '#6b7280' : '#7c3aed';
-    const proBtn = document.getElementById("btnTogglePro");
-    proBtn.textContent = isPro ? '⭐ PRO Kaldır' : '⭐ PRO Ver';
-    proBtn.style.background = isPro ? '#6b7280' : '#d97706';
-    document.getElementById("edit-pro-plan").value = plan || 'monthly';
+    const tierLabel = _TIER_LABELS[userType];
+    document.getElementById("current-tier-label").textContent = tierLabel
+        ? `Mevcut: ${tierLabel} (${plan || '—'})`
+        : 'Mevcut: Üyelik yok';
+    document.getElementById("edit-sub-tier").value = userType || 'tier1';
+    document.getElementById("edit-sub-plan").value = plan || 'monthly';
     document.getElementById("user-modal").classList.remove("hidden");
 }
 function closeModal() { document.getElementById("user-modal").classList.add("hidden"); currentUserId = null; }
@@ -220,15 +225,41 @@ async function toggleShadowban() {
     if (res.ok) { const d = await res.json(); alert(`@${d.username} → ${d.is_shadowbanned ? 'Shadowban uygulandı' : 'Shadowban kaldırıldı'}`); closeModal(); loadUsers(); }
 }
 
-async function togglePro() {
+async function grantSubscription() {
     if (!currentUserId) return;
-    const plan = document.getElementById("edit-pro-plan").value || 'monthly';
-    const res = await fetch(`/api/admin-data/users/${currentUserId}/toggle-pro`, { 
-        method: 'POST', 
+    const userType = document.getElementById("edit-sub-tier").value;
+    const planType = document.getElementById("edit-sub-plan").value;
+    const res = await fetch(`/api/admin-data/users/${currentUserId}/grant-subscription`, {
+        method: 'POST',
         headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan_type: plan })
+        body: JSON.stringify({ user_type: userType, plan_type: planType }),
     });
-    if (res.ok) { const d = await res.json(); alert(`@${d.username} → ${d.is_premium ? '⭐ PRO verildi' : 'PRO kaldırıldı'}`); closeModal(); loadUsers(); }
+    if (res.ok) {
+        const d = await res.json();
+        const label = _TIER_LABELS[d.user_type] || d.user_type;
+        alert(`@${d.username} → ${label} (${d.plan_type}) verildi`);
+        closeModal(); loadUsers();
+    } else {
+        const err = await res.json().catch(() => ({}));
+        alert(`Hata: ${err.detail || res.status}`);
+    }
+}
+
+async function revokeSubscription() {
+    if (!currentUserId) return;
+    if (!confirm('Bu kullanıcının üyeliğini kaldırmak istediğinizden emin misiniz?')) return;
+    const res = await fetch(`/api/admin-data/users/${currentUserId}/revoke-subscription`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+    });
+    if (res.ok) {
+        const d = await res.json();
+        alert(`@${d.username} → Üyelik kaldırıldı`);
+        closeModal(); loadUsers();
+    } else {
+        const err = await res.json().catch(() => ({}));
+        alert(`Hata: ${err.detail || res.status}`);
+    }
 }
 
 async function submitPasswordReset() {
@@ -577,7 +608,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // User modal
     document.getElementById('btnCloseEditModal')?.addEventListener('click', closeModal);
     document.getElementById('btnSubmitUserUpdate')?.addEventListener('click', submitUserUpdate);
-    document.getElementById('btnTogglePro')?.addEventListener('click', togglePro);
+    document.getElementById('btnGrantSub')?.addEventListener('click', grantSubscription);
+    document.getElementById('btnRevokeSub')?.addEventListener('click', revokeSubscription);
     document.getElementById('btnToggleShadowban')?.addEventListener('click', toggleShadowban);
     document.getElementById('btnSoftDeleteUser')?.addEventListener('click', () => { if (currentUserId) deleteUser(currentUserId, (document.getElementById('modal-title')?.innerText || '').replace('@','')); });
     document.getElementById('btnPurgeUser')?.addEventListener('click', () => { if (currentUserId) purgeUser(currentUserId, (document.getElementById('modal-title')?.innerText || '').replace('@','')); });
@@ -597,7 +629,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Event delegation — dynamic table buttons
     document.getElementById('user-table-body')?.addEventListener('click', e => {
         const openBtn = e.target.closest('[data-open-modal]');
-        if (openBtn) { openModal(Number(openBtn.dataset.openModal), openBtn.dataset.modalUn, openBtn.dataset.modalFn, openBtn.dataset.modalEmail, openBtn.dataset.modalActive === 'true', openBtn.dataset.modalShadow === 'true', openBtn.dataset.modalPro === 'true', openBtn.dataset.modalPlan); return; }
+        if (openBtn) { openModal(Number(openBtn.dataset.openModal), openBtn.dataset.modalUn, openBtn.dataset.modalFn, openBtn.dataset.modalEmail, openBtn.dataset.modalActive === 'true', openBtn.dataset.modalShadow === 'true', openBtn.dataset.modalUserType || '', openBtn.dataset.modalPlan); return; }
     });
 
     document.getElementById('stream-table-body')?.addEventListener('click', e => {

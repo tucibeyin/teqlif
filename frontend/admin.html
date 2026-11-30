@@ -650,13 +650,21 @@
             <button id="btnSubmitUserUpdate">Kaydet</button>
 
             <div class="divider"></div>
-            <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:0 0 4px;">PRO Üyelik</p>
-            <select id="edit-pro-plan" style="margin-bottom: 8px;">
-                <option value="monthly">Aylık</option>
-                <option value="yearly">Yıllık</option>
+            <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:0 0 6px;">Üyelik Yönetimi</p>
+            <p id="current-tier-label" style="font-size:0.8rem;color:#94a3b8;margin:0 0 10px;"></p>
+            <select id="edit-sub-tier" style="margin-bottom:8px;">
+                <option value="tier1">⭐ PRO</option>
+                <option value="tier2">🌟 PRO+</option>
+                <option value="tier3">💎 PREMIUM</option>
+                <option value="tier4">👑 PREMIUM+</option>
+            </select>
+            <select id="edit-sub-plan" style="margin-bottom:8px;">
+                <option value="monthly">Aylık (30 gün)</option>
+                <option value="yearly">Yıllık (365 gün)</option>
                 <option value="lifetime">Ömür Boyu</option>
             </select>
-            <button id="btnTogglePro">⭐ PRO Ver</button>
+            <button id="btnGrantSub" style="background:#d97706;">⭐ Üyelik Ver</button>
+            <button id="btnRevokeSub" style="background:#6b7280;margin-top:6px;">✕ Üyeliği Kaldır</button>
 
             <div class="divider"></div>
             <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:0 0 4px;">Gizli Kısıtlama</p>
@@ -699,6 +707,6 @@
         </div>
     </div>
 
-    <script src="/static/js/admin-page.js?v=18"></script>
+    <script src="/static/js/admin-page.js?v=19"></script>
 </body>
 </html>

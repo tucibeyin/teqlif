@@ -26,7 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.exceptions import ForbiddenException, NotFoundException, BadRequestException, ConflictException
 from app.core.logger import get_logger, capture_exception
 from app.constants import ws_types as WS
-from app.services.subscription.tier import TIER_1, TIER_STANDARD
+from app.services.subscription.tier import TIER_1, TIER_2, TIER_3, TIER_4, TIER_STANDARD, SUBSCRIPTION_TIERS
 
 logger = get_logger(__name__)
 
@@ -229,27 +229,77 @@ async def update_user_info(user_id: int, data: AdminUserUpdate, db: AsyncSession
         pass
     return {"message": "Updated successfully."}
 
-class ToggleProRequest(BaseModel):
-    plan_type: Optional[str] = None
+_PLAN_DURATIONS: dict[str, timedelta | None] = {
+    "monthly":  timedelta(days=30),
+    "yearly":   timedelta(days=365),
+    "lifetime": None,
+}
 
-@router.post("/users/{user_id}/toggle-pro")
-async def toggle_pro(
+_TIER_LABELS: dict[str, str] = {
+    TIER_1: "PRO",
+    TIER_2: "PRO+",
+    TIER_3: "PREMIUM",
+    TIER_4: "PREMIUM+",
+}
+
+class GrantSubscriptionRequest(BaseModel):
+    user_type: str   # tier1 | tier2 | tier3 | tier4
+    plan_type: str   # monthly | yearly | lifetime
+
+@router.post("/users/{user_id}/grant-subscription")
+async def grant_subscription(
     user_id: int,
-    req: ToggleProRequest,
+    req: GrantSubscriptionRequest,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(check_admin_access),
+):
+    if req.user_type not in SUBSCRIPTION_TIERS:
+        raise BadRequestException(code="INVALID_TIER")
+    if req.plan_type not in _PLAN_DURATIONS:
+        raise BadRequestException(code="INVALID_PLAN_TYPE")
+
+    user = await db.get(User, user_id)
+    if not user:
+        raise NotFoundException(code="USER_NOT_FOUND")
+
+    duration = _PLAN_DURATIONS[req.plan_type]
+    user.user_type     = req.user_type
+    user.plan_type     = req.plan_type
+    user.sub_expires_at   = datetime.now(timezone.utc) + duration if duration else None
+    user.sub_grace_until  = None
+
+    await db.commit()
+    await invalidate_user_session_cache(user_id)
+    tier_label = _TIER_LABELS.get(req.user_type, req.user_type)
+    logger.info("[ADMIN] %s → %s (%s) granted | admin=%s", user.username, tier_label, req.plan_type, admin.email)
+    return {
+        "user_id":        user_id,
+        "username":       user.username,
+        "user_type":      user.user_type,
+        "plan_type":      user.plan_type,
+        "sub_expires_at": user.sub_expires_at.isoformat() if user.sub_expires_at else None,
+    }
+
+@router.post("/users/{user_id}/revoke-subscription")
+async def revoke_subscription(
+    user_id: int,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(check_admin_access),
 ):
     user = await db.get(User, user_id)
     if not user:
         raise NotFoundException(code="USER_NOT_FOUND")
-    is_now_pro = user.user_type != TIER_1
-    user.user_type = TIER_1 if is_now_pro else TIER_STANDARD
-    user.plan_type = (req.plan_type if req.plan_type else "monthly") if is_now_pro else None
+
+    prev_tier = _TIER_LABELS.get(user.user_type, user.user_type)
+    user.user_type      = TIER_STANDARD
+    user.plan_type      = None
+    user.sub_expires_at  = None
+    user.sub_grace_until = None
+
     await db.commit()
     await invalidate_user_session_cache(user_id)
-    status = "PRO granted" if is_now_pro else "PRO removed"
-    logger.info("[ADMIN] %s → %s | admin=%s", user.username, status, admin.email)
-    return {"user_id": user_id, "username": user.username, "user_type": user.user_type, "plan_type": user.plan_type}
+    logger.info("[ADMIN] %s → subscription revoked (was %s) | admin=%s", user.username, prev_tier, admin.email)
+    return {"user_id": user_id, "username": user.username, "user_type": user.user_type}
 
 @router.post("/users/{user_id}/shadowban")
 async def toggle_shadowban(
