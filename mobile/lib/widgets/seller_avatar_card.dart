@@ -34,6 +34,7 @@ class SellerAvatarCard extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Stack(
+              clipBehavior: Clip.none,
               children: [
                 Container(
                   width: 62,
