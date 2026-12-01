@@ -38,6 +38,8 @@ class CallRoomAdapter {
   StreamSubscription<AudioInterruptionEvent>? _audioInterruptionSub;
   Timer? _peerTimeoutTimer;
   bool _isJoiningRoom = false;
+  // getSettings()['deviceId'] iOS'ta switch sonrası güncellenmeyebilir; flag ile takip et.
+  bool _isFrontCamera = true;
 
   Room? get room => _room;
   bool get isJoiningRoom => _isJoiningRoom;
@@ -631,7 +633,7 @@ class CallRoomAdapter {
       _log('VIDEO', 'switchCamera: SKIPPED | roomNull=${_room == null} videoEnabled=${localVideoEnabled.value}');
       return;
     }
-    _log('VIDEO', 'switchCamera invoked');
+    _log('VIDEO', 'switchCamera invoked | currentFront=$_isFrontCamera');
     try {
       final pub = _room!.localParticipant?.videoTrackPublications
           .firstWhere((p) => p.source == TrackSource.camera);
@@ -639,13 +641,19 @@ class CallRoomAdapter {
         final cameras = await Hardware.instance.videoInputs();
         _log('VIDEO', 'switchCamera | available=${cameras.length}');
         if (cameras.length < 2) return;
-        final currentId = (pub!.track as LocalVideoTrack).mediaStreamTrack.getSettings()['deviceId'] as String?;
-        final next = cameras.firstWhere(
-          (c) => c.deviceId != currentId,
-          orElse: () => cameras.first,
+
+        // getSettings()['deviceId'] iOS'ta switch sonrası stale kalabilir.
+        // _isFrontCamera flag'i ile istenen yönü takip ediyoruz.
+        final wantFront = !_isFrontCamera;
+        final target = cameras.firstWhere(
+          (c) => wantFront
+              ? c.label.toLowerCase().contains('front')
+              : !c.label.toLowerCase().contains('front'),
+          orElse: () => wantFront ? cameras.first : cameras.last,
         );
-        await (pub.track as LocalVideoTrack).switchCamera(next.deviceId);
-        _log('VIDEO', 'switchCamera OK | device=${next.label}');
+        await (pub!.track as LocalVideoTrack).switchCamera(target.deviceId);
+        _isFrontCamera = wantFront;
+        _log('VIDEO', 'switchCamera OK | isFront=$_isFrontCamera device=${target.label}');
       }
     } catch (e) {
       _log('VIDEO', 'switchCamera ERROR | $e');
