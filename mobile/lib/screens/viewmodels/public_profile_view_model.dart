@@ -110,14 +110,29 @@ class PublicProfileViewModel extends AutoDisposeFamilyAsyncNotifier<PublicProfil
   void _emitCachedIfAvailable(PublicProfileArgs arg) {
     final cachedUser = _cache.getWithStaleness(_profileKey(arg.username))?.data;
     if (cachedUser == null) return;
+    final userMap = Map<String, dynamic>.from(cachedUser as Map);
     final cachedListings = _cache.getWithStaleness(_listingsKey(arg.username))?.data;
     final cachedRatings = _cache.getWithStaleness(_ratingsKey(arg.username))?.data;
+
+    // isOwnProfile: cache'deki user id ile giriş yapan kullanıcının id'si karşılaştırılır (sync)
+    final currentUid = StorageService.currentUserIdSync;
+    final cachedUid = userMap['id'];
+    final isOwn = currentUid != null &&
+        cachedUid != null &&
+        cachedUid.toString() == currentUid;
+
     state = AsyncValue.data(PublicProfileState(
-      user: Map<String, dynamic>.from(cachedUser as Map),
+      user: userMap,
       listings: (cachedListings as List?) ?? const [],
       ratingSummary: cachedRatings != null
           ? Map<String, dynamic>.from(cachedRatings as Map)
           : null,
+      // Hassas alanlar cache'deki user datasından okunur —
+      // default değerlerle başlaması yanlış UI durumuna (gizli profil açık, "Ekle" butonu) yol açıyordu.
+      followStatus: isOwn ? 'none' : (userMap['follow_status'] as String? ?? 'none'),
+      isPrivate: isOwn ? false : (userMap['is_private'] as bool? ?? false),
+      isBlocked: isOwn ? false : (userMap['is_blocked'] as bool? ?? false),
+      isOwnProfile: isOwn,
     ));
   }
 
