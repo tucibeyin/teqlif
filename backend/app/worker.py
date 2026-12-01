@@ -77,7 +77,9 @@ async def _agent_ok(ctx: dict, job_name: str) -> None:
     """teqlif-agent watchdog'a 'job çalıştı' sinyali gönderir."""
     try:
         from datetime import datetime, timezone
-        await ctx["redis"].hset(
+        from app.utils.redis_client import get_redis
+        redis = ctx.get("redis") or await get_redis()
+        await redis.hset(
             "teqlif:agent:job_ok", job_name,
             datetime.now(timezone.utc).isoformat()
         )
