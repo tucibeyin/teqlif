@@ -4381,12 +4381,12 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
 
             ch_data = [
                 [
-                    r.user_id,
-                    r.item_id,
-                    r.item_type,
-                    r.interaction_type,
+                    r.user_id or 0,
+                    r.item_id or 0,
+                    r.item_type or "",
+                    r.interaction_type or "",
                     None,  # price_point — PG kolonundan kaldırıldı, CH default kullanılır
-                    r.duration_seconds,
+                    r.duration_seconds or 0,
                     "",  # metadata
                     "",  # subcategory — user_interactions PG tablosunda yok
                     r.created_at.replace(tzinfo=None),
