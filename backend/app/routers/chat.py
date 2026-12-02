@@ -32,6 +32,8 @@ from app.models.user import User
 from app.services.moderation_service import kick_key, mute_key
 from app.services.subscription.tier import has_subscription
 from app.use_cases.chat.chat_utils import (
+    chat_pubsub_listener,  # noqa: F401 — main.py re-export
+    moderation_pubsub_listener,  # noqa: F401 — main.py re-export
     publish_chat,
 )
 from app.use_cases.chat.commands.chat_commands import _SYSTEM_JOIN_THRESHOLD, ChatCommands
