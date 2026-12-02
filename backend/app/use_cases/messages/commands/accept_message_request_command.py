@@ -35,7 +35,7 @@ class AcceptMessageRequestCommand:
             state = await RelationshipStateService.recompute_and_cache(user_a, user_b, rel_session)
         RelationshipStateService.broadcast(state)
 
-        from app.routers.notifications import push_notification
+        from app.services.notification_service import push_notification
 
         await push_notification(
             requester_id,

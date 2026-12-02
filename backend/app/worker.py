@@ -3290,7 +3290,7 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
     from app.models.auction import Auction
     from app.models.listing import Listing
     from app.models.stream import LiveStream
-    from app.routers.notifications import push_notification
+    from app.services.notification_service import push_notification
 
     COSINE_THRESHOLD = 0.40
     MAX_USERS = 200
@@ -3710,7 +3710,7 @@ async def send_budget_match_notifications_task(ctx: dict, listing_id: int) -> No
 
         import asyncio as _asyncio
 
-        from app.routers.notifications import push_notification
+        from app.services.notification_service import push_notification
 
         async def _notify(uid: int) -> None:
             with contextlib.suppress(Exception):
@@ -4216,7 +4216,7 @@ async def hesitation_retarget_task(ctx: dict) -> None:
             return
 
         redis = await get_redis()
-        from app.routers.notifications import push_notification
+        from app.services.notification_service import push_notification
 
         async with AsyncSessionLocal() as db:
             rows = await db.execute(
@@ -4494,7 +4494,7 @@ async def notify_outbid_task(
     restart'ında kaybolmaz.
     """
     try:
-        from app.routers.notifications import push_notification
+        from app.services.notification_service import push_notification
 
         _price_str = f"₺{new_amount:,.0f}".replace(",", ".")
         await push_notification(
@@ -4543,7 +4543,7 @@ async def notify_auction_losers_task(
     was_accepted=False → artırma iptal edildi / teklif kabul edilmedi
     """
     try:
-        from app.routers.notifications import push_notification
+        from app.services.notification_service import push_notification
 
         if bidder_ids is None:
             from sqlalchemy import select
@@ -4619,7 +4619,7 @@ async def check_search_alerts_task(ctx: dict) -> None:
     from app.models.enums import SearchAlertStatus
     from app.models.listing import Listing
     from app.models.search_alert import SearchAlert
-    from app.routers.notifications import push_notification
+    from app.services.notification_service import push_notification
 
     async with AsyncSessionLocal() as db:
         since = datetime.now(UTC) - timedelta(minutes=15)

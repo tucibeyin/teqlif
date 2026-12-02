@@ -278,7 +278,7 @@ async def _apply_airdrops(user_ids: set[int]) -> list[dict]:
 
 async def _send_airdrop_notifications(recipients: list[dict], is_seller: bool = False) -> None:
     """Her alıcıya push bildirimi gönder (batch'ler hâlinde)."""
-    from app.routers.notifications import push_notification
+    from app.services.notification_service import push_notification
 
     _i18n = {
         "title_key": "notifChurnAirdropSeller" if is_seller else "notifChurnAirdropBuyer",

@@ -48,7 +48,7 @@ async def unread_count(
     result = await db.execute(
         select(func.count()).where(
             Notification.user_id == current_user.id,
-            not Notification.is_read,
+            ~Notification.is_read,
             Notification.type != "message",  # DM'ler zaten ayrı sayılıyor
         )
     )
@@ -63,7 +63,7 @@ async def mark_all_read(
 ):
     await db.execute(
         update(Notification)
-        .where(Notification.user_id == current_user.id, not Notification.is_read)
+        .where(Notification.user_id == current_user.id, ~Notification.is_read)
         .values(is_read=True)
     )
     await db.commit()
@@ -183,7 +183,7 @@ async def notifications_ws(websocket: WebSocket):
             result = await db.execute(
                 select(func.count()).where(
                     Notification.user_id == user_id,
-                    not Notification.is_read,
+                    ~Notification.is_read,
                     Notification.type != "message",  # DM'ler zaten ayrı sayılıyor
                 )
             )

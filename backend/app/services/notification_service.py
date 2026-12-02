@@ -179,7 +179,7 @@ async def push_notification(
                 await db.scalar(
                     select(func.count()).where(
                         Notification.user_id == user_id,
-                        not Notification.is_read,
+                        ~Notification.is_read,
                         Notification.type != "message",
                     )
                 )
@@ -191,8 +191,8 @@ async def push_notification(
                 await db.scalar(
                     select(func.count()).where(
                         DirectMessage.receiver_id == user_id,
-                        not DirectMessage.is_read,
-                        not DirectMessage.deleted_for_receiver,
+                        ~DirectMessage.is_read,
+                        ~DirectMessage.deleted_for_receiver,
                     )
                 )
                 or 0
@@ -338,7 +338,7 @@ async def send_message_push(user_id: int, notif: dict) -> None:
             await db.scalar(
                 select(func.count()).where(
                     Notification.user_id == user_id,
-                    not Notification.is_read,
+                    ~Notification.is_read,
                     Notification.type != "message",
                 )
             )
@@ -348,8 +348,8 @@ async def send_message_push(user_id: int, notif: dict) -> None:
             await db.scalar(
                 select(func.count()).where(
                     DirectMessage.receiver_id == user_id,
-                    not DirectMessage.is_read,
-                    not DirectMessage.deleted_for_receiver,
+                    ~DirectMessage.is_read,
+                    ~DirectMessage.deleted_for_receiver,
                 )
             )
             or 0

@@ -60,7 +60,7 @@ class DeleteConversationCommand:
                     .where(
                         DirectMessage.receiver_id == uid,
                         DirectMessage.sender_id == other_user_id,
-                        not DirectMessage.is_read,
+                        ~DirectMessage.is_read,
                     )
                     .values(is_read=True)
                 )

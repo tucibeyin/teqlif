@@ -120,7 +120,7 @@ class LikeService:
         Beğeni eklendiğinde hikaye sahibine push bildirimi gönderilir (öz-beğeni hariç).
         """
 
-        from app.routers.notifications import push_notification
+        from app.services.notification_service import push_notification
 
         # Hikaye + sahip kontrolü
         row = (

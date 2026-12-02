@@ -222,7 +222,7 @@ async def _notify_deactivated(
     user_ids: list[int],
     user_listing_map: dict[int, list[tuple[int, str]]],
 ) -> None:
-    from app.routers.notifications import push_notification
+    from app.services.notification_service import push_notification
 
     async def _notify(user_id: int) -> None:
         listings_data = user_listing_map.get(user_id, [])
@@ -264,7 +264,7 @@ async def _notify_deleted(
     user_ids: list[int],
     user_listing_map: dict[int, list[tuple[int, str]]],
 ) -> None:
-    from app.routers.notifications import push_notification
+    from app.services.notification_service import push_notification
 
     async def _notify(user_id: int) -> None:
         listings_data = user_listing_map.get(user_id, [])

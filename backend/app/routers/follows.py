@@ -114,7 +114,7 @@ async def follow_user(
         state = await RelationshipStateService.recompute_and_cache(current_user.id, user_id, db)
         RelationshipStateService.broadcast(state)
 
-    from app.routers.notifications import push_notification
+    from app.services.notification_service import push_notification
 
     if status == "pending":
         fire_and_forget(
@@ -257,7 +257,7 @@ async def accept_follow_request(
         fire_and_forget(invalidate_user_profile_cache(follower.username))
     fire_and_forget(invalidate_user_profile_cache(current_user.username))
 
-    from app.routers.notifications import push_notification
+    from app.services.notification_service import push_notification
 
     fire_and_forget(
         push_notification(

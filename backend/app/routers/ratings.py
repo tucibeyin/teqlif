@@ -68,7 +68,7 @@ async def get_unread_count(
     db: AsyncSession = Depends(get_db),
 ):
     count = await db.scalar(
-        select(func.count(Rating.id)).where(Rating.rated_id == current_user.id, not Rating.is_read)
+        select(func.count(Rating.id)).where(Rating.rated_id == current_user.id, ~Rating.is_read)
     )
     return {"unread_count": count or 0}
 
@@ -79,7 +79,7 @@ async def mark_read(
     db: AsyncSession = Depends(get_db),
 ):
     await db.execute(
-        update(Rating).where(Rating.rated_id == current_user.id, not Rating.is_read).values(is_read=True)
+        update(Rating).where(Rating.rated_id == current_user.id, ~Rating.is_read).values(is_read=True)
     )
     await db.commit()
 

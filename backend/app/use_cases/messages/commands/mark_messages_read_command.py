@@ -15,7 +15,7 @@ class MarkMessagesReadCommand:
             .where(
                 DirectMessage.sender_id == other_user_id,
                 DirectMessage.receiver_id == uid,
-                not DirectMessage.is_read,
+                ~DirectMessage.is_read,
             )
             .values(is_read=True)
             .returning(DirectMessage.id)

@@ -63,7 +63,7 @@ class GetMessagesQuery:
                 and_(
                     DirectMessage.sender_id == other_user_id,
                     DirectMessage.receiver_id == uid,
-                    not DirectMessage.is_shadowbanned,
+                    ~DirectMessage.is_shadowbanned,
                 ),
             ),
             ~and_(DirectMessage.sender_id == uid, DirectMessage.deleted_for_sender),

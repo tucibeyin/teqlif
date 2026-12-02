@@ -578,14 +578,14 @@ async def init_context(
     notif_count = await db.scalar(
         select(func.count()).where(
             Notification.user_id == current_user.id,
-            not Notification.is_read,
+            ~Notification.is_read,
             Notification.type != "message",
         )
     )
     msg_count = await db.scalar(
         select(func.count()).where(
             DirectMessage.receiver_id == current_user.id,
-            not DirectMessage.is_read,
+            ~DirectMessage.is_read,
         )
     )
 

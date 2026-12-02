@@ -21,7 +21,7 @@ class GetConversationsQuery:
             .where(
                 or_(
                     DirectMessage.sender_id == uid,
-                    and_(DirectMessage.receiver_id == uid, not DirectMessage.is_shadowbanned),
+                    and_(DirectMessage.receiver_id == uid, ~DirectMessage.is_shadowbanned),
                 )
             )
             .group_by(
@@ -44,7 +44,7 @@ class GetConversationsQuery:
             .where(
                 or_(
                     DirectMessage.sender_id == uid,
-                    and_(DirectMessage.receiver_id == uid, not DirectMessage.is_shadowbanned),
+                    and_(DirectMessage.receiver_id == uid, ~DirectMessage.is_shadowbanned),
                 )
             )
             .order_by(DirectMessage.created_at.desc())
@@ -97,8 +97,8 @@ class GetConversationsQuery:
             select(DirectMessage.sender_id, func.count().label("cnt"))
             .where(
                 DirectMessage.receiver_id == uid,
-                not DirectMessage.is_read,
-                not DirectMessage.is_shadowbanned,
+                ~DirectMessage.is_read,
+                ~DirectMessage.is_shadowbanned,
             )
             .group_by(DirectMessage.sender_id)
         )
