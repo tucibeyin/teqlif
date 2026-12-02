@@ -1,41 +1,78 @@
 import asyncio
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from typing import Optional
+
 from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from pydantic import BaseModel
+from sqlalchemy import case, exists, func, literal, or_, select
+from sqlalchemy import text as sa_text
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_, case, update as sa_update, exists, literal, text as sa_text
 
-from app.models.enums import UserStatus
+from app.config import settings
+from app.core.exceptions import (
+    BadRequestException,
+    CodeAlreadySentException,
+    ConflictException,
+    EmailNotVerifiedException,
+    ForbiddenException,
+    NotFoundException,
+    ServiceException,
+    UnauthorizedException,
+)
+from app.core.logger import capture_exception, get_logger
+from app.core.rate_limit import limiter
 from app.database import get_db
+from app.models.enums import UserStatus
 from app.models.user import User
-from app.schemas.user import UserRegister, UserLogin, UserOut, TokenOut, VerifyEmail, ResendCode, UserUpdate, ChangePasswordConfirm, NotificationPrefs, DEFAULT_NOTIF_PREFS, ForgotPassword, ResetPassword, ConsentOut, ConsentUpdate
-from app.schemas.commerce import InitOut, CommerceItemOut, CommerceSaleOut
-from app.utils.auth import hash_password, verify_password, create_access_token, create_refresh_token, REFRESH_TOKEN_TTL, REFRESH_COOKIE, get_current_user, get_current_user_optional, set_auth_cookies, clear_auth_cookies, invalidate_user_session_cache
-from app.utils.email import send_verification_code, send_phone_verification_email, send_reset_password_email
+from app.schemas.commerce import CommerceItemOut, CommerceSaleOut, InitOut
+from app.schemas.user import (
+    DEFAULT_NOTIF_PREFS,
+    ChangePasswordConfirm,
+    ConsentOut,
+    ConsentUpdate,
+    ForgotPassword,
+    NotificationPrefs,
+    ResendCode,
+    ResetPassword,
+    TokenOut,
+    UserLogin,
+    UserOut,
+    UserRegister,
+    UserUpdate,
+    VerifyEmail,
+)
+from app.services import storage_service as storage
+from app.services.referral_service import apply_referral
+from app.services.subscription.tier import TIER_STANDARD
+from app.utils.auth import (
+    REFRESH_COOKIE,
+    REFRESH_TOKEN_TTL,
+    clear_auth_cookies,
+    create_access_token,
+    create_refresh_token,
+    get_current_user,
+    get_current_user_optional,
+    hash_password,
+    invalidate_user_session_cache,
+    set_auth_cookies,
+    verify_password,
+)
+from app.utils.email import send_phone_verification_email, send_reset_password_email, send_verification_code
 from app.utils.i18n import _get_t, _msg, get_locale
 from app.utils.redis_client import get_redis
-from app.core.exceptions import NotFoundException, BadRequestException, ForbiddenException, EmailNotVerifiedException, UnauthorizedException, ServiceException, ConflictException, CodeAlreadySentException
-from app.core.logger import get_logger, capture_exception
-from app.core.rate_limit import limiter
-from app.config import settings
-from app.services.referral_service import apply_referral
-from app.services import storage_service as storage
-from app.services.subscription.tier import TIER_STANDARD
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-VERIFY_CODE_TTL = 600          # 10 dakika
-_VERIFY_CODE_MIN = 100_000     # 6 haneli kod alt sınırı
-_VERIFY_CODE_RANGE = 900_000   # üretilecek kod aralığı (100000–999999)
+VERIFY_CODE_TTL = 600  # 10 dakika
+_VERIFY_CODE_MIN = 100_000  # 6 haneli kod alt sınırı
+_VERIFY_CODE_RANGE = 900_000  # üretilecek kod aralığı (100000–999999)
 _USERNAME_RE = re.compile(r"^[a-z0-9_]{3,50}$")
 _PHONE_VERIFY_TOKEN_TTL = 1800  # 30 dakika
 _SUPPORTED_LANGS = {"tr", "en", "ar", "ru", "de"}
-
-
 
 
 def _get_client_ip(request: Request) -> str:
@@ -46,8 +83,14 @@ def _get_client_ip(request: Request) -> str:
 
 
 async def _send_verification_email(
-    request: Request, email: str, full_name: str, code: str, *,
-    raise_on_failure: bool = False, has_phone: bool = False, lang: str = "tr"
+    request: Request,
+    email: str,
+    full_name: str,
+    code: str,
+    *,
+    raise_on_failure: bool = False,
+    has_phone: bool = False,
+    lang: str = "tr",
 ) -> None:
     """Doğrulama e-postasını ARQ kuyruğu üzerinden gönderir; başarısız olursa doğrudan gönderir.
 
@@ -62,39 +105,79 @@ async def _send_verification_email(
         try:
             await send_verification_code(email, full_name, code, has_phone=has_phone, lang=lang)
         except Exception as e2:
-            logger.error(
-                "Doğrulama e-postası gönderilemedi [%s]: %s", email, str(e2), exc_info=True
-            )
+            logger.error("Doğrulama e-postası gönderilemedi [%s]: %s", email, str(e2), exc_info=True)
             capture_exception(e2)
             if raise_on_failure:
-                raise ServiceException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailFailed", "E-posta gönderilemedi"))
+                raise ServiceException(
+                    _msg(
+                        request if "request" in locals() else None,
+                        locals().get("data"),
+                        "apiErrEmailFailed",
+                        "E-posta gönderilemedi",
+                    )
+                )
 
 
-async def _create_user_and_send_code(
-    request: Request, data: UserRegister, db: AsyncSession
-) -> None:
+async def _create_user_and_send_code(request: Request, data: UserRegister, db: AsyncSession) -> None:
     """Yeni kullanıcıyı oluşturur, doğrulama kodunu Redis'e kaydeder ve e-posta gönderir."""
     result = await db.execute(select(User).where(User.email == data.email))
     if result.scalar_one_or_none():
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailTaken", "Bu e-posta adresi zaten kullanılıyor"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailTaken",
+                "Bu e-posta adresi zaten kullanılıyor",
+            )
+        )
 
     if not _USERNAME_RE.match(data.username):
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "validUsernameChars", "Kullanıcı adı yalnızca a-z, 0-9 ve _ içerebilir"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "validUsernameChars",
+                "Kullanıcı adı yalnızca a-z, 0-9 ve _ içerebilir",
+            )
+        )
 
     result = await db.execute(select(User).where(User.username == data.username))
     if result.scalar_one_or_none():
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrUsernameTaken", "Bu kullanıcı adı zaten alınmış"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrUsernameTaken",
+                "Bu kullanıcı adı zaten alınmış",
+            )
+        )
 
-    reserved = await db.execute(sa_text("SELECT 1 FROM reserved_usernames WHERE username = :u LIMIT 1"), {"u": data.username})
+    reserved = await db.execute(
+        sa_text("SELECT 1 FROM reserved_usernames WHERE username = :u LIMIT 1"), {"u": data.username}
+    )
     if reserved.scalar():
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrUsernameTaken", "Bu kullanıcı adı zaten alınmış"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrUsernameTaken",
+                "Bu kullanıcı adı zaten alınmış",
+            )
+        )
 
     if data.phone:
         result = await db.execute(select(User).where(User.phone == data.phone))
         if result.scalar_one_or_none():
-            raise ConflictException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrPhoneTaken", "Bu telefon numarası zaten kayıtlı"))
+            raise ConflictException(
+                _msg(
+                    request if "request" in locals() else None,
+                    locals().get("data"),
+                    "apiErrPhoneTaken",
+                    "Bu telefon numarası zaten kayıtlı",
+                )
+            )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     user = User(
         email=data.email,
         username=data.username,
@@ -126,7 +209,7 @@ async def _create_user_and_send_code(
 @limiter.limit("5/minute")
 async def register(request: Request, data: UserRegister, db: AsyncSession = Depends(get_db)):
     await _create_user_and_send_code(request, data, db)
-    
+
     # Telegram Bildirimi (Asenkron)
     try:
         phone_line = "\n📱 Telefon: var" if data.phone else ""
@@ -134,8 +217,15 @@ async def register(request: Request, data: UserRegister, db: AsyncSession = Depe
         await request.app.state.arq_pool.enqueue_job("send_telegram_notification_task", msg)
     except Exception as exc:
         logger.error("[Register] Telegram bildirimi kuyruğa eklenemedi: %s", exc)
-        
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgRegisterSuccess", "Kayıt başarılı. E-posta adresinize doğrulama kodu gönderdik.")}
+
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgRegisterSuccess",
+            "Kayıt başarılı. E-posta adresinize doğrulama kodu gönderdik.",
+        )
+    }
 
 
 @router.post("/verify", response_model=TokenOut)
@@ -145,12 +235,26 @@ async def verify(request: Request, data: VerifyEmail, response: Response, db: As
     stored_code = await redis.get(f"verify:{data.email}")
 
     if not stored_code or stored_code != data.code:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrCodeInvalid", "Kod hatalı veya süresi dolmuş"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrCodeInvalid",
+                "Kod hatalı veya süresi dolmuş",
+            )
+        )
 
     result = await db.execute(select(User).where(User.email == data.email))
     user = result.scalar_one_or_none()
     if not user:
-        raise NotFoundException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrUserNotFound", "Kullanıcı bulunamadı"))
+        raise NotFoundException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrUserNotFound",
+                "Kullanıcı bulunamadı",
+            )
+        )
 
     user.email_verified = True
     await db.commit()
@@ -160,6 +264,7 @@ async def verify(request: Request, data: VerifyEmail, response: Response, db: As
     if user.pending_referred_by and user.is_verified:
         try:
             from app.services.referral_service import apply_referral
+
             await apply_referral(db, user, user.pending_referred_by)
         except Exception:
             pass  # Geçersiz/süresi dolmuş kod — doğrulamayı engelleme
@@ -167,6 +272,7 @@ async def verify(request: Request, data: VerifyEmail, response: Response, db: As
     if user.is_verified and user.teqlik_locked_balance > 0:
         try:
             from app.models.teqlik_transaction import TeqlikTransaction
+
             locked = user.teqlik_locked_balance
             await db.execute(
                 sa_text(
@@ -187,12 +293,17 @@ async def verify(request: Request, data: VerifyEmail, response: Response, db: As
     lang = get_locale(request=request)
     try:
         await request.app.state.arq_pool.enqueue_job(
-            "send_welcome_email_task", user.email, user.full_name, bool(user.phone), lang,
+            "send_welcome_email_task",
+            user.email,
+            user.full_name,
+            bool(user.phone),
+            lang,
         )
     except Exception as exc:
         logger.warning("[WELCOME] Kuyruğa alınamadı, direkt gönderiliyor | %s", exc)
         try:
             from app.utils.email import send_welcome_email
+
             await send_welcome_email(user.email, user.full_name, has_phone=bool(user.phone), lang=lang)
         except Exception as exc2:
             logger.error("[WELCOME] Gönderilemedi | %s", exc2)
@@ -217,36 +328,48 @@ async def login(request: Request, data: UserLogin, response: Response, db: Async
     stmt = select(User).where(
         or_(
             func.lower(User.email) == data.login_identifier.lower(),
-            func.lower(User.username) == data.login_identifier.lower()
+            func.lower(User.username) == data.login_identifier.lower(),
         )
     )
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
 
     if not user or not verify_password(data.password, user.hashed_password):
-        raise UnauthorizedException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrInvalidCredentials", "E-posta veya şifre hatalı"), code="INVALID_CREDENTIALS")
+        raise UnauthorizedException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrInvalidCredentials",
+                "E-posta veya şifre hatalı",
+            ),
+            code="INVALID_CREDENTIALS",
+        )
 
     if user.status != UserStatus.ACTIVE:
-        raise ForbiddenException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrAccountDisabled", "Hesabınız devre dışı"))
+        raise ForbiddenException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrAccountDisabled",
+                "Hesabınız devre dışı",
+            )
+        )
 
     if not user.email_verified:
         raise EmailNotVerifiedException(email=user.email)
 
     if not user.onboarding_completed:
         from app.models.user_interest import UserInterest
-        has_interests = await db.scalar(
-            select(exists().where(UserInterest.user_id == user.id))
-        )
+
+        has_interests = await db.scalar(select(exists().where(UserInterest.user_id == user.id)))
         if has_interests:
             user.onboarding_completed = True
-            await db.execute(
-                sa_update(User).where(User.id == user.id).values(onboarding_completed=True)
-            )
+            await db.execute(sa_update(User).where(User.id == user.id).values(onboarding_completed=True))
             await db.commit()
             await invalidate_user_session_cache(user.id)
 
     # ForYou filtresi için son giriş zamanını güncelle
-    await db.execute(sa_update(User).where(User.id == user.id).values(last_active_at=datetime.now(timezone.utc)))
+    await db.execute(sa_update(User).where(User.id == user.id).values(last_active_at=datetime.now(UTC)))
     await db.commit()
 
     redis = await get_redis()
@@ -263,7 +386,14 @@ async def resend_code(request: Request, data: ResendCode, db: AsyncSession = Dep
     result = await db.execute(select(User).where(User.email == data.email))
     user = result.scalar_one_or_none()
     if not user or user.email_verified:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrInvalidRequest", "Geçersiz istek"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrInvalidRequest",
+                "Geçersiz istek",
+            )
+        )
 
     redis = await get_redis()
     ttl = await redis.ttl(f"verify:{data.email}")
@@ -272,9 +402,16 @@ async def resend_code(request: Request, data: ResendCode, db: AsyncSession = Dep
 
     code = str(_VERIFY_CODE_MIN + secrets.randbelow(_VERIFY_CODE_RANGE))
     await redis.setex(f"verify:{data.email}", VERIFY_CODE_TTL, code)
-    lang = data.lang if hasattr(data, 'lang') and data.lang else get_locale(request=request)
+    lang = data.lang if hasattr(data, "lang") and data.lang else get_locale(request=request)
     await _send_verification_email(request, data.email, user.full_name, code, raise_on_failure=True, lang=lang)
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgCodeResent", "Kod tekrar gönderildi")}
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgCodeResent",
+            "Kod tekrar gönderildi",
+        )
+    }
 
 
 @router.post("/forgot-password")
@@ -282,10 +419,17 @@ async def resend_code(request: Request, data: ResendCode, db: AsyncSession = Dep
 async def forgot_password(request: Request, data: ForgotPassword, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.email == data.email))
     user = result.scalar_one_or_none()
-    
+
     # We return 200 even if user doesn't exist to prevent email enumeration
     if not user:
-        return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgResetEmailSent", "Şifre sıfırlama e-postası gönderildi")}
+        return {
+            "message": _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiMsgResetEmailSent",
+                "Şifre sıfırlama e-postası gönderildi",
+            )
+        }
 
     redis = await get_redis()
     ttl = await redis.ttl(f"reset_pwd:{data.email}")
@@ -294,16 +438,30 @@ async def forgot_password(request: Request, data: ForgotPassword, db: AsyncSessi
 
     code = str(_VERIFY_CODE_MIN + secrets.randbelow(_VERIFY_CODE_RANGE))
     await redis.setex(f"reset_pwd:{data.email}", VERIFY_CODE_TTL, code)
-    
-    lang = data.lang if hasattr(data, 'lang') and data.lang else get_locale(request=request)
+
+    lang = data.lang if hasattr(data, "lang") and data.lang else get_locale(request=request)
     try:
         await send_reset_password_email(data.email, user.full_name, code, lang)
     except Exception as e:
         logger.error(f"Reset password email failed for {data.email}: {e}")
         capture_exception(e)
-        raise ServiceException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailFailedLater", "E-posta gönderilemedi, lütfen daha sonra tekrar deneyin."))
-        
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgResetEmailSent", "Şifre sıfırlama e-postası gönderildi")}
+        raise ServiceException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailFailedLater",
+                "E-posta gönderilemedi, lütfen daha sonra tekrar deneyin.",
+            )
+        )
+
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgResetEmailSent",
+            "Şifre sıfırlama e-postası gönderildi",
+        )
+    }
 
 
 @router.post("/reset-password")
@@ -315,30 +473,56 @@ async def reset_password(request: Request, data: ResetPassword, db: AsyncSession
     stored_code = await redis.get(key)
 
     if not stored_code:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrCodeInvalidOrExpired", "Geçersiz veya süresi dolmuş kod"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrCodeInvalidOrExpired",
+                "Geçersiz veya süresi dolmuş kod",
+            )
+        )
 
     if stored_code != data.code:
         attempts = await redis.incr(fail_key)
         await redis.expire(fail_key, VERIFY_CODE_TTL)
         if attempts >= 5:
             await redis.delete(key, fail_key)
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrCodeInvalidOrExpired", "Geçersiz veya süresi dolmuş kod"))
-        
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrCodeInvalidOrExpired",
+                "Geçersiz veya süresi dolmuş kod",
+            )
+        )
+
     result = await db.execute(select(User).where(User.email == data.email))
     user = result.scalar_one_or_none()
-    
+
     if not user:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrCodeInvalidOrExpired", "Geçersiz veya süresi dolmuş kod"))
-        
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrCodeInvalidOrExpired",
+                "Geçersiz veya süresi dolmuş kod",
+            )
+        )
+
     user.hashed_password = hash_password(data.new_password)
-    await db.execute(
-        sa_update(User).where(User.id == user.id).values(token_version=User.token_version + 1)
-    )
+    await db.execute(sa_update(User).where(User.id == user.id).values(token_version=User.token_version + 1))
     await db.commit()
     await invalidate_user_session_cache(user.id)
     await redis.delete(key, fail_key)
 
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgPasswordReset", "Şifreniz başarıyla sıfırlandı")}
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgPasswordReset",
+            "Şifreniz başarıyla sıfırlandı",
+        )
+    }
 
 
 @router.get("/check-username")
@@ -361,7 +545,9 @@ async def check_username(
     result = await db.execute(q)
     taken = result.scalar_one_or_none() is not None
     if not taken:
-        reserved = await db.execute(sa_text("SELECT 1 FROM reserved_usernames WHERE username = :u LIMIT 1"), {"u": username})
+        reserved = await db.execute(
+            sa_text("SELECT 1 FROM reserved_usernames WHERE username = :u LIMIT 1"), {"u": username}
+        )
         taken = reserved.scalar() is not None
     return {"available": not taken}
 
@@ -370,13 +556,10 @@ async def check_username(
 async def me(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     if not current_user.onboarding_completed:
         from app.models.user_interest import UserInterest
-        has_interests = await db.scalar(
-            select(exists().where(UserInterest.user_id == current_user.id))
-        )
+
+        has_interests = await db.scalar(select(exists().where(UserInterest.user_id == current_user.id)))
         if has_interests:
-            await db.execute(
-                sa_update(User).where(User.id == current_user.id).values(onboarding_completed=True)
-            )
+            await db.execute(sa_update(User).where(User.id == current_user.id).values(onboarding_completed=True))
             await db.commit()
             await invalidate_user_session_cache(current_user.id)
             # DTO immutable: onboarding tamamlandıysa güncel değeri response'a yansıt
@@ -391,21 +574,21 @@ async def init_context(
 ):
     """Single endpoint that returns user + wallet balance + unread counts.
     Used by the frontend to reduce page-load API calls from 4 to 1."""
-    from app.models.notification import Notification
     from app.models.message import DirectMessage
+    from app.models.notification import Notification
 
     # Tek AsyncSession üzerinde asyncio.gather yasak — IllegalStateChangeError verir
     notif_count = await db.scalar(
         select(func.count()).where(
             Notification.user_id == current_user.id,
-            Notification.is_read == False,  # noqa: E712
+            Notification.is_read == False,
             Notification.type != "message",
         )
     )
     msg_count = await db.scalar(
         select(func.count()).where(
             DirectMessage.receiver_id == current_user.id,
-            DirectMessage.is_read == False,  # noqa: E712
+            DirectMessage.is_read == False,
         )
     )
 
@@ -423,7 +606,9 @@ async def _auto_accept_pending_follows(user_id: int) -> None:
     ilgili pending message thread'leri accepted'e çeker ve her çift için
     relationship_changed WS event'i yayar.
     """
-    from sqlalchemy import select, update as sa_update, or_, and_
+    from sqlalchemy import and_, or_, select
+    from sqlalchemy import update as sa_update
+
     from app.database import AsyncSessionLocal
     from app.models.follow import Follow
     from app.models.message_thread import MessageThread
@@ -442,9 +627,7 @@ async def _auto_accept_pending_follows(user_id: int) -> None:
             return
 
         await session.execute(
-            sa_update(Follow)
-            .where(Follow.followed_id == user_id, Follow.status == "pending")
-            .values(status="accepted")
+            sa_update(Follow).where(Follow.followed_id == user_id, Follow.status == "pending").values(status="accepted")
         )
 
         pending_threads_result = await session.execute(
@@ -484,28 +667,43 @@ async def update_me(
     if user is None:
         raise BadRequestException("Kullanıcı bulunamadı")
 
-    going_public = (
-        data.is_private is not None
-        and current_user.is_private is True
-        and data.is_private is False
-    )
+    going_public = data.is_private is not None and current_user.is_private is True and data.is_private is False
     if data.is_private is not None:
         user.is_private = data.is_private
 
     if data.full_name is not None:
         data.full_name = data.full_name.strip()
         if len(data.full_name) < 2:
-            raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrNameShort", "Ad soyad en az 2 karakter olmalı"))
+            raise BadRequestException(
+                _msg(
+                    request if "request" in locals() else None,
+                    locals().get("data"),
+                    "apiErrNameShort",
+                    "Ad soyad en az 2 karakter olmalı",
+                )
+            )
         user.full_name = data.full_name
 
     if data.username is not None:
         if not _USERNAME_RE.match(data.username):
-            raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrUsernameFormat", "Kullanıcı adı 3-50 karakter, sadece küçük harf/rakam/alt çizgi"))
-        result = await db.execute(
-            select(User).where(User.username == data.username, User.id != current_user.id)
-        )
+            raise BadRequestException(
+                _msg(
+                    request if "request" in locals() else None,
+                    locals().get("data"),
+                    "apiErrUsernameFormat",
+                    "Kullanıcı adı 3-50 karakter, sadece küçük harf/rakam/alt çizgi",
+                )
+            )
+        result = await db.execute(select(User).where(User.username == data.username, User.id != current_user.id))
         if result.scalar_one_or_none():
-            raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrUsernameTaken", "Bu kullanıcı adı zaten alınmış"))
+            raise BadRequestException(
+                _msg(
+                    request if "request" in locals() else None,
+                    locals().get("data"),
+                    "apiErrUsernameTaken",
+                    "Bu kullanıcı adı zaten alınmış",
+                )
+            )
         user.username = data.username
 
     if data.profile_image_url is not None:
@@ -517,13 +715,27 @@ async def update_me(
     if data.bio is not None:
         bio = data.bio.strip()
         if len(bio) > 60:
-            raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrBioLong", "Biyografi en fazla 60 karakter olabilir"))
+            raise BadRequestException(
+                _msg(
+                    request if "request" in locals() else None,
+                    locals().get("data"),
+                    "apiErrBioLong",
+                    "Biyografi en fazla 60 karakter olabilir",
+                )
+            )
         user.bio = bio or None
 
     if data.website_url is not None:
         url = data.website_url.strip()
         if url and not url.startswith(("http://", "https://")):
-            raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrLinkFormat", "Link http:// veya https:// ile başlamalı"))
+            raise BadRequestException(
+                _msg(
+                    request if "request" in locals() else None,
+                    locals().get("data"),
+                    "apiErrLinkFormat",
+                    "Link http:// veya https:// ile başlamalı",
+                )
+            )
         user.website_url = url or None
 
     _social_fields = ("instagram_url", "kick_url", "twitch_url", "facebook_url", "youtube_url", "tiktok_url")
@@ -536,7 +748,7 @@ async def update_me(
     old_locale = current_user.locale
     if data.locale is not None:
         new_locale = data.locale.strip()
-        new_updated_at = getattr(data, 'locale_updated_at', None)
+        new_updated_at = getattr(data, "locale_updated_at", None)
 
         # Stale request koruması: Eğer DB'deki zaman damgası gelen zaman damgasından daha yeniyse yoksay.
         should_update = True
@@ -545,14 +757,16 @@ async def update_me(
                 should_update = False
                 logger.info(
                     "[CALL_PROCESS][LOCALE] Stale locale update ignored for user=%d | db_time=%s req_time=%s",
-                    current_user.id, current_user.locale_updated_at, new_updated_at
+                    current_user.id,
+                    current_user.locale_updated_at,
+                    new_updated_at,
                 )
 
         if should_update:
             if current_user.locale != new_locale:
                 locale_changed = True
             user.locale = new_locale
-            user.locale_updated_at = new_updated_at or datetime.now(timezone.utc)
+            user.locale_updated_at = new_updated_at or datetime.now(UTC)
 
     await db.commit()
     await db.refresh(user)
@@ -562,12 +776,14 @@ async def update_me(
 
     if locale_changed:
         from app.utils.i18n import invalidate_user_i18n_caches
+
         await invalidate_user_i18n_caches(user.id, old_locale)
     else:
         await invalidate_user_session_cache(user.id)
 
     try:
         from app.core.read_cache import invalidate_user_profile_cache
+
         await invalidate_user_profile_cache(user.username)
     except Exception:
         pass
@@ -676,12 +892,9 @@ async def my_sales(
         .where(
             # the current user is the host of the stream where it was sold
             # OR the current user is the owner of the listing
-            or_(
-                LiveStream.host_id == current_user.id,
-                ListingModel.user_id == current_user.id
-            ),
+            or_(LiveStream.host_id == current_user.id, ListingModel.user_id == current_user.id),
             Auction.status == "completed",
-            Auction.winner_id.is_not(None)
+            Auction.winner_id.is_not(None),
         )
         .order_by(Auction.ended_at.desc())
         .limit(50)
@@ -723,81 +936,89 @@ async def my_commerce_purchases(
     from app.models.user import User as UserModel
 
     # Açık artırma kazanımları
-    auction_rows = (await db.execute(
-        select(
-            Auction.id,
-            Auction.item_name,
-            Auction.final_price,
-            Auction.is_bought_it_now,
-            Auction.ended_at,
-            Auction.proof_image_url,
-            ListingModel.image_url,
-            ListingModel.thumbnail_url,
-            UserModel.username.label("seller_username"),
+    auction_rows = (
+        await db.execute(
+            select(
+                Auction.id,
+                Auction.item_name,
+                Auction.final_price,
+                Auction.is_bought_it_now,
+                Auction.ended_at,
+                Auction.proof_image_url,
+                ListingModel.image_url,
+                ListingModel.thumbnail_url,
+                UserModel.username.label("seller_username"),
+            )
+            .join(ListingModel, ListingModel.id == Auction.listing_id, isouter=True)
+            .join(LiveStream, LiveStream.id == Auction.stream_id, isouter=True)
+            .join(UserModel, UserModel.id == LiveStream.host_id, isouter=True)
+            .where(Auction.winner_id == current_user.id, Auction.status == "completed")
+            .order_by(Auction.ended_at.desc())
+            .limit(50)
         )
-        .join(ListingModel, ListingModel.id == Auction.listing_id, isouter=True)
-        .join(LiveStream, LiveStream.id == Auction.stream_id, isouter=True)
-        .join(UserModel, UserModel.id == LiveStream.host_id, isouter=True)
-        .where(Auction.winner_id == current_user.id, Auction.status == "completed")
-        .order_by(Auction.ended_at.desc())
-        .limit(50)
-    )).fetchall()
+    ).fetchall()
 
     # Direkt satış siparişleri
-    ds_rows = (await db.execute(
-        select(
-            DirectSaleOrder.id,
-            DirectSaleOrder.sale_id,
-            DirectSaleOrder.quantity,
-            DirectSaleOrder.unit_price,
-            DirectSaleOrder.status.label("order_status"),
-            DirectSaleOrder.created_at,
-            DirectSale.title.label("item_name"),
-            DirectSale.proof_image_url,
-            DirectSale.product_image_url.label("image_url"),
-            UserModel.username.label("seller_username"),
+    ds_rows = (
+        await db.execute(
+            select(
+                DirectSaleOrder.id,
+                DirectSaleOrder.sale_id,
+                DirectSaleOrder.quantity,
+                DirectSaleOrder.unit_price,
+                DirectSaleOrder.status.label("order_status"),
+                DirectSaleOrder.created_at,
+                DirectSale.title.label("item_name"),
+                DirectSale.proof_image_url,
+                DirectSale.product_image_url.label("image_url"),
+                UserModel.username.label("seller_username"),
+            )
+            .join(DirectSale, DirectSale.id == DirectSaleOrder.sale_id)
+            .join(UserModel, UserModel.id == DirectSaleOrder.seller_id)
+            .where(DirectSaleOrder.buyer_id == current_user.id)
+            .order_by(DirectSaleOrder.created_at.desc())
+            .limit(50)
         )
-        .join(DirectSale, DirectSale.id == DirectSaleOrder.sale_id)
-        .join(UserModel, UserModel.id == DirectSaleOrder.seller_id)
-        .where(DirectSaleOrder.buyer_id == current_user.id)
-        .order_by(DirectSaleOrder.created_at.desc())
-        .limit(50)
-    )).fetchall()
+    ).fetchall()
 
     items = []
     for r in auction_rows:
-        items.append({
-            "type": "auction",
-            "id": r.id,
-            "sale_id": None,
-            "item_name": r.item_name,
-            "unit_price": None,
-            "quantity": None,
-            "final_price": float(r.final_price) if r.final_price else 0.0,
-            "seller_username": r.seller_username,
-            "image_url": r.thumbnail_url or r.image_url,
-            "proof_image_url": r.proof_image_url,
-            "order_status": "completed",
-            "is_bought_it_now": r.is_bought_it_now,
-            "ended_at": r.ended_at.isoformat() if r.ended_at else None,
-        })
+        items.append(
+            {
+                "type": "auction",
+                "id": r.id,
+                "sale_id": None,
+                "item_name": r.item_name,
+                "unit_price": None,
+                "quantity": None,
+                "final_price": float(r.final_price) if r.final_price else 0.0,
+                "seller_username": r.seller_username,
+                "image_url": r.thumbnail_url or r.image_url,
+                "proof_image_url": r.proof_image_url,
+                "order_status": "completed",
+                "is_bought_it_now": r.is_bought_it_now,
+                "ended_at": r.ended_at.isoformat() if r.ended_at else None,
+            }
+        )
     for r in ds_rows:
         total = float(r.unit_price * r.quantity) if r.unit_price else 0.0
-        items.append({
-            "type": "direct",
-            "id": r.id,
-            "sale_id": r.sale_id,
-            "item_name": r.item_name,
-            "unit_price": float(r.unit_price) if r.unit_price else None,
-            "quantity": r.quantity,
-            "final_price": total,
-            "seller_username": r.seller_username,
-            "image_url": r.image_url,
-            "proof_image_url": r.proof_image_url,
-            "order_status": r.order_status,
-            "is_bought_it_now": None,
-            "ended_at": r.created_at.isoformat() if r.created_at else None,
-        })
+        items.append(
+            {
+                "type": "direct",
+                "id": r.id,
+                "sale_id": r.sale_id,
+                "item_name": r.item_name,
+                "unit_price": float(r.unit_price) if r.unit_price else None,
+                "quantity": r.quantity,
+                "final_price": total,
+                "seller_username": r.seller_username,
+                "image_url": r.image_url,
+                "proof_image_url": r.proof_image_url,
+                "order_status": r.order_status,
+                "is_bought_it_now": None,
+                "ended_at": r.created_at.isoformat() if r.created_at else None,
+            }
+        )
 
     items.sort(key=lambda x: x["ended_at"] or "", reverse=True)
     return items[:50]
@@ -816,84 +1037,92 @@ async def my_commerce_sales(
     from app.models.user import User as UserModel
 
     # Açık artırma satışları (host)
-    auction_rows = (await db.execute(
-        select(
-            Auction.id,
-            Auction.item_name,
-            Auction.final_price,
-            Auction.is_bought_it_now,
-            Auction.ended_at,
-            Auction.proof_image_url,
-            ListingModel.image_url,
-            ListingModel.thumbnail_url,
-            UserModel.username.label("buyer_username"),
+    auction_rows = (
+        await db.execute(
+            select(
+                Auction.id,
+                Auction.item_name,
+                Auction.final_price,
+                Auction.is_bought_it_now,
+                Auction.ended_at,
+                Auction.proof_image_url,
+                ListingModel.image_url,
+                ListingModel.thumbnail_url,
+                UserModel.username.label("buyer_username"),
+            )
+            .join(ListingModel, ListingModel.id == Auction.listing_id, isouter=True)
+            .join(LiveStream, LiveStream.id == Auction.stream_id, isouter=True)
+            .join(UserModel, UserModel.id == Auction.winner_id, isouter=True)
+            .where(
+                or_(LiveStream.host_id == current_user.id, ListingModel.user_id == current_user.id),
+                Auction.status == "completed",
+                Auction.winner_id.is_not(None),
+            )
+            .order_by(Auction.ended_at.desc())
+            .limit(50)
         )
-        .join(ListingModel, ListingModel.id == Auction.listing_id, isouter=True)
-        .join(LiveStream, LiveStream.id == Auction.stream_id, isouter=True)
-        .join(UserModel, UserModel.id == Auction.winner_id, isouter=True)
-        .where(
-            or_(LiveStream.host_id == current_user.id, ListingModel.user_id == current_user.id),
-            Auction.status == "completed",
-            Auction.winner_id.is_not(None),
-        )
-        .order_by(Auction.ended_at.desc())
-        .limit(50)
-    )).fetchall()
+    ).fetchall()
 
     # Direkt satışlar (host) — satış başına özet
-    ds_rows = (await db.execute(
-        select(
-            DirectSale.id,
-            DirectSale.title.label("item_name"),
-            DirectSale.product_image_url.label("image_url"),
-            DirectSale.ended_at,
-            DirectSale.end_reason,
-            DirectSale.orders_voided,
-            func.coalesce(
-                func.sum(DirectSaleOrder.unit_price * DirectSaleOrder.quantity), 0
-            ).label("total_revenue"),
-            func.coalesce(func.sum(DirectSaleOrder.quantity), 0).label("total_quantity_sold"),
-            func.count(DirectSaleOrder.id).label("order_count"),
+    ds_rows = (
+        await db.execute(
+            select(
+                DirectSale.id,
+                DirectSale.title.label("item_name"),
+                DirectSale.product_image_url.label("image_url"),
+                DirectSale.ended_at,
+                DirectSale.end_reason,
+                DirectSale.orders_voided,
+                func.coalesce(func.sum(DirectSaleOrder.unit_price * DirectSaleOrder.quantity), 0).label(
+                    "total_revenue"
+                ),
+                func.coalesce(func.sum(DirectSaleOrder.quantity), 0).label("total_quantity_sold"),
+                func.count(DirectSaleOrder.id).label("order_count"),
+            )
+            .join(DirectSaleOrder, DirectSaleOrder.sale_id == DirectSale.id, isouter=True)
+            .where(
+                DirectSale.host_id == current_user.id,
+                DirectSale.status.in_(["ended", "cancelled", "sold_out"]),
+            )
+            .group_by(DirectSale.id)
+            .order_by(DirectSale.ended_at.desc())
+            .limit(50)
         )
-        .join(DirectSaleOrder, DirectSaleOrder.sale_id == DirectSale.id, isouter=True)
-        .where(
-            DirectSale.host_id == current_user.id,
-            DirectSale.status.in_(["ended", "cancelled", "sold_out"]),
-        )
-        .group_by(DirectSale.id)
-        .order_by(DirectSale.ended_at.desc())
-        .limit(50)
-    )).fetchall()
+    ).fetchall()
 
     items = []
     for r in auction_rows:
-        items.append({
-            "type": "auction",
-            "id": r.id,
-            "item_name": r.item_name,
-            "total_revenue": float(r.final_price) if r.final_price else 0.0,
-            "total_quantity_sold": None,
-            "order_count": None,
-            "buyer_username": r.buyer_username,
-            "image_url": r.thumbnail_url or r.image_url,
-            "ended_at": r.ended_at.isoformat() if r.ended_at else None,
-            "end_reason": None,
-            "orders_voided": None,
-        })
+        items.append(
+            {
+                "type": "auction",
+                "id": r.id,
+                "item_name": r.item_name,
+                "total_revenue": float(r.final_price) if r.final_price else 0.0,
+                "total_quantity_sold": None,
+                "order_count": None,
+                "buyer_username": r.buyer_username,
+                "image_url": r.thumbnail_url or r.image_url,
+                "ended_at": r.ended_at.isoformat() if r.ended_at else None,
+                "end_reason": None,
+                "orders_voided": None,
+            }
+        )
     for r in ds_rows:
-        items.append({
-            "type": "direct",
-            "id": r.id,
-            "item_name": r.item_name,
-            "total_revenue": float(r.total_revenue) if r.total_revenue else 0.0,
-            "total_quantity_sold": int(r.total_quantity_sold) if r.total_quantity_sold else 0,
-            "order_count": int(r.order_count) if r.order_count else 0,
-            "buyer_username": None,
-            "image_url": r.image_url,
-            "ended_at": r.ended_at.isoformat() if r.ended_at else None,
-            "end_reason": r.end_reason,
-            "orders_voided": r.orders_voided,
-        })
+        items.append(
+            {
+                "type": "direct",
+                "id": r.id,
+                "item_name": r.item_name,
+                "total_revenue": float(r.total_revenue) if r.total_revenue else 0.0,
+                "total_quantity_sold": int(r.total_quantity_sold) if r.total_quantity_sold else 0,
+                "order_count": int(r.order_count) if r.order_count else 0,
+                "buyer_username": None,
+                "image_url": r.image_url,
+                "ended_at": r.ended_at.isoformat() if r.ended_at else None,
+                "end_reason": r.end_reason,
+                "orders_voided": r.orders_voided,
+            }
+        )
 
     items.sort(key=lambda x: x["ended_at"] or "", reverse=True)
     return items[:50]
@@ -1019,7 +1248,15 @@ async def my_auction_context(
         }
 
     from app.core.exceptions import NotFoundException
-    raise NotFoundException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrAuctionNotFound", "Bu açık artırma bulunamadı veya erişim izniniz yok"))
+
+    raise NotFoundException(
+        _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiErrAuctionNotFound",
+            "Bu açık artırma bulunamadı veya erişim izniniz yok",
+        )
+    )
 
 
 @router.post("/refresh")
@@ -1028,15 +1265,23 @@ async def refresh_token(
     request: Request,
     response: Response,
     payload: dict = {},
-    cookie_refresh: Optional[str] = Cookie(default=None, alias=REFRESH_COOKIE),
+    cookie_refresh: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
     db: AsyncSession = Depends(get_db),
 ):
     # Cookie öncelikli (web), body fallback (mobile)
     token = cookie_refresh or payload.get("refresh_token", "")
     if not token:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrTokenRequired", "refresh_token gerekli"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrTokenRequired",
+                "refresh_token gerekli",
+            )
+        )
 
     import json as _json
+
     redis = await get_redis()
 
     # Grace period: eşzamanlı refresh isteği daha önce işlendiyse üretilen çifti döndür.
@@ -1046,12 +1291,23 @@ async def refresh_token(
     if used_cached:
         cached = _json.loads(used_cached)
         set_auth_cookies(response, cached["access_token"], cached["refresh_token"])
-        return {"access_token": cached["access_token"], "refresh_token": cached["refresh_token"], "token_type": "bearer"}
+        return {
+            "access_token": cached["access_token"],
+            "refresh_token": cached["refresh_token"],
+            "token_type": "bearer",
+        }
 
     # GETDEL: atomik GET + DELETE — token tek kullanımlıktır.
     raw_data = await redis.getdel(f"refresh:{token}")
     if not raw_data:
-        raise UnauthorizedException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrTokenInvalid", "Geçersiz veya süresi dolmuş refresh token"))
+        raise UnauthorizedException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrTokenInvalid",
+                "Geçersiz veya süresi dolmuş refresh token",
+            )
+        )
 
     # Format: "{user_id}:{token_version}" — version ile imzalandı
     parts = raw_data.split(":", 1)
@@ -1061,25 +1317,47 @@ async def refresh_token(
     result = await db.execute(select(User).where(User.id == int(user_id_str)))
     user = result.scalar_one_or_none()
     if not user or user.status != UserStatus.ACTIVE:
-        raise UnauthorizedException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrUserNotFound", "Kullanıcı bulunamadı"))
+        raise UnauthorizedException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrUserNotFound",
+                "Kullanıcı bulunamadı",
+            )
+        )
 
     # token_version uyuşmazlığı → token şifre sıfırlama/oturum düşürme sonrası revoke edildi
     if stored_version is not None and user.token_version != stored_version:
-        logger.warning("[AUTH] Token version mismatch on refresh | user=%s (token=%s db=%s)", user.id, stored_version, user.token_version)
-        raise UnauthorizedException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrTokenInvalid", "Oturum süresi doldu, tekrar giriş yapın"), code="TOKEN_REVOKED")
+        logger.warning(
+            "[AUTH] Token version mismatch on refresh | user=%s (token=%s db=%s)",
+            user.id,
+            stored_version,
+            user.token_version,
+        )
+        raise UnauthorizedException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrTokenInvalid",
+                "Oturum süresi doldu, tekrar giriş yapın",
+            ),
+            code="TOKEN_REVOKED",
+        )
 
     new_access = create_access_token(user.id, user.token_version)
     new_refresh = create_refresh_token()
     await redis.setex(f"refresh:{new_refresh}", REFRESH_TOKEN_TTL, f"{user.id}:{user.token_version}")
     # Eşzamanlı istekler için 30 saniyelik grace period — üretilen çift cache'lenir.
-    await redis.setex(f"refresh:used:{token}", 30, _json.dumps({"access_token": new_access, "refresh_token": new_refresh}))
+    await redis.setex(
+        f"refresh:used:{token}", 30, _json.dumps({"access_token": new_access, "refresh_token": new_refresh})
+    )
     set_auth_cookies(response, new_access, new_refresh)
 
     # ForYou filtresi: aktif mobil kullanıcılar da izlenir — günde 1x DB write (throttle)
     throttle_key = f"last_active:throttle:{user.id}"
     if not await redis.exists(throttle_key):
         await redis.setex(throttle_key, 86400, "1")
-        await db.execute(sa_update(User).where(User.id == user.id).values(last_active_at=datetime.now(timezone.utc)))
+        await db.execute(sa_update(User).where(User.id == user.id).values(last_active_at=datetime.now(UTC)))
         await db.commit()
 
     return {"access_token": new_access, "refresh_token": new_refresh, "token_type": "bearer"}
@@ -1089,7 +1367,7 @@ async def refresh_token(
 async def logout(
     response: Response,
     payload: dict = {},
-    cookie_refresh: Optional[str] = Cookie(default=None, alias=REFRESH_COOKIE),
+    cookie_refresh: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
     db: AsyncSession = Depends(get_db),
     current_user: User | None = Depends(get_current_user_optional),
 ):
@@ -1107,9 +1385,7 @@ async def logout(
     if user_id is None and current_user is not None:
         user_id = current_user.id
     if user_id is not None:
-        await db.execute(
-            sa_update(User).where(User.id == user_id).values(token_version=User.token_version + 1)
-        )
+        await db.execute(sa_update(User).where(User.id == user_id).values(token_version=User.token_version + 1))
         await db.commit()
         await invalidate_user_session_cache(user_id)
     clear_auth_cookies(response)
@@ -1140,7 +1416,7 @@ async def update_consent(
     user = await db.get(User, current_user.id)
     if user is None:
         raise BadRequestException("Kullanıcı bulunamadı")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if data.given:
         user.cross_border_consent_given = True
         user.cross_border_consent_at = now
@@ -1176,10 +1452,26 @@ async def change_password_send_code(
     try:
         await send_verification_code(current_user.email, current_user.full_name, code)
     except Exception as e:
-        logger.error("Şifre değişim kodu e-postası gönderilemedi [user_id=%s]: %s", current_user.id, str(e), exc_info=True)
+        logger.error(
+            "Şifre değişim kodu e-postası gönderilemedi [user_id=%s]: %s", current_user.id, str(e), exc_info=True
+        )
         capture_exception(e)
-        raise ServiceException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailFailed", "E-posta gönderilemedi"))
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgVerifyEmailSent", "Doğrulama kodu e-posta adresinize gönderildi")}
+        raise ServiceException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailFailed",
+                "E-posta gönderilemedi",
+            )
+        )
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgVerifyEmailSent",
+            "Doğrulama kodu e-posta adresinize gönderildi",
+        )
+    }
 
 
 @router.post("/change-password/confirm")
@@ -1189,23 +1481,42 @@ async def change_password_confirm(
     db: AsyncSession = Depends(get_db),
 ):
     if not verify_password(data.current_password, current_user.hashed_password):
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrCurrentPasswordInvalid", "Mevcut şifreniz hatalı"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrCurrentPasswordInvalid",
+                "Mevcut şifreniz hatalı",
+            )
+        )
     redis = await get_redis()
     stored_code = await redis.get(f"chpwd:{current_user.id}")
     if not stored_code or stored_code != data.code:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrVerifyCodeInvalid", "Doğrulama kodu hatalı veya süresi dolmuş"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrVerifyCodeInvalid",
+                "Doğrulama kodu hatalı veya süresi dolmuş",
+            )
+        )
     # Taze ORM nesnesi (CACHE-19): hashed_password mutasyonu session-managed nesnede yapılır.
     user = await db.get(User, current_user.id)
     if user is None:
         raise BadRequestException("Kullanıcı bulunamadı")
     user.hashed_password = hash_password(data.new_password)
-    await db.execute(
-        sa_update(User).where(User.id == current_user.id).values(token_version=User.token_version + 1)
-    )
+    await db.execute(sa_update(User).where(User.id == current_user.id).values(token_version=User.token_version + 1))
     await db.commit()
     await invalidate_user_session_cache(current_user.id)
     await redis.delete(f"chpwd:{current_user.id}")
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgPasswordChanged", "Şifreniz başarıyla değiştirildi")}
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgPasswordChanged",
+            "Şifreniz başarıyla değiştirildi",
+        )
+    }
 
 
 @router.get("/notification-prefs", response_model=NotificationPrefs)
@@ -1221,8 +1532,9 @@ async def update_notification_prefs(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.services.subscription.tier import SUBSCRIPTION_TIERS
     from app.core.exceptions import ForbiddenException
+    from app.services.subscription.tier import SUBSCRIPTION_TIERS
+
     if data.model_fields_set & {"block_calls_while_live"}:
         if current_user.user_type not in SUBSCRIPTION_TIERS:
             raise ForbiddenException(code="FEATURE_REQUIRES_SUBSCRIPTION")
@@ -1249,24 +1561,46 @@ async def request_email_change(
     db: AsyncSession = Depends(get_db),
 ):
     """Yeni e-postaya doğrulama kodu gönderir."""
+    import json as _json
+
     from pydantic import EmailStr, validate_email
     from pydantic_core import PydanticCustomError
-    import json as _json
 
     # Temel format kontrolü
     try:
         validate_email(data.new_email)
     except Exception:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailInvalid", "Geçersiz e-posta adresi"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailInvalid",
+                "Geçersiz e-posta adresi",
+            )
+        )
 
     new_email = data.new_email.lower().strip()
 
     if new_email == current_user.email:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailSame", "Bu zaten mevcut e-posta adresiniz"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailSame",
+                "Bu zaten mevcut e-posta adresiniz",
+            )
+        )
 
     existing = await db.scalar(select(User).where(User.email == new_email))
     if existing:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailTaken", "Bu e-posta adresi zaten kullanılıyor"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailTaken",
+                "Bu e-posta adresi zaten kullanılıyor",
+            )
+        )
 
     redis = await get_redis()
     ttl = await redis.ttl(f"email_change:{current_user.id}")
@@ -1284,9 +1618,23 @@ async def request_email_change(
         await send_verification_code(new_email, current_user.full_name, code)
     except Exception as exc:
         logger.error("[EMAIL_CHANGE] Kod gönderilemedi | user_id=%s | %s", current_user.id, exc)
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailRetry", "E-posta gönderilemedi, lütfen tekrar deneyin"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailRetry",
+                "E-posta gönderilemedi, lütfen tekrar deneyin",
+            )
+        )
 
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgCodeSent", "Doğrulama kodu gönderildi")}
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgCodeSent",
+            "Doğrulama kodu gönderildi",
+        )
+    }
 
 
 @router.post("/email-change/verify")
@@ -1301,20 +1649,46 @@ async def verify_email_change(
     redis = await get_redis()
     raw = await redis.get(f"email_change:{current_user.id}")
     if not raw:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrVerifyCodeNotFound", "Doğrulama kodu bulunamadı veya süresi doldu"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrVerifyCodeNotFound",
+                "Doğrulama kodu bulunamadı veya süresi doldu",
+            )
+        )
 
     stored = _json.loads(raw)
     if stored["code"] != data.code.strip():
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrVerifyCodeWrong", "Doğrulama kodu hatalı"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrVerifyCodeWrong",
+                "Doğrulama kodu hatalı",
+            )
+        )
     if stored["new_email"] != data.new_email.lower().strip():
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailMismatch", "E-posta adresi eşleşmiyor"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailMismatch",
+                "E-posta adresi eşleşmiyor",
+            )
+        )
 
     # Çakışma son kontrolü
-    existing = await db.scalar(
-        select(User).where(User.email == stored["new_email"], User.id != current_user.id)
-    )
+    existing = await db.scalar(select(User).where(User.email == stored["new_email"], User.id != current_user.id))
     if existing:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrEmailUsed", "Bu e-posta adresi başka bir hesapta kullanılıyor"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrEmailUsed",
+                "Bu e-posta adresi başka bir hesapta kullanılıyor",
+            )
+        )
 
     current_user.email = stored["new_email"]
     await db.commit()
@@ -1322,7 +1696,14 @@ async def verify_email_change(
     await redis.delete(f"email_change:{current_user.id}")
 
     logger.info("[EMAIL_CHANGE] E-posta güncellendi | user_id=%s → %s", current_user.id, stored["new_email"])
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgEmailUpdated", "E-posta adresiniz başarıyla güncellendi")}
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgEmailUpdated",
+            "E-posta adresiniz başarıyla güncellendi",
+        )
+    }
 
 
 class _PhoneVerifyRequest(BaseModel):
@@ -1337,12 +1718,20 @@ async def request_phone_verification(
     db: AsyncSession = Depends(get_db),
 ):
     """Telefon numarasını kaydedip doğrulama e-postası gönderir."""
-    from app.security.validation import SecureInputValidator
     from fastapi.responses import JSONResponse
+
+    from app.security.validation import SecureInputValidator
 
     valid, err = SecureInputValidator.validate_phone(data.phone)
     if not valid:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrPhoneFormat", "Geçersiz telefon numarası formatı"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrPhoneFormat",
+                "Geçersiz telefon numarası formatı",
+            )
+        )
 
     # Başka bir kullanıcıda doğrulanmış numaraysa reddet (unverified claim'ler engellememez)
     existing = await db.scalar(
@@ -1353,7 +1742,14 @@ async def request_phone_verification(
         )
     )
     if existing:
-        raise BadRequestException(_msg(request if "request" in locals() else None, locals().get("data"), "apiErrPhoneUsed", "Bu telefon numarası başka bir hesapta kayıtlı"))
+        raise BadRequestException(
+            _msg(
+                request if "request" in locals() else None,
+                locals().get("data"),
+                "apiErrPhoneUsed",
+                "Bu telefon numarası başka bir hesapta kayıtlı",
+            )
+        )
 
     redis = await get_redis()
     ttl = await redis.ttl(f"phone_verify_req:{current_user.id}")
@@ -1364,6 +1760,7 @@ async def request_phone_verification(
     token = secrets.token_urlsafe(32)
     await redis.setex(f"phone_verify_req:{current_user.id}", VERIFY_CODE_TTL, "1")
     import json as _json
+
     await redis.setex(
         f"phone_verify:{token}",
         _PHONE_VERIFY_TOKEN_TTL,
@@ -1386,30 +1783,45 @@ async def request_phone_verification(
         logger.error("[PHONE_VERIFY] E-posta gönderilemedi | user_id=%s | %s", current_user.id, exc)
 
     logger.info("[PHONE_VERIFY] Doğrulama e-postası gönderildi | user_id=%s phone=%s", current_user.id, data.phone)
-    return {"message": _msg(request if "request" in locals() else None, locals().get("data"), "apiMsgVerifyEmailSent2", "Doğrulama e-postası gönderildi")}
+    return {
+        "message": _msg(
+            request if "request" in locals() else None,
+            locals().get("data"),
+            "apiMsgVerifyEmailSent2",
+            "Doğrulama e-postası gönderildi",
+        )
+    }
 
 
 @router.get("/phone-verify/confirm")
 async def confirm_phone_verification_page(
-    token: Optional[str] = None,
-    action: Optional[str] = None,
+    token: str | None = None,
+    action: str | None = None,
 ):
     """E-posta linki: onay sayfası gösterir. Gerçek işlem POST ile yapılır.
     Email prefetcher'ları GET atar ama POST atamaz — token korunmuş olur."""
     from fastapi.responses import HTMLResponse
+
     if not token:
-        return HTMLResponse(_phone_verify_html(
-            "Geçersiz Bağlantı",
-            "Bu doğrulama bağlantısı geçersiz.",
-            "#64748b", False,
-        ), status_code=400)
+        return HTMLResponse(
+            _phone_verify_html(
+                "Geçersiz Bağlantı",
+                "Bu doğrulama bağlantısı geçersiz.",
+                "#64748b",
+                False,
+            ),
+            status_code=400,
+        )
     redis = await get_redis()
     if not await redis.exists(f"phone_verify:{token}"):
-        return HTMLResponse(_phone_verify_html(
-            "Bağlantı Kullanılamaz",
-            "Bu doğrulama bağlantısı daha önce kullanılmış ya da süresi dolmuş.",
-            "#64748b", False,
-        ))
+        return HTMLResponse(
+            _phone_verify_html(
+                "Bağlantı Kullanılamaz",
+                "Bu doğrulama bağlantısı daha önce kullanılmış ya da süresi dolmuş.",
+                "#64748b",
+                False,
+            )
+        )
     return HTMLResponse(_phone_verify_confirm_page(token, action or "yes"))
 
 
@@ -1421,26 +1833,35 @@ async def confirm_phone_verification(
 ):
     """Kullanıcı onay butonuna bastığında çağrılır. Token bu noktada tüketilir.
     Token form body'den okunur (HTML'de görünmez → email tarayıcı POST atamaz)."""
-    from fastapi.responses import HTMLResponse
     import json as _json
+
+    from fastapi.responses import HTMLResponse
 
     # Token yalnızca form field'ında — query string'de yok (scanner koruması)
     form = await request.form()
     token = form.get("token")
     if not token:
-        return HTMLResponse(_phone_verify_html(
-            "Geçersiz İstek", "Token bulunamadı.", "#ef4444", False,
-        ))
+        return HTMLResponse(
+            _phone_verify_html(
+                "Geçersiz İstek",
+                "Token bulunamadı.",
+                "#ef4444",
+                False,
+            )
+        )
 
     redis = await get_redis()
     raw = await redis.get(f"phone_verify:{token}")
 
     if not raw:
-        return HTMLResponse(_phone_verify_html(
-            "Bağlantı Geçersiz",
-            "Bu doğrulama bağlantısı geçersiz ya da süresi dolmuş (30 dk geçerlidir).",
-            "#ef4444", False,
-        ))
+        return HTMLResponse(
+            _phone_verify_html(
+                "Bağlantı Geçersiz",
+                "Bu doğrulama bağlantısı geçersiz ya da süresi dolmuş (30 dk geçerlidir).",
+                "#ef4444",
+                False,
+            )
+        )
 
     data = _json.loads(raw)
     user_id = data["user_id"]
@@ -1451,9 +1872,14 @@ async def confirm_phone_verification(
 
     if not user:
         await redis.delete(f"phone_verify:{token}")
-        return HTMLResponse(_phone_verify_html(
-            "Hata", "Kullanıcı bulunamadı.", "#ef4444", False,
-        ))
+        return HTMLResponse(
+            _phone_verify_html(
+                "Hata",
+                "Kullanıcı bulunamadı.",
+                "#ef4444",
+                False,
+            )
+        )
 
     if action == "yes":
         # Race condition koruması: başka kullanıcı bu numarayı doğrulamışsa reddet
@@ -1466,18 +1892,23 @@ async def confirm_phone_verification(
         )
         if verified_by_other:
             await redis.delete(f"phone_verify:{token}")
-            return HTMLResponse(_phone_verify_html(
-                "Numara Kullanımda",
-                "Bu telefon numarası başka bir hesapta doğrulanmış.",
-                "#ef4444", False,
-            ))
+            return HTMLResponse(
+                _phone_verify_html(
+                    "Numara Kullanımda",
+                    "Bu telefon numarası başka bir hesapta doğrulanmış.",
+                    "#ef4444",
+                    False,
+                )
+            )
         # Doğrulanmamış sahipsiz talepleri temizle (unique constraint koruması)
         await db.execute(
-            sa_update(User).where(
+            sa_update(User)
+            .where(
                 User.phone == phone,
                 User.id != user_id,
                 User.phone_verified == False,
-            ).values(phone=None)
+            )
+            .values(phone=None)
         )
         user.phone = phone
         user.phone_verified = True
@@ -1487,6 +1918,7 @@ async def confirm_phone_verification(
         if user.pending_referred_by and user.email_verified:
             try:
                 from app.services.referral_service import apply_referral
+
                 await apply_referral(db, user, user.pending_referred_by)
             except Exception:
                 pass
@@ -1494,6 +1926,7 @@ async def confirm_phone_verification(
         if user.teqlik_locked_balance > 0:
             try:
                 from app.models.teqlik_transaction import TeqlikTransaction
+
                 locked = user.teqlik_locked_balance
                 await db.execute(
                     sa_text(
@@ -1511,19 +1944,25 @@ async def confirm_phone_verification(
             except Exception as _le:
                 logger.warning("[Auth] locked balance release başarısız | user=%s | %s", user.id, _le)
         await redis.delete(f"phone_verify:{token}")
-        return HTMLResponse(_phone_verify_html(
-            "Telefon Doğrulandı ✓",
-            f"<strong>{phone}</strong> numarası başarıyla doğrulandı. Uygulamaya dönebilirsiniz.",
-            "#0d9488", True,
-        ))
+        return HTMLResponse(
+            _phone_verify_html(
+                "Telefon Doğrulandı ✓",
+                f"<strong>{phone}</strong> numarası başarıyla doğrulandı. Uygulamaya dönebilirsiniz.",
+                "#0d9488",
+                True,
+            )
+        )
     else:
         # Telefon DB'ye hiç yazılmamıştı — token sil, DB değişikliği yok
         await redis.delete(f"phone_verify:{token}")
-        return HTMLResponse(_phone_verify_html(
-            "Numara Reddedildi",
-            "İstek iptal edildi. Uygulamaya dönebilirsiniz.",
-            "#f59e0b", False,
-        ))
+        return HTMLResponse(
+            _phone_verify_html(
+                "Numara Reddedildi",
+                "İstek iptal edildi. Uygulamaya dönebilirsiniz.",
+                "#f59e0b",
+                False,
+            )
+        )
 
 
 def _phone_verify_confirm_page(token: str, action: str) -> str:
@@ -1583,7 +2022,8 @@ def _phone_verify_html(title: str, body: str, color: str, success: bool) -> str:
     icon = "✓" if success else "✕"
     btn = (
         f'<a href="teqlif://profile" style="display:inline-block;margin-top:24px;background:{color};color:#fff;text-decoration:none;padding:14px 32px;border-radius:12px;font-weight:700;font-size:15px;">Uygulamaya Dön</a>'
-        if success else ""
+        if success
+        else ""
     )
     return f"""<!DOCTYPE html>
 <html lang="tr">
@@ -1640,7 +2080,7 @@ async def save_device_tokens(
         # Explicit None gönderilirse DB'den siliyoruz; dolu değer ise güncelliyoruz
         values["voip_token"] = voip_token or None
         # Token güncellenince yaşını da kaydet (None ise silme — timestamp da temizle)
-        values["voip_token_updated_at"] = datetime.now(timezone.utc) if voip_token else None
+        values["voip_token_updated_at"] = datetime.now(UTC) if voip_token else None
     if isinstance(apns_sandbox, bool):
         values["apns_sandbox"] = apns_sandbox
 
@@ -1666,6 +2106,7 @@ async def save_device_tokens(
         # user_devices — FCM token'ı cihaz tablosuna upsert et (çoklu cihaz desteği)
         if token:
             from app.models.user_device import UserDevice
+
             platform = payload.get("platform", "unknown") or "unknown"
             _sandbox = apns_sandbox if isinstance(apns_sandbox, bool) else None
             await db.execute(
@@ -1704,7 +2145,7 @@ async def delete_account(
 
     uid = current_user.id
     old_avatar = current_user.profile_image_url
-    old_thumb  = current_user.profile_image_thumb_url
+    old_thumb = current_user.profile_image_thumb_url
 
     # Bakiye ve çekim kilidi (K5)
     from app.models.user_wallet_earnings import UserWalletEarnings
@@ -1715,49 +2156,51 @@ async def delete_account(
         raise ConflictException(code="ACTIVE_BALANCE_OR_WITHDRAWAL_PENDING")
 
     has_open_wr = await db.scalar(
-        select(exists().where(
-            WithdrawalRequest.user_id == uid,
-            WithdrawalRequest.status.in_(["pending", "approved"]),
-        ))
+        select(
+            exists().where(
+                WithdrawalRequest.user_id == uid,
+                WithdrawalRequest.status.in_(["pending", "approved"]),
+            )
+        )
     )
     if has_open_wr:
         raise ConflictException(code="ACTIVE_BALANCE_OR_WITHDRAWAL_PENDING")
 
-    current_user.email                   = f"purged_{uid}@deleted.invalid"
-    current_user.username                = f"deleted_{uid}"
-    current_user.full_name               = "Deleted Account"
-    current_user.phone                   = None
-    current_user.phone_verified          = False
-    current_user.hashed_password         = ""
-    current_user.profile_image_url       = None
+    current_user.email = f"purged_{uid}@deleted.invalid"
+    current_user.username = f"deleted_{uid}"
+    current_user.full_name = "Deleted Account"
+    current_user.phone = None
+    current_user.phone_verified = False
+    current_user.hashed_password = ""
+    current_user.profile_image_url = None
     current_user.profile_image_thumb_url = None
-    current_user.bio                     = None
-    current_user.website_url             = None
-    current_user.instagram_url           = None
-    current_user.kick_url                = None
-    current_user.twitch_url              = None
-    current_user.facebook_url            = None
-    current_user.youtube_url             = None
-    current_user.tiktok_url              = None
-    current_user.fcm_token               = None
-    current_user.voip_token              = None
+    current_user.bio = None
+    current_user.website_url = None
+    current_user.instagram_url = None
+    current_user.kick_url = None
+    current_user.twitch_url = None
+    current_user.facebook_url = None
+    current_user.youtube_url = None
+    current_user.tiktok_url = None
+    current_user.fcm_token = None
+    current_user.voip_token = None
     # user_devices: CASCADE yok (status=DELETED, satır kalıyor) — açık sil
-    from app.models.user_device import UserDevice
     from sqlalchemy import delete as sa_delete
+
+    from app.models.user_device import UserDevice
+
     await db.execute(sa_delete(UserDevice).where(UserDevice.user_id == uid))
-    current_user.preference_embedding    = None
-    current_user.max_budget              = None
-    current_user.user_type               = TIER_STANDARD
-    current_user.plan_type               = None
-    current_user.referral_code           = None
-    current_user.pending_referred_by     = None
-    current_user.status                  = UserStatus.DELETED
-    current_user.token_version           = (current_user.token_version or 0) + 1
+    current_user.preference_embedding = None
+    current_user.max_budget = None
+    current_user.user_type = TIER_STANDARD
+    current_user.plan_type = None
+    current_user.referral_code = None
+    current_user.pending_referred_by = None
+    current_user.status = UserStatus.DELETED
+    current_user.token_version = (current_user.token_version or 0) + 1
 
     await db.execute(
-        sa_update(Listing)
-        .where(Listing.user_id == uid, Listing.status == "active")
-        .values(status="passive")
+        sa_update(Listing).where(Listing.user_id == uid, Listing.status == "active").values(status="passive")
     )
     await db.commit()
 

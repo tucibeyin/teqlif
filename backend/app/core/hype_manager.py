@@ -28,18 +28,18 @@ from app.core.logger import get_logger
 
 logger = get_logger(__name__)
 
-_DECAY_INTERVAL_SECS  = 5
-_DECAY_AMOUNT         = 5.0
-_ALERT_THRESHOLD      = 80.0
-_ALERT_COOLDOWN_SECS  = 120
-_SCORE_MIN            = 0.0
-_SCORE_MAX            = 100.0
-_USER_COOLDOWN_SECS   = 10
-_CONTRIBUTION_CAP     = 10
-_HIGHLIGHT_THRESHOLD  = 90.0
+_DECAY_INTERVAL_SECS = 5
+_DECAY_AMOUNT = 5.0
+_ALERT_THRESHOLD = 80.0
+_ALERT_COOLDOWN_SECS = 120
+_SCORE_MIN = 0.0
+_SCORE_MAX = 100.0
+_USER_COOLDOWN_SECS = 10
+_CONTRIBUTION_CAP = 10
+_HIGHLIGHT_THRESHOLD = 90.0
 # Decay lock TTL = 1 interval; ilk acquire eden worker döngüyü monopolize eder.
 # Worker çökerse TTL süresi dolunca bir diğeri devralır.
-_DECAY_LOCK_TTL_MS    = _DECAY_INTERVAL_SECS * 1000
+_DECAY_LOCK_TTL_MS = _DECAY_INTERVAL_SECS * 1000
 
 
 # Lua: delta ekle, 0–100 arasında sınırla, yeni skoru döndür.
@@ -76,6 +76,7 @@ class HypeManager:
 
     async def get_score(self, stream_id: int) -> float:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         val = await redis.get(f"live:hype:score:{stream_id}")
         return float(val) if val else 0.0
@@ -95,6 +96,7 @@ class HypeManager:
         Verilmezse: delta doğrudan eklenir.
         """
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
 
         if user_id is not None:
@@ -109,7 +111,7 @@ class HypeManager:
             capped = sign * min(abs(delta), _CONTRIBUTION_CAP)
 
             # 3. √İzleyici normalizasyonu
-            effective = capped / max(1.0, viewer_count ** 0.5)
+            effective = capped / max(1.0, viewer_count**0.5)
         else:
             effective = float(delta)
 
@@ -126,11 +128,13 @@ class HypeManager:
         if score < _ALERT_THRESHOLD:
             return False
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         return await redis.get(f"live:hype:alerted:{stream_id}") is None
 
     async def mark_alerted(self, stream_id: int) -> None:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         await redis.set(f"live:hype:alerted:{stream_id}", "1", ex=_ALERT_COOLDOWN_SECS)
 
@@ -142,6 +146,7 @@ class HypeManager:
         if new_score < _HIGHLIGHT_THRESHOLD:
             return False
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         acquired = await redis.set(f"live:hype:hl:{stream_id}", "1", nx=True)
         return bool(acquired)
@@ -149,6 +154,7 @@ class HypeManager:
     async def remove_stream(self, stream_id: int) -> None:
         """Yayın bitince Redis'teki hype state'ini temizle."""
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         await redis.delete(
             f"live:hype:score:{stream_id}",
@@ -170,8 +176,10 @@ class HypeManager:
             # Distributed lock: yalnızca lock'u kazanan worker decay'i çalıştırır.
             # Diğer 7 worker bu döngüde sadece sleep yapar.
             acquired = await redis.set(
-                "live:hype:decay_lock", "1",
-                nx=True, px=_DECAY_LOCK_TTL_MS,
+                "live:hype:decay_lock",
+                "1",
+                nx=True,
+                px=_DECAY_LOCK_TTL_MS,
             )
             if not acquired:
                 continue
@@ -191,18 +199,21 @@ class HypeManager:
                         await redis.delete(key)
                         continue
 
-                    new_score = float(
-                        await redis.eval(_LUA_DECAY, 1, key, str(_DECAY_AMOUNT))
-                    )
+                    new_score = float(await redis.eval(_LUA_DECAY, 1, key, str(_DECAY_AMOUNT)))
 
                     try:
-                        await publish_chat(stream_id, {
-                            "type": WS.HYPE_UPDATE,
-                            "score": round(new_score),
-                        })
+                        await publish_chat(
+                            stream_id,
+                            {
+                                "type": WS.HYPE_UPDATE,
+                                "score": round(new_score),
+                            },
+                        )
                     except Exception as exc:
                         logger.warning(
-                            "[Hype] Decay broadcast başarısız | stream=%s | %s", stream_id, exc,
+                            "[Hype] Decay broadcast başarısız | stream=%s | %s",
+                            stream_id,
+                            exc,
                         )
             except Exception as exc:
                 logger.warning("[Hype] Decay loop hatası: %s", exc)

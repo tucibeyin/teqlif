@@ -7,6 +7,7 @@ senkron set lookup ile çalışır — ek DB/Redis maliyeti yoktur.
 
 Yeni kategori eklenince: DB'ye kayıt → teqlif-restart → cache güncellenir.
 """
+
 import logging
 
 logger = logging.getLogger(__name__)
@@ -18,9 +19,10 @@ async def init_category_cache() -> None:
     """categories tablosundan is_listable=True, status=active key'leri yükler."""
     global _valid_keys
     try:
+        from sqlalchemy import select
+
         from app.database import AsyncSessionLocal
         from app.models.category import Category
-        from sqlalchemy import select
 
         async with AsyncSessionLocal() as session:
             result = await session.execute(

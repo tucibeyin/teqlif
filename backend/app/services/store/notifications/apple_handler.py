@@ -1,5 +1,6 @@
 from __future__ import annotations
-from datetime import datetime, timezone
+
+from datetime import UTC, datetime, timezone
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logger import get_logger
 from app.services.store.apple_verifier import verify_signed_payload_jws
 from app.services.store.notifications.base import StoreNotificationHandler
-from app.services.subscription.tier import tier_from_product, plan_type_from_product, TIER_STANDARD
+from app.services.subscription.tier import TIER_STANDARD, plan_type_from_product, tier_from_product
 
 logger = get_logger(__name__)
 
@@ -26,6 +27,7 @@ class AppleNotificationHandler(StoreNotificationHandler):
         if notif_uuid:
             try:
                 from app.utils.redis_client import get_redis
+
                 _redis = await get_redis()
                 if not await _redis.set(f"notif:apple:uuid:{notif_uuid}", "1", nx=True, ex=259200):
                     logger.info("[AppleNotif] Duplicate UUID atlandı | uuid=%s", notif_uuid)
@@ -58,7 +60,8 @@ class AppleNotificationHandler(StoreNotificationHandler):
         if user is None:
             logger.warning(
                 "[AppleNotif] Kullanıcı bulunamadı | sub_id=%s tx=%s",
-                subscription_id, original_tx_id,
+                subscription_id,
+                original_tx_id,
             )
             return
 
@@ -106,15 +109,17 @@ class AppleNotificationHandler(StoreNotificationHandler):
         else:
             logger.warning(
                 "[AppleNotif] Bilinmeyen event | type=%s subtype=%s user=%s",
-                notification_type, subtype, user_id,
+                notification_type,
+                subtype,
+                user_id,
             )
 
     async def _handle_subscribed(self, user_id: int, tx_claims: dict) -> None:
         product_id = tx_claims.get("productId", "")
-        new_tier  = tier_from_product(product_id)
+        new_tier = tier_from_product(product_id)
         plan_type = plan_type_from_product(product_id)
         expires_ms = tx_claims.get("expiresDate", 0)
-        expires_at = datetime.fromtimestamp(expires_ms / 1000, tz=timezone.utc) if expires_ms else None
+        expires_at = datetime.fromtimestamp(expires_ms / 1000, tz=UTC) if expires_ms else None
         if not new_tier or not expires_at:
             logger.warning("[AppleNotif] SUBSCRIBED eksik veri | product=%s user=%s", product_id, user_id)
             return
@@ -127,15 +132,16 @@ class AppleNotificationHandler(StoreNotificationHandler):
             ),
             {"tier": new_tier, "plan": plan_type, "exp": expires_at, "uid": user_id},
         )
-        logger.info("[AppleNotif] SUBSCRIBED | user=%s tier=%s plan=%s expires=%s",
-                    user_id, new_tier, plan_type, expires_at)
+        logger.info(
+            "[AppleNotif] SUBSCRIBED | user=%s tier=%s plan=%s expires=%s", user_id, new_tier, plan_type, expires_at
+        )
 
     async def _handle_did_renew(self, user_id: int, tx_claims: dict) -> None:
         product_id = tx_claims.get("productId", "")
         expires_ms = tx_claims.get("expiresDate", 0)
-        expires_at = datetime.fromtimestamp(expires_ms / 1000, tz=timezone.utc)
+        expires_at = datetime.fromtimestamp(expires_ms / 1000, tz=UTC)
         # Downgrade pending ise bu yenilemede yeni tiere geç
-        new_tier  = tier_from_product(product_id)
+        new_tier = tier_from_product(product_id)
         plan_type = plan_type_from_product(product_id)
         # sub_expires_at asla geri taşınmaz: Apple Sandbox veya gecikmiş S2S bildirimleri
         # eski expiresDate ile gelebilir. GREATEST(mevcut, yeni) ile en ileri tarih korunur.
@@ -166,10 +172,10 @@ class AppleNotificationHandler(StoreNotificationHandler):
 
     async def _handle_upgrade(self, user_id: int, tx_claims: dict) -> None:
         product_id = tx_claims.get("productId", "")
-        new_tier  = tier_from_product(product_id)
+        new_tier = tier_from_product(product_id)
         plan_type = plan_type_from_product(product_id)
         expires_ms = tx_claims.get("expiresDate", 0)
-        expires_at = datetime.fromtimestamp(expires_ms / 1000, tz=timezone.utc)
+        expires_at = datetime.fromtimestamp(expires_ms / 1000, tz=UTC)
         if new_tier and plan_type:
             await self._session.execute(
                 text(
@@ -182,8 +188,7 @@ class AppleNotificationHandler(StoreNotificationHandler):
             )
             logger.info("[AppleNotif] UPGRADE | user=%s tier=%s", user_id, new_tier)
         else:
-            logger.warning("[AppleNotif] UPGRADE bilinmeyen ürün | product_id=%s user=%s",
-                           product_id, user_id)
+            logger.warning("[AppleNotif] UPGRADE bilinmeyen ürün | product_id=%s user=%s", product_id, user_id)
 
     async def _handle_downgrade_pref(self, user_id: int, tx_claims: dict) -> None:
         product_id = tx_claims.get("productId", "")
@@ -205,7 +210,7 @@ class AppleNotificationHandler(StoreNotificationHandler):
 
     async def _handle_billing_retry(self, user_id: int, tx_claims: dict) -> None:
         grace_ms = tx_claims.get("gracePeriodExpiresDate", 0)
-        grace_until = datetime.fromtimestamp(grace_ms / 1000, tz=timezone.utc)
+        grace_until = datetime.fromtimestamp(grace_ms / 1000, tz=UTC)
         await self._session.execute(
             text("UPDATE users SET sub_grace_until = :grace WHERE id = :uid"),
             {"grace": grace_until, "uid": user_id},
@@ -244,6 +249,7 @@ class AppleNotificationHandler(StoreNotificationHandler):
     async def _invalidate_cache(user_id: int) -> None:
         try:
             from app.utils.auth import invalidate_user_session_cache
+
             await invalidate_user_session_cache(user_id)
         except Exception as exc:
             logger.warning("[AppleNotif] session cache invalidate başarısız | user=%s | %s", user_id, exc)

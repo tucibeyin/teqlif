@@ -1,6 +1,6 @@
 from typing import Optional
 
-from sqlalchemy import select, or_
+from sqlalchemy import or_, select
 
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import UserStatus
@@ -12,7 +12,7 @@ class SearchUsersQuery:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def execute(self, q: str, offset: int, current_user_id: Optional[int]) -> list[dict]:
+    async def execute(self, q: str, offset: int, current_user_id: int | None) -> list[dict]:
         q = q.strip()
         if not q:
             return []

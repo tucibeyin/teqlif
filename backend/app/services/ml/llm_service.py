@@ -10,6 +10,7 @@ Her AI proxy node'u (node5, node6) kendi registry'sini tutar:
 
 generate_listing_description() → (description: str, provider: str)
 """
+
 import asyncio
 import json
 import logging
@@ -30,9 +31,9 @@ from app.utils.redis_client import get_redis
 logger = get_logger(__name__)
 
 # ── Provider endpoints ────────────────────────────────────────────────────────
-GROQ_API_URL     = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODELS_URL  = "https://api.groq.com/openai/v1/models"
-GEMINI_BASE_URL  = "https://generativelanguage.googleapis.com/v1beta"
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 _REGISTRY_REFRESH_INTERVAL = 86_400  # 24 saat
 
@@ -41,24 +42,41 @@ _STOP_WORDS = ["TL", "₺", "elden"]
 
 # ── Kategori normalizasyonu ───────────────────────────────────────────────────
 _CAT_NORMALIZE: dict[str, str] = {
-    "telefon": "electronics", "cep telefonu": "electronics",
-    "bilgisayar": "electronics", "laptop": "electronics", "tablet": "electronics",
-    "tv": "electronics", "televizyon": "electronics", "konsol": "electronics",
-    "araba": "vehicles", "otomobil": "vehicles",
-    "motor": "vehicles", "motosiklet": "vehicles",
-    "daire": "real_estate", "konut": "real_estate", "işyeri": "real_estate",
-    "kıyafet": "fashion", "elbise": "fashion", "ayakkabı": "fashion", "çanta": "fashion",
-    "mobilya": "home", "beyaz eşya": "home", "mutfak eşyası": "home",
-    "roman": "books", "ders kitabı": "books", "dergi": "books",
-    "bisiklet": "sports", "fitness": "sports",
+    "telefon": "electronics",
+    "cep telefonu": "electronics",
+    "bilgisayar": "electronics",
+    "laptop": "electronics",
+    "tablet": "electronics",
+    "tv": "electronics",
+    "televizyon": "electronics",
+    "konsol": "electronics",
+    "araba": "vehicles",
+    "otomobil": "vehicles",
+    "motor": "vehicles",
+    "motosiklet": "vehicles",
+    "daire": "real_estate",
+    "konut": "real_estate",
+    "işyeri": "real_estate",
+    "kıyafet": "fashion",
+    "elbise": "fashion",
+    "ayakkabı": "fashion",
+    "çanta": "fashion",
+    "mobilya": "home",
+    "beyaz eşya": "home",
+    "mutfak eşyası": "home",
+    "roman": "books",
+    "ders kitabı": "books",
+    "dergi": "books",
+    "bisiklet": "sports",
+    "fitness": "sports",
 }
 
 # ── Ürün durumu etiketleri ────────────────────────────────────────────────────
 _CONDITION_LABELS: dict[str, str] = {
-    "new":       "brand new, never opened",
-    "like_new":  "lightly used, like new",
-    "used":      "used, good condition",
-    "damaged":   "damaged or defective",
+    "new": "brand new, never opened",
+    "like_new": "lightly used, like new",
+    "used": "used, good condition",
+    "damaged": "damaged or defective",
 }
 
 # ── Fiyat şablonları ──────────────────────────────────────────────────────────
@@ -114,7 +132,7 @@ _SENTENCE_END = frozenset({".", "!", "?"})
 
 
 # ── Yardımcı fonksiyonlar ─────────────────────────────────────────────────────
-def _build_suffix(price: Optional[float]) -> str:
+def _build_suffix(price: float | None) -> str:
     if price and price > 0:
         p = f"{int(price):,}".replace(",", ".")
         return random.choice(_PRICE_ONLY).format(price=p)
@@ -124,9 +142,9 @@ def _build_suffix(price: Optional[float]) -> str:
 def _build_prompt(
     title: str,
     category: str,
-    condition: Optional[str],
-    subcategory: Optional[str] = None,
-    extra_fields: Optional[dict[str, Any]] = None,
+    condition: str | None,
+    subcategory: str | None = None,
+    extra_fields: dict[str, Any] | None = None,
     lang: str = "tr",
 ) -> tuple[str, str]:
     cat_raw = category.lower().strip()
@@ -167,6 +185,7 @@ def _build_prompt(
     ]
 
     if extra_fields:
+
         def _ef_str(v: Any) -> str:
             if isinstance(v, list):
                 return ", ".join(str(i) for i in v)
@@ -190,7 +209,7 @@ def _build_prompt(
     return system, user
 
 
-def _postprocess(raw: str, price: Optional[float]) -> str:
+def _postprocess(raw: str, price: float | None) -> str:
     """YZ açılış cümlesi temizleme + fiyat suffix ekleme."""
     lines = raw.strip().split("\n")
     if lines:
@@ -216,12 +235,10 @@ _redis_breaker = InMemoryCircuitBreaker(name="llm_redis", failure_threshold=3, r
 async def _redis_is_exhausted(model_id: str) -> bool:
     try:
         r = await get_redis()
-        result = await _redis_breaker.call(
-            r.exists(f"llm:exhausted:{model_id}"), fallback=0
-        )
+        result = await _redis_breaker.call(r.exists(f"llm:exhausted:{model_id}"), fallback=0)
         return bool(result)
     except Exception:
-        return False   # Redis yoksa model atlanmaz, denenir
+        return False  # Redis yoksa model atlanmaz, denenir
 
 
 async def _redis_mark_exhausted(model_id: str, retry_after: float = 60.0) -> None:
@@ -269,8 +286,8 @@ def _parse_retry_after(headers) -> float:
 @dataclass
 class _ModelEntry:
     model_id: str
-    provider: str   # "groq" | "gemini"
-    score: float    # yüksek = öncelikli
+    provider: str  # "groq" | "gemini"
+    score: float  # yüksek = öncelikli
 
 
 _registry: list[_ModelEntry] = []
@@ -279,22 +296,30 @@ _registry: list[_ModelEntry] = []
 def _score_groq(model_id: str) -> float:
     name = model_id.lower()
     score = 0.0
-    if "gpt" in name:         score += 1000
-    elif "qwen" in name:      score += 800
-    elif "compound" in name:  score += 400 if "mini" not in name else 200
-    m = re.search(r'(\d+)b', name)
-    if m:                     score += int(m.group(1))
+    if "gpt" in name:
+        score += 1000
+    elif "qwen" in name:
+        score += 800
+    elif "compound" in name:
+        score += 400 if "mini" not in name else 200
+    m = re.search(r"(\d+)b", name)
+    if m:
+        score += int(m.group(1))
     return score
 
 
 def _score_gemini(model_id: str) -> float:
     name = model_id.lower()
     score = 0.0
-    if "gemma" in name:           score += 100      # TPM kısıtlı — en sona
-    elif "flash-lite" in name:    score += 500
-    elif "flash" in name:         score += 400
-    m = re.search(r'(\d+)[.\-](\d+)', name)
-    if m:                         score += float(f"{m.group(1)}.{m.group(2)}") * 50
+    if "gemma" in name:
+        score += 100  # TPM kısıtlı — en sona
+    elif "flash-lite" in name:
+        score += 500
+    elif "flash" in name:
+        score += 400
+    m = re.search(r"(\d+)[.\-](\d+)", name)
+    if m:
+        score += float(f"{m.group(1)}.{m.group(2)}") * 50
     return score
 
 
@@ -386,12 +411,14 @@ async def _fetch_gemini_models() -> list[_ModelEntry]:
 
         entries = [
             _ModelEntry(model_id=m, provider="gemini", score=_score_gemini(m))
-            for m, ok in zip(candidates, results) if ok
+            for m, ok in zip(candidates, results)
+            if ok
         ]
         entries.sort(key=lambda e: e.score, reverse=True)
         logger.info(
             "[LLM] Gemini registry: %d model (%d adaydan) — ilk: %s",
-            len(entries), len(candidates),
+            len(entries),
+            len(candidates),
             entries[0].model_id if entries else "—",
         )
         return entries
@@ -469,22 +496,17 @@ async def _get_text_gemini(system: str, user: str, model_id: str) -> str:
         )
     resp.raise_for_status()
     data = resp.json()
-    return (
-        data.get("candidates", [{}])[0]
-            .get("content", {})
-            .get("parts", [{}])[0]
-            .get("text", "")
-    )
+    return data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
 async def generate_listing_description(
     title: str,
     category: str,
-    condition: Optional[str] = None,
-    price: Optional[float] = None,
-    subcategory: Optional[str] = None,
-    extra_fields: Optional[dict[str, Any]] = None,
+    condition: str | None = None,
+    price: float | None = None,
+    subcategory: str | None = None,
+    extra_fields: dict[str, Any] | None = None,
     lang: str = "tr",
 ) -> tuple[str, str]:
     """
@@ -495,9 +517,7 @@ async def generate_listing_description(
       4. Başarıda → llm:last_success güncellenir (TTL=3600s)
     Redis yoksa: sessizce stateless davranır, servis kesintisiz çalışır.
     """
-    system_prompt, user_prompt = _build_prompt(
-        title, category, condition, subcategory, extra_fields, lang
-    )
+    system_prompt, user_prompt = _build_prompt(title, category, condition, subcategory, extra_fields, lang)
 
     async def _try_entry(entry: _ModelEntry) -> tuple[str, str] | None:
         if await _redis_is_exhausted(entry.model_id):
@@ -514,9 +534,7 @@ async def generate_listing_description(
             return text, entry.provider
         except Exception as exc:
             if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
-                await _redis_mark_exhausted(
-                    entry.model_id, _parse_retry_after(exc.response.headers)
-                )
+                await _redis_mark_exhausted(entry.model_id, _parse_retry_after(exc.response.headers))
             logger.warning("[LLM] %s başarısız: %s", entry.model_id, exc)
             return None
 

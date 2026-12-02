@@ -4,17 +4,18 @@ Tüm özellik limitleri, maliyetler ve Redis sayaç mantığı burada toplanmı�
 Limit ve maliyet değerleri tier.py'dan okunur — bu dosyada literal değer yoktur.
 Router'lar kendi limit/Redis kodlarını tutmaz; yalnızca bu modülü kullanır.
 """
+
 from __future__ import annotations
 
 import calendar
 import logging
-from datetime import datetime, date, timezone
+from datetime import UTC, date, datetime, timezone
 from enum import Enum
 
 from app.services.subscription.tier import (
+    credit_cost_teqlik,
     credit_free_limit,
     credit_per_op_cap,
-    credit_cost_teqlik,
 )
 
 logger = logging.getLogger(__name__)
@@ -27,13 +28,15 @@ class CreditFeature(str, Enum):
     Yeni özellik eklendiğinde tier.py'daki CREDIT_FREE_LIMITS,
     CREDIT_PER_OP_CAPS ve CREDIT_COSTS_TEQLIK'e de giriş eklenmelidir.
     """
-    BLAST        = "blast"
-    BOOST        = "boost"
-    AI_DESC      = "ai_desc"
+
+    BLAST = "blast"
+    BOOST = "boost"
+    AI_DESC = "ai_desc"
     REACTIVATION = "reactivation"
 
 
 # ── Public API ─────────────────────────────────────────────────────────────────
+
 
 def free_limit(feature: CreditFeature, user_type: str) -> int:
     """Tier'a göre aylık ücretsiz kullanım hakkı sayısı."""
@@ -51,6 +54,7 @@ def per_op_cap(feature: CreditFeature, user_type: str) -> int | None:
 
 
 # ── Fatura dönemi hesabı ───────────────────────────────────────────────────────
+
 
 def billing_period_start(premium_since: datetime) -> date:
     """Abonelik dönümüne göre mevcut fatura dönemi başlangıcı."""
@@ -76,10 +80,10 @@ def next_billing_date(premium_since: datetime) -> date:
 
 def _billing_ttl(premium_since: datetime | None) -> int:
     """Mevcut fatura döneminin sonuna kadar saniye cinsinden TTL."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if premium_since:
         nxt = next_billing_date(premium_since)
-        end_dt = datetime(nxt.year, nxt.month, nxt.day, tzinfo=timezone.utc)
+        end_dt = datetime(nxt.year, nxt.month, nxt.day, tzinfo=UTC)
     else:
         last_day = calendar.monthrange(now.year, now.month)[1]
         end_dt = now.replace(day=last_day, hour=23, minute=59, second=59, microsecond=0)
@@ -88,16 +92,18 @@ def _billing_ttl(premium_since: datetime | None) -> int:
 
 # ── Redis anahtarı ─────────────────────────────────────────────────────────────
 
+
 def redis_key(feature: CreditFeature, user_id: int, premium_since: datetime | None) -> str:
     prefix = f"{feature.value}_credits"
     if premium_since:
         period = billing_period_start(premium_since)
         return f"{prefix}:{user_id}:{period.isoformat()}"
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return f"{prefix}:{user_id}:{now.strftime('%Y-%m')}"
 
 
 # ── Redis sayaç yardımcıları ───────────────────────────────────────────────────
+
 
 async def get_used(
     feature: CreditFeature,
@@ -112,14 +118,16 @@ async def get_used(
     """
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         val = await redis.get(redis_key(feature, user_id, premium_since))
         return int(val) if val else 0
     except Exception as exc:
         logger.warning(
-            "[CreditService] Redis erişilemedi (get_used) — fail-open: 0. "
-            "feature=%s user_id=%s hata=%s",
-            feature, user_id, exc,
+            "[CreditService] Redis erişilemedi (get_used) — fail-open: 0. feature=%s user_id=%s hata=%s",
+            feature,
+            user_id,
+            exc,
         )
         return 0
 
@@ -138,6 +146,7 @@ async def increment(
         return await get_used(feature, user_id, premium_since)
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         key = redis_key(feature, user_id, premium_since)
         new_val = await redis.incrby(key, count)
@@ -146,9 +155,11 @@ async def increment(
         return new_val
     except Exception as exc:
         logger.warning(
-            "[CreditService] Redis erişilemedi (increment) — fail-open: 0. "
-            "feature=%s user_id=%s count=%s hata=%s",
-            feature, user_id, count, exc,
+            "[CreditService] Redis erişilemedi (increment) — fail-open: 0. feature=%s user_id=%s count=%s hata=%s",
+            feature,
+            user_id,
+            count,
+            exc,
         )
         return 0
 
@@ -192,13 +203,16 @@ async def check_and_consume(
     ttl = _billing_ttl(premium_since)
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         result = await redis.eval(_LUA_CHECK_AND_CONSUME, 1, key, count, limit, ttl)
         return int(result)
     except Exception as exc:
         logger.warning(
-            "[CreditService] Redis erişilemedi (check_and_consume) — fail-open: %d. "
-            "feature=%s user_id=%s hata=%s",
-            count, feature, user_id, exc,
+            "[CreditService] Redis erişilemedi (check_and_consume) — fail-open: %d. feature=%s user_id=%s hata=%s",
+            count,
+            feature,
+            user_id,
+            exc,
         )
         return count

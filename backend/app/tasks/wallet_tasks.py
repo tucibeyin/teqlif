@@ -11,11 +11,11 @@ process_store_notification_task     — ARQ enqueue (Apple/Google store notif i�
 
 from __future__ import annotations
 
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy import text
 
-from app.core.logger import get_logger, capture_exception, capture_message
+from app.core.logger import capture_exception, capture_message, get_logger
 from app.database import AsyncSessionLocal
 from app.utils.telegram import send_telegram_alert
 
@@ -35,7 +35,7 @@ async def release_pending_earnings_task(ctx: dict) -> None:
     transaction kısa tutulur, WAL şişmesi ve satır kilit birikimi önlenir.
     """
     try:
-        cutoff = datetime.now(timezone.utc) - timedelta(days=_PENDING_HOLD_DAYS)
+        cutoff = datetime.now(UTC) - timedelta(days=_PENDING_HOLD_DAYS)
 
         async with AsyncSessionLocal() as session:
             result = await session.execute(
@@ -89,13 +89,14 @@ async def release_pending_earnings_task(ctx: dict) -> None:
                 {"cutoff": cutoff},
             )
             row = result.fetchone()
-            released_users  = int(row[0]) if row else 0
+            released_users = int(row[0]) if row else 0
             released_teqlik = int(row[1]) if row else 0
             await session.commit()
 
         logger.info(
             "[WalletTask] release_pending_earnings: %d kullanıcı, %d teqlik serbest bırakıldı",
-            released_users, released_teqlik,
+            released_users,
+            released_teqlik,
         )
         await _agent_ok(ctx, "release_pending_earnings_task")
 
@@ -132,11 +133,7 @@ async def daily_financial_reconciliation_task(ctx: dict) -> None:
         async with AsyncSessionLocal() as session:
             # 1. Negatif available/pending bakiye tespiti
             neg_rows = await session.execute(
-                text(
-                    "SELECT user_id, available, pending "
-                    "FROM user_wallet_earnings "
-                    "WHERE available < 0 OR pending < 0"
-                )
+                text("SELECT user_id, available, pending FROM user_wallet_earnings WHERE available < 0 OR pending < 0")
             )
             neg_list = neg_rows.fetchall()
             if neg_list:
@@ -149,16 +146,11 @@ async def daily_financial_reconciliation_task(ctx: dict) -> None:
                 alert_lines.append(msg)
 
             # Kova 1 — pending ↔ gift_events (henüz serbest bırakılmamış kazançlar)
-            pending_sum_row = await session.execute(
-                text("SELECT COALESCE(SUM(pending), 0) FROM user_wallet_earnings")
-            )
+            pending_sum_row = await session.execute(text("SELECT COALESCE(SUM(pending), 0) FROM user_wallet_earnings"))
             pending_sum = int(pending_sum_row.fetchone()[0] or 0)
 
             gift_pending_row = await session.execute(
-                text(
-                    "SELECT COALESCE(SUM(earned_teqlik), 0) "
-                    "FROM gift_events WHERE payout_status = 'pending'"
-                )
+                text("SELECT COALESCE(SUM(earned_teqlik), 0) FROM gift_events WHERE payout_status = 'pending'")
             )
             gift_pending = int(gift_pending_row.fetchone()[0] or 0)
 
@@ -207,9 +199,7 @@ async def daily_financial_reconciliation_task(ctx: dict) -> None:
             # Kova 3 — available tutarlılığı
             # available = earnings_released net + withdrawal net
             #            − convert_net (convert_user + bonus_system = teqlik_amount çekildi)
-            avail_sum_row = await session.execute(
-                text("SELECT COALESCE(SUM(available), 0) FROM user_wallet_earnings")
-            )
+            avail_sum_row = await session.execute(text("SELECT COALESCE(SUM(available), 0) FROM user_wallet_earnings"))
             avail_sum = int(avail_sum_row.fetchone()[0] or 0)
 
             earnings_withdrawal_net_row = await session.execute(
@@ -247,15 +237,11 @@ async def daily_financial_reconciliation_task(ctx: dict) -> None:
                 alert_lines.append(msg)
 
         if anomalies > 0:
-            summary = (
-                f"🚨 Finansal mutabakat anomalisi!\n"
-                f"Anomali sayısı: {anomalies}\n"
-                + "\n".join(f"• {line}" for line in alert_lines)
+            summary = f"🚨 Finansal mutabakat anomalisi!\nAnomali sayısı: {anomalies}\n" + "\n".join(
+                f"• {line}" for line in alert_lines
             )
             logger.error("[WalletTask] daily_financial_reconciliation | %s", summary)
-            capture_message(
-                f"[daily_financial_reconciliation] {summary}", level="error"
-            )
+            capture_message(f"[daily_financial_reconciliation] {summary}", level="error")
             await send_telegram_alert(summary, rate_key="financial_reconciliation_anomaly")
             await _agent_fail(ctx, "daily_financial_reconciliation_task", f"anomalies={anomalies}")
         else:
@@ -368,19 +354,13 @@ async def notify_subscription_expiry_task(ctx: dict) -> None:
                 )
                 sent += 1
             except Exception as exc:
-                logger.debug(
-                    "[WalletTask] expiry push başarısız | user=%s | %s", user_id, exc
-                )
+                logger.debug("[WalletTask] expiry push başarısız | user=%s | %s", user_id, exc)
 
-        logger.info(
-            "[WalletTask] notify_subscription_expiry: %d bildirim gönderildi", sent
-        )
+        logger.info("[WalletTask] notify_subscription_expiry: %d bildirim gönderildi", sent)
         await _agent_ok(ctx, "notify_subscription_expiry_task")
 
     except Exception as exc:
-        logger.error(
-            "[WalletTask] notify_subscription_expiry başarısız | %s", exc, exc_info=True
-        )
+        logger.error("[WalletTask] notify_subscription_expiry başarısız | %s", exc, exc_info=True)
         capture_exception(exc)
         await _agent_fail(ctx, "notify_subscription_expiry_task", str(exc))
         raise
@@ -397,6 +377,7 @@ async def process_store_notification_task(
         async with AsyncSessionLocal() as session:
             if platform == "apple":
                 from app.services.store.apple_verifier import verify_signed_payload_jws
+
                 claims = verify_signed_payload_jws(signed_payload)
                 notif_type = claims.get("notificationType", "")
 
@@ -406,37 +387,33 @@ async def process_store_notification_task(
                     if notif_uuid:
                         try:
                             from app.utils.redis_client import get_redis
+
                             _redis = await get_redis()
-                            if not await _redis.set(
-                                f"notif:apple:uuid:{notif_uuid}", "1", nx=True, ex=259200
-                            ):
+                            if not await _redis.set(f"notif:apple:uuid:{notif_uuid}", "1", nx=True, ex=259200):
                                 logger.info(
                                     "[StoreNotif] REFUND duplicate UUID atlandı | uuid=%s",
                                     notif_uuid,
                                 )
                                 return
                         except Exception as exc:
-                            logger.warning(
-                                "[StoreNotif] REFUND Redis idempotency check başarısız | %s", exc
-                            )
+                            logger.warning("[StoreNotif] REFUND Redis idempotency check başarısız | %s", exc)
                     from app.use_cases.wallet.commands.handle_store_refund_command import (
                         HandleStoreRefundCommand,
                     )
-                    await HandleStoreRefundCommand(session).execute(
-                        platform=platform, signed_payload=signed_payload
-                    )
+
+                    await HandleStoreRefundCommand(session).execute(platform=platform, signed_payload=signed_payload)
                 else:
                     from app.services.store.notification_factory import StoreNotificationHandlerFactory
+
                     handler = StoreNotificationHandlerFactory.get(platform, session)
                     await handler.handle(signed_payload)
             elif platform == "google":
                 from app.services.store.notification_factory import StoreNotificationHandlerFactory
+
                 handler = StoreNotificationHandlerFactory.get("google", session)
                 await handler.handle(signed_payload)
             else:
-                logger.warning(
-                    "[StoreNotif] Bilinmeyen platform, atlandı | platform=%s", platform
-                )
+                logger.warning("[StoreNotif] Bilinmeyen platform, atlandı | platform=%s", platform)
                 return
 
             await session.commit()
@@ -446,7 +423,9 @@ async def process_store_notification_task(
     except Exception as exc:
         logger.error(
             "[StoreNotif] process_store_notification başarısız | platform=%s | %s",
-            platform, exc, exc_info=True,
+            platform,
+            exc,
+            exc_info=True,
         )
         capture_exception(exc)
         raise
@@ -509,7 +488,7 @@ async def notify_pending_referral_bonuses_task(ctx: dict) -> None:
             try:
                 t = _get_t(locale or "tr")
                 title = t.get("notifPendingEarningsTitle", "Teqliklerini al!")
-                body  = t.get(
+                body = t.get(
                     "notifPendingEarningsBody",
                     f"{total_pending} teqlik seni bekliyor. Hesabını doğrula ve teqliqleri hemen al.",
                 ).replace("{amount}", str(total_pending))
@@ -541,8 +520,9 @@ async def _agent_ok(ctx: dict, job_name: str) -> None:
     """teqlif-agent watchdog'a 'job çalıştı' sinyali gönderir; önceki fail kaydını temizler."""
     try:
         await ctx["redis"].hset(
-            "teqlif:agent:job_ok", job_name,
-            datetime.now(timezone.utc).isoformat(),
+            "teqlif:agent:job_ok",
+            job_name,
+            datetime.now(UTC).isoformat(),
         )
         await ctx["redis"].hdel("teqlif:agent:job_fail", job_name)
     except Exception:
@@ -553,8 +533,9 @@ async def _agent_fail(ctx: dict, job_name: str, reason: str = "") -> None:
     """teqlif-agent watchdog'a 'job başarısız' sinyali gönderir. job_ok yazılmaz."""
     try:
         await ctx["redis"].hset(
-            "teqlif:agent:job_fail", job_name,
-            f"{datetime.now(timezone.utc).isoformat()} | {reason}",
+            "teqlif:agent:job_fail",
+            job_name,
+            f"{datetime.now(UTC).isoformat()} | {reason}",
         )
     except Exception:
         pass

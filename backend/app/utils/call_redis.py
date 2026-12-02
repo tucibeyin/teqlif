@@ -1,4 +1,5 @@
 """Redis helpers for group call participant tracking and invite locks."""
+
 import logging
 from typing import List, Optional
 
@@ -7,8 +8,8 @@ from app.utils.redis_client import get_redis
 logger = logging.getLogger(__name__)
 
 # Key TTLs
-_PARTICIPANTS_TTL = 3 * 60 * 60   # 3 hours — longer than any realistic call
-_INVITE_LOCK_TTL  = 35             # seconds — slightly more than invite_timeout_task delay (30s)
+_PARTICIPANTS_TTL = 3 * 60 * 60  # 3 hours — longer than any realistic call
+_INVITE_LOCK_TTL = 35  # seconds — slightly more than invite_timeout_task delay (30s)
 
 
 def _participants_key(call_id: int) -> str:
@@ -35,7 +36,7 @@ async def remove_participant_redis(call_id: int, user_id: int) -> None:
     logger.debug("[CALL_REDIS] remove_participant call_id=%s user_id=%s", call_id, user_id)
 
 
-async def get_participants_redis(call_id: int) -> List[int]:
+async def get_participants_redis(call_id: int) -> list[int]:
     """Return list of user_ids currently in the call (joined state tracked in Redis)."""
     r = await get_redis()
     members = await r.smembers(_participants_key(call_id))

@@ -4,9 +4,12 @@ expire_recordings_task      : available → expired      (expires_at geçince)
 archive_recordings_task     : expired   → archived     (MinIO lifecycle süresi + güvenli bekleme)
 notify_new_recordings_task  : available + host_notified_at IS NULL → host'a push bildirimi
 """
+
 from __future__ import annotations
 
-from app.core.logger import get_logger, capture_exception
+from datetime import UTC
+
+from app.core.logger import capture_exception, get_logger
 from app.services.subscription.tier import has_subscription
 
 logger = get_logger(__name__)
@@ -16,10 +19,8 @@ async def _agent_ok(ctx: dict, job_name: str) -> None:
     """teqlif-agent watchdog'a 'job çalıştı' sinyali gönderir."""
     try:
         from datetime import datetime, timezone
-        await ctx["redis"].hset(
-            "teqlif:agent:job_ok", job_name,
-            datetime.now(timezone.utc).isoformat()
-        )
+
+        await ctx["redis"].hset("teqlif:agent:job_ok", job_name, datetime.now(UTC).isoformat())
     except Exception:
         pass
 
@@ -27,15 +28,19 @@ async def _agent_ok(ctx: dict, job_name: str) -> None:
 async def expire_recordings_task(ctx: dict) -> None:
     """expires_at geçmiş 'available' kayıtları 'expired' yapar."""
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         async with AsyncSessionLocal() as session:
-            result = await session.execute(text("""
+            result = await session.execute(
+                text("""
                 UPDATE stream_recordings
                 SET status = 'expired', updated_at = NOW()
                 WHERE status = 'available'
                   AND expires_at < NOW()
-            """))
+            """)
+            )
             await session.commit()
             count = result.rowcount
         if count:
@@ -60,23 +65,28 @@ async def notify_new_recordings_task(ctx: dict) -> None:
     (önceki run'larda notify başarılı ama UPDATE yarıda kalan edge-case'ler için).
     """
     try:
+        from sqlalchemy import text
+
         from app.database import AsyncSessionLocal
         from app.services.notification_service import push_notification
-        from sqlalchemy import text
 
         # ─── 1. Bildirim gönderilmemiş tüm available kayıtları seç (zaman sınırı yok)
         async with AsyncSessionLocal() as session:
-            rows = (await session.execute(text("""
+            rows = (
+                await session.execute(
+                    text("""
                 SELECT sr.id, sr.stream_id, ls.host_id, u.user_type, COALESCE(ls.title, '') AS title
                 FROM stream_recordings sr
                 JOIN live_streams ls ON ls.id = sr.stream_id
                 JOIN users u         ON u.id  = ls.host_id
                 WHERE sr.status = 'available'
                   AND sr.host_notified_at IS NULL
-            """))).fetchall()
+            """)
+                )
+            ).fetchall()
 
         notified = 0
-        for rec_id, stream_id, host_id, user_type, stream_title in (rows or []):
+        for rec_id, stream_id, host_id, user_type, stream_title in rows or []:
             is_pro = has_subscription(user_type)
             try:
                 if is_pro:
@@ -84,10 +94,10 @@ async def notify_new_recordings_task(ctx: dict) -> None:
                         "type": "recording_available",
                         "i18n": {
                             "title_key": "notifRecordingAvailableTitle",
-                            "body_key":  "notifRecordingAvailableBody",
+                            "body_key": "notifRecordingAvailableBody",
                             "body_params": {"title": stream_title or "—"},
                         },
-                        "stream_id":    str(stream_id),
+                        "stream_id": str(stream_id),
                         "recording_id": str(rec_id),
                     }
                 else:
@@ -95,7 +105,7 @@ async def notify_new_recordings_task(ctx: dict) -> None:
                         "type": "recording_upsell",
                         "i18n": {
                             "title_key": "notifRecordingUpsellTitle",
-                            "body_key":  "notifRecordingUpsellBody",
+                            "body_key": "notifRecordingUpsellBody",
                         },
                         "stream_id": str(stream_id),
                     }
@@ -103,33 +113,40 @@ async def notify_new_recordings_task(ctx: dict) -> None:
             except Exception as exc:
                 logger.warning(
                     "notify_new_recordings_task: bildirim hatası | rec_id=%d host_id=%d | %s",
-                    rec_id, host_id, exc,
+                    rec_id,
+                    host_id,
+                    exc,
                 )
 
             # PRO: 24 saat kullanıcı erişim penceresi
             # Standart: 14 gün hukuki/sistem arşiv süresi (erişim PRO_REQUIRED ile engellidir)
             expires_interval = "24 hours" if is_pro else "14 days"
             async with AsyncSessionLocal() as session:
-                await session.execute(text(f"""
+                await session.execute(
+                    text(f"""
                     UPDATE stream_recordings
                     SET host_notified_at = NOW(),
                         expires_at       = NOW() + INTERVAL '{expires_interval}',
                         updated_at       = NOW()
                     WHERE id = :id
-                """), {"id": rec_id})
+                """),
+                    {"id": rec_id},
+                )
                 await session.commit()
             notified += 1
 
         # ─── 2. Fallback: önceki çalışmada notify gönderilmiş ama expires_at hâlâ NULL olanlar
         async with AsyncSessionLocal() as session:
-            fallback_result = await session.execute(text("""
+            fallback_result = await session.execute(
+                text("""
                 UPDATE stream_recordings
                 SET expires_at = NOW() + INTERVAL '14 days',
                     updated_at = NOW()
                 WHERE status = 'available'
                   AND expires_at IS NULL
                   AND host_notified_at IS NOT NULL
-            """))
+            """)
+            )
             await session.commit()
             fallback_count = fallback_result.rowcount
 
@@ -160,9 +177,10 @@ async def archive_recordings_task(ctx: dict) -> None:
     Bu ortamda koşul 2 yeterli — kayıtlar yaşam döngüsünü tamamlayabilir.
     """
     try:
-        from app.database import AsyncSessionLocal
-        from app.config import settings
         from sqlalchemy import text
+
+        from app.config import settings
+        from app.database import AsyncSessionLocal
 
         is_staging = settings.debug
 

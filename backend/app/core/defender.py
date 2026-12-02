@@ -38,33 +38,35 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.utils.redis_client import get_redis
-from app.core.logger import get_logger, capture_exception
 from app.config import settings
+from app.core.logger import capture_exception, get_logger
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
 # ── Sabitler (tüm eşikler tek yerden yönetilir) ────────────────────────────
-_GLOBAL_IP_LIMIT   = settings.defender_ip_limit   # Bir dakikada IP başına max istek
-_GLOBAL_IP_WINDOW  = 60    # saniye — fixed-window boyutu
-_IP_BLOCK_TTL      = 600   # saniye (10 dk) — limit aşılınca blok süresi
+_GLOBAL_IP_LIMIT = settings.defender_ip_limit  # Bir dakikada IP başına max istek
+_GLOBAL_IP_WINDOW = 60  # saniye — fixed-window boyutu
+_IP_BLOCK_TTL = 600  # saniye (10 dk) — limit aşılınca blok süresi
 
 MAX_CONCURRENT_SESSIONS = 8  # Kullanıcı başına max eş zamanlı WS bağlantısı
-                               # (telefon + tablet + web = 3; 5 buffer)
+# (telefon + tablet + web = 3; 5 buffer)
 _SESSION_KEY_PREFIX = "sess:"
-_SESSION_TTL        = 7200  # 2 saat — zombie-bağlantı güvenlik ağı
+_SESSION_TTL = 7200  # 2 saat — zombie-bağlantı güvenlik ağı
 
 _IP_RATE_KEY_PREFIX = "ipr:"
 _IP_BLOCK_KEY_PREFIX = "ipblk:"
 
 # Bu path'ler hız sınırı dışında tutulur (health check, favicon, Apple/Google doğrulama vb.)
-_BYPASS_PATHS = frozenset({
-    "/health",
-    "/metrics",
-    "/favicon.ico",
-    "/.well-known/apple-app-site-association",
-    "/.well-known/assetlinks.json",
-})
+_BYPASS_PATHS = frozenset(
+    {
+        "/health",
+        "/metrics",
+        "/favicon.ico",
+        "/.well-known/apple-app-site-association",
+        "/.well-known/assetlinks.json",
+    }
+)
 
 
 # ── Yardımcı: Gerçek IP ─────────────────────────────────────────────────────
@@ -132,7 +134,9 @@ async def _check_ip_rate_limit(ip: str) -> tuple[bool, int]:
         # Redis erişilemiyor → fail-open: trafik geçer, hata loglanır
         logger.error(
             "[DEFENDER] Redis IP rate limit kontrolü başarısız | IP=%s | %s",
-            ip, exc, exc_info=True,
+            ip,
+            exc,
+            exc_info=True,
         )
         return True, 0
 
@@ -157,7 +161,9 @@ class AntiBotMiddleware(BaseHTTPMiddleware):
         if not allowed:
             logger.warning(
                 "[DEFENDER] IP engellendi | IP=%s | path=%s | count=%s",
-                ip, request.url.path, count,
+                ip,
+                request.url.path,
+                count,
             )
             return JSONResponse(
                 status_code=429,
@@ -193,7 +199,9 @@ async def register_ws_session(user_id: int) -> int:
     except Exception as exc:
         logger.error(
             "[DEFENDER] register_ws_session hatası | user_id=%s | %s",
-            user_id, exc, exc_info=True,
+            user_id,
+            exc,
+            exc_info=True,
         )
         capture_exception(exc)
         return 1  # Fail-open: tek bağlantıya her zaman izin ver
@@ -214,7 +222,9 @@ async def release_ws_session(user_id: int) -> None:
     except Exception as exc:
         logger.error(
             "[DEFENDER] release_ws_session hatası | user_id=%s | %s",
-            user_id, exc, exc_info=True,
+            user_id,
+            exc,
+            exc_info=True,
         )
         capture_exception(exc)
 
@@ -234,6 +244,8 @@ async def get_ws_session_count(user_id: int) -> int:
     except Exception as exc:
         logger.error(
             "[DEFENDER] get_ws_session_count hatası | user_id=%s | %s",
-            user_id, exc, exc_info=True,
+            user_id,
+            exc,
+            exc_info=True,
         )
         return 0

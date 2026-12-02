@@ -1,9 +1,11 @@
+import re
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Optional
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
+
 from app.models.enums import UserStatus
-import re
 
 
 class UserRegister(BaseModel):
@@ -16,7 +18,7 @@ class UserRegister(BaseModel):
     lang: str = "tr"
     age_confirmed: bool = False
     cross_border_consent: bool = False
-    consent_locale: Optional[str] = None
+    consent_locale: str | None = None
 
     @field_validator("username")
     @classmethod
@@ -44,29 +46,30 @@ class UserLogin(BaseModel):
     login_identifier: str
     password: str
 
-    @model_validator(mode='before')
+    @model_validator(mode="before")
     @classmethod
     def _accept_legacy_username(cls, data: dict) -> dict:
         # Accept 'username' or 'email' as aliases for 'login_identifier'.
         # External tools (Postman, Python scripts, monitoring) may use the old
         # field name; silently map them so they get a 200 instead of a 422.
-        if isinstance(data, dict) and 'login_identifier' not in data:
-            for alias in ('username', 'email'):
+        if isinstance(data, dict) and "login_identifier" not in data:
+            for alias in ("username", "email"):
                 if alias in data:
-                    data = {**data, 'login_identifier': data[alias]}
+                    data = {**data, "login_identifier": data[alias]}
                     break
         return data
 
 
 class UserMiniOut(BaseModel):
     """Paylaşılan kullanıcı özeti — StoryAuthorOut/BlockedUserOut/StreamHostOut base'i."""
+
     id: int
     username: str
     full_name: str
-    profile_image_url: Optional[str] = None
-    profile_image_thumb_url: Optional[str] = None
+    profile_image_url: str | None = None
+    profile_image_thumb_url: str | None = None
     is_verified: bool = False
-    user_type: str = 'standard'
+    user_type: str = "standard"
 
     model_config = {"from_attributes": True}
 
@@ -78,46 +81,46 @@ class UserOut(BaseModel):
     full_name: str
     status: UserStatus
     is_verified: bool
-    locale: Optional[str] = None
-    locale_updated_at: Optional[datetime] = None
+    locale: str | None = None
+    locale_updated_at: datetime | None = None
     is_private: bool = False
-    phone: Optional[str] = None
+    phone: str | None = None
     phone_verified: bool = False
-    profile_image_url: Optional[str] = None
-    profile_image_thumb_url: Optional[str] = None
+    profile_image_url: str | None = None
+    profile_image_thumb_url: str | None = None
     created_at: datetime
-    user_type: str = 'standard'
-    wallet_balance: int = Field(default=0, validation_alias='teqlik_balance')
-    plan_type: Optional[str] = None
-    bio: Optional[str] = None
-    website_url: Optional[str] = None
-    instagram_url: Optional[str] = None
-    kick_url: Optional[str] = None
-    twitch_url: Optional[str] = None
-    facebook_url: Optional[str] = None
-    youtube_url: Optional[str] = None
-    tiktok_url: Optional[str] = None
+    user_type: str = "standard"
+    wallet_balance: int = Field(default=0, validation_alias="teqlik_balance")
+    plan_type: str | None = None
+    bio: str | None = None
+    website_url: str | None = None
+    instagram_url: str | None = None
+    kick_url: str | None = None
+    twitch_url: str | None = None
+    facebook_url: str | None = None
+    youtube_url: str | None = None
+    tiktok_url: str | None = None
     onboarding_completed: bool = False
 
     model_config = {"from_attributes": True}
 
 
 class UserUpdate(BaseModel):
-    full_name: Optional[str] = None
-    username: Optional[str] = None
-    locale: Optional[str] = None
-    locale_updated_at: Optional[datetime] = None
-    profile_image_url: Optional[str] = None
-    profile_image_thumb_url: Optional[str] = None
-    bio: Optional[str] = None
-    website_url: Optional[str] = None
-    instagram_url: Optional[str] = None
-    kick_url: Optional[str] = None
-    twitch_url: Optional[str] = None
-    facebook_url: Optional[str] = None
-    youtube_url: Optional[str] = None
-    tiktok_url: Optional[str] = None
-    is_private: Optional[bool] = None
+    full_name: str | None = None
+    username: str | None = None
+    locale: str | None = None
+    locale_updated_at: datetime | None = None
+    profile_image_url: str | None = None
+    profile_image_thumb_url: str | None = None
+    bio: str | None = None
+    website_url: str | None = None
+    instagram_url: str | None = None
+    kick_url: str | None = None
+    twitch_url: str | None = None
+    facebook_url: str | None = None
+    youtube_url: str | None = None
+    tiktok_url: str | None = None
+    is_private: bool | None = None
 
 
 class TokenOut(BaseModel):
@@ -134,11 +137,11 @@ class VerifyEmail(BaseModel):
 
 class ConsentOut(BaseModel):
     given: bool
-    at: Optional[datetime] = None
-    version: Optional[str] = None
-    revoked_at: Optional[datetime] = None
-    ip: Optional[str] = None
-    locale: Optional[str] = None
+    at: datetime | None = None
+    version: str | None = None
+    revoked_at: datetime | None = None
+    ip: str | None = None
+    locale: str | None = None
 
 
 class ConsentUpdate(BaseModel):
@@ -248,57 +251,57 @@ class CurrentUserDTO(BaseModel):
     hashed_password: str
     status: UserStatus
     email_verified: bool
-    fcm_token: Optional[str] = None
-    voip_token: Optional[str] = None
-    voip_token_updated_at: Optional[datetime] = None
-    apns_sandbox: Optional[bool] = None
-    profile_image_url: Optional[str] = None
-    profile_image_thumb_url: Optional[str] = None
-    notification_prefs: Optional[Any] = None
-    phone: Optional[str] = None
+    fcm_token: str | None = None
+    voip_token: str | None = None
+    voip_token_updated_at: datetime | None = None
+    apns_sandbox: bool | None = None
+    profile_image_url: str | None = None
+    profile_image_thumb_url: str | None = None
+    notification_prefs: Any | None = None
+    phone: str | None = None
     phone_verified: bool = False
     is_admin: bool = False
     is_shadowbanned: bool = False
     created_at: datetime
-    max_budget: Optional[Decimal] = None
+    max_budget: Decimal | None = None
     user_type: str = "standard"
-    plan_type: Optional[str] = None
-    premium_since: Optional[datetime] = None
+    plan_type: str | None = None
+    premium_since: datetime | None = None
     teqlik_balance: int = 500
-    bio: Optional[str] = None
+    bio: str | None = None
     follower_count: int = 0
-    website_url: Optional[str] = None
-    instagram_url: Optional[str] = None
-    kick_url: Optional[str] = None
-    twitch_url: Optional[str] = None
-    facebook_url: Optional[str] = None
-    youtube_url: Optional[str] = None
-    tiktok_url: Optional[str] = None
+    website_url: str | None = None
+    instagram_url: str | None = None
+    kick_url: str | None = None
+    twitch_url: str | None = None
+    facebook_url: str | None = None
+    youtube_url: str | None = None
+    tiktok_url: str | None = None
     onboarding_completed: bool = False
-    referral_code: Optional[str] = None
-    referral_code_expires_at: Optional[datetime] = None
-    pending_referred_by: Optional[str] = None
+    referral_code: str | None = None
+    referral_code_expires_at: datetime | None = None
+    pending_referred_by: str | None = None
     locale: str = "tr"
-    locale_updated_at: Optional[datetime] = None
+    locale_updated_at: datetime | None = None
     is_private: bool = False
-    age_confirmed_at: Optional[datetime] = None
+    age_confirmed_at: datetime | None = None
     cross_border_consent_given: bool = False
-    cross_border_consent_at: Optional[datetime] = None
-    cross_border_consent_version: Optional[str] = None
-    cross_border_consent_revoked_at: Optional[datetime] = None
-    cross_border_consent_ip: Optional[str] = None
-    cross_border_consent_locale: Optional[str] = None
+    cross_border_consent_at: datetime | None = None
+    cross_border_consent_version: str | None = None
+    cross_border_consent_revoked_at: datetime | None = None
+    cross_border_consent_ip: str | None = None
+    cross_border_consent_locale: str | None = None
     token_version: int = 0
-    sub_expires_at: Optional[datetime] = None
-    sub_grace_until: Optional[datetime] = None
-    last_active_at: Optional[datetime] = None
-    store_subscription_id: Optional[str] = None
-    store_subscription_platform: Optional[str] = None
+    sub_expires_at: datetime | None = None
+    sub_grace_until: datetime | None = None
+    last_active_at: datetime | None = None
+    store_subscription_id: str | None = None
+    store_subscription_platform: str | None = None
     auto_renew_enabled: bool = True
-    pending_tier: Optional[str] = None
-    last_tier: Optional[str] = None
+    pending_tier: str | None = None
+    last_tier: str | None = None
     monthly_stream_minutes_used: int = 0
-    monthly_stream_reset_at: Optional[datetime] = None
+    monthly_stream_reset_at: datetime | None = None
     stream_minutes_bonus: int = 0
 
     @computed_field

@@ -4,19 +4,21 @@ eşleşen ilan eklendiğinde push bildirimi alır.
 
 Limit: kullanıcı başına en fazla 5 aktif alarm.
 """
-from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, Field
-from sqlalchemy import select, func
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from typing import Optional
 
-from app.models.enums import SearchAlertStatus
+from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
+from app.core.logger import get_logger
 from app.database import get_db
+from app.models.enums import SearchAlertStatus
 from app.models.search_alert import SearchAlert
 from app.models.user import User
 from app.utils.auth import get_current_user
-from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
-from app.core.logger import get_logger
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/search-alerts", tags=["search-alerts"])
@@ -25,9 +27,9 @@ _MAX_ALERTS_PER_USER = 5
 
 
 class SearchAlertCreate(BaseModel):
-    category: Optional[str] = Field(None, max_length=50)
-    query: Optional[str] = Field(None, max_length=200)
-    max_price: Optional[float] = Field(None, gt=0)
+    category: str | None = Field(None, max_length=50)
+    query: str | None = Field(None, max_length=200)
+    max_price: float | None = Field(None, gt=0)
 
 
 @router.get("")
@@ -37,7 +39,7 @@ async def list_alerts(
 ):
     result = await db.execute(
         select(SearchAlert)
-        .where(SearchAlert.user_id == current_user.id, SearchAlert.status == SearchAlertStatus.ACTIVE)  # noqa: E712
+        .where(SearchAlert.user_id == current_user.id, SearchAlert.status == SearchAlertStatus.ACTIVE)
         .order_by(SearchAlert.created_at.desc())
     )
     alerts = result.scalars().all()
@@ -65,7 +67,7 @@ async def create_alert(
     count_result = await db.execute(
         select(func.count()).where(
             SearchAlert.user_id == current_user.id,
-            SearchAlert.status == SearchAlertStatus.ACTIVE,  # noqa: E712
+            SearchAlert.status == SearchAlertStatus.ACTIVE,
         )
     )
     active_count = count_result.scalar_one()
@@ -91,9 +93,7 @@ async def delete_alert(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(SearchAlert).where(SearchAlert.id == alert_id)
-    )
+    result = await db.execute(select(SearchAlert).where(SearchAlert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
         raise NotFoundException(code="ALARM_NOT_FOUND")

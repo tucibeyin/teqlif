@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     livekit_api_key: str = ""
     livekit_api_secret: str = ""
+
     @field_validator("edge_livekit_urls", "edge_minio_urls", mode="before")
     def parse_comma_separated_list(cls, v):
         if isinstance(v, str):
@@ -49,19 +50,19 @@ class Settings(BaseSettings):
     web_app_enabled: bool = False  # Staging için index.html sunulmasını kontrol eder
     groq_api_key: str = ""
     gemini_api_key: str = ""
-    ai_proxy_internal_token: str = ""   # Shared bearer token — node1, node5, node6 aynı değeri kullanır
+    ai_proxy_internal_token: str = ""  # Shared bearer token — node1, node5, node6 aynı değeri kullanır
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
-    
+
     minio_access_key: str = ""
     minio_secret_key: str = ""
     minio_bucket: str = "teqlif"
-    minio_dm_bucket: str = "teqlif-dm"   # private bucket for DM media (presigned access)
+    minio_dm_bucket: str = "teqlif-dm"  # private bucket for DM media (presigned access)
     minio_secure: bool = False
-    minio_region: str = "us-east-1"      # S3 API uyumluluğu ve ağ keşfini atlamak için
+    minio_region: str = "us-east-1"  # S3 API uyumluluğu ve ağ keşfini atlamak için
     minio_endpoint: str = "http://10.10.0.1:9000"
     minio_endpoint_dm: str = "http://10.10.0.1:9000"
-    minio_public_base: str = ""   # Staging override: https://staging.uploads.teqlif.com
+    minio_public_base: str = ""  # Staging override: https://staging.uploads.teqlif.com
     minio_node2_rehydrate_url: str = "http://10.10.0.2:9200"  # node2 on-demand rehydrate (WireGuard internal)
     media_host: str = ""
     uploads_host: str = ""
@@ -80,28 +81,26 @@ class Settings(BaseSettings):
     # APNS VoIP Push Ayarları
     # Token-based auth (.p8) — süresi dolmaz, tercih edilen yöntem.
     # apns_key_path + apns_key_id + apns_team_id üçü set edilirse token-based kullanılır.
-    apns_key_path: str = ""       # /path/to/AuthKey_XXXXXXXXXX.p8
-    apns_key_id: str = ""         # 10 karakterlik Key ID (Apple Developer Portal)
-    apns_team_id: str = ""        # 10 karakterlik Team ID
+    apns_key_path: str = ""  # /path/to/AuthKey_XXXXXXXXXX.p8
+    apns_key_id: str = ""  # 10 karakterlik Key ID (Apple Developer Portal)
+    apns_team_id: str = ""  # 10 karakterlik Team ID
     # Eski sertifika bazlı auth (.pem) — yıllık yenileme gerekir, fallback olarak korundu.
     apns_cert_path: str = ""
     ios_bundle_id: str = "teqlif"
     apns_use_sandbox: bool = False
     iap_allow_sandbox: bool = False  # True yalnızca test/staging — production'da False zorunlu
-    defender_ip_limit: int = 1500   # dakikada IP başına max istek; CG-NAT için 1500 (DDoS bot >5000/dk atar)
+    defender_ip_limit: int = 1500  # dakikada IP başına max istek; CG-NAT için 1500 (DDoS bot >5000/dk atar)
 
     # App Store Server API (subscription reconciliation için — App Store Connect API key)
     # App Store Connect → Users and Access → Integrations → App Store Connect API
     # Rol: App Manager veya Developer
-    appstore_issuer_id: str = ""          # UUID formatında Issuer ID
-    appstore_key_id: str = ""             # 10 karakterlik Key ID (AuthKey_KEYID.p8)
-    appstore_private_key_path: str = ""   # /path/to/AuthKey_KEYID.p8
-    appstore_private_key: str = ""        # PEM içeriği (alternatif — path yoksa kullanılır)
+    appstore_issuer_id: str = ""  # UUID formatında Issuer ID
+    appstore_key_id: str = ""  # 10 karakterlik Key ID (AuthKey_KEYID.p8)
+    appstore_private_key_path: str = ""  # /path/to/AuthKey_KEYID.p8
+    appstore_private_key: str = ""  # PEM içeriği (alternatif — path yoksa kullanılır)
 
     model_config = SettingsConfigDict(
-        env_file=os.environ.get("TEQLIF_ENV_FILE", ".env.production"),
-        env_ignore_empty=True,
-        extra="ignore"
+        env_file=os.environ.get("TEQLIF_ENV_FILE", ".env.production"), env_ignore_empty=True, extra="ignore"
     )
 
 

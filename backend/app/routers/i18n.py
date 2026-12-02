@@ -45,9 +45,7 @@ async def get_language_pack(
         pack = await _load_pack(lang, db)
         await redis.set(_cache_key(lang), json.dumps(pack, ensure_ascii=False), ex=_CACHE_TTL)
 
-    digest = hashlib.md5(
-        json.dumps(pack, sort_keys=True, ensure_ascii=False).encode()
-    ).hexdigest()
+    digest = hashlib.md5(json.dumps(pack, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     return {"version": digest, "strings": pack}
 
 
@@ -66,8 +64,6 @@ async def get_language_version(
         return {"version": cached_version}
 
     pack = await _load_pack(lang, db)
-    digest = hashlib.md5(
-        json.dumps(pack, sort_keys=True, ensure_ascii=False).encode()
-    ).hexdigest()
+    digest = hashlib.md5(json.dumps(pack, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     await redis.set(version_key, digest, ex=_CACHE_TTL)
     return {"version": digest}

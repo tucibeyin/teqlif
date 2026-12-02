@@ -18,6 +18,7 @@ Kullanım:
     # Forbidden örneği
     raise ForbiddenException(code="LISTING_UPDATE_FORBIDDEN")
 """
+
 from fastapi import HTTPException
 
 
@@ -156,6 +157,7 @@ class InsufficientFundsException(AppException):
 
 # ── Direct Sale ────────────────────────────────────────────────────────────────
 
+
 class DirectSaleNotFoundException(AppException):
     """404 — Direkt satış bulunamadı."""
 
@@ -200,6 +202,7 @@ class DirectSaleSelfPurchaseException(AppException):
 
 # ── AI Servisi ─────────────────────────────────────────────────────────────────
 
+
 class AIServiceBusyException(AppException):
     """503 — Tüm AI modelleri kota dolduğundan veya erişilemez olduğundan yanıt üretilemedi."""
 
@@ -208,6 +211,7 @@ class AIServiceBusyException(AppException):
 
 
 # ── Stream altyapısı ───────────────────────────────────────────────────────────
+
 
 class NodeUnavailableException(AppException):
     """503 — Yayının bağlı olduğu LiveKit node sağlıksız; istemci failover başlatmalı."""

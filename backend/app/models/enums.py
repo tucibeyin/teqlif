@@ -1,5 +1,6 @@
 import enum
 
+
 class ListingStatus(str, enum.Enum):
     ACTIVE = "active"
     PASSIVE = "passive"
@@ -8,6 +9,7 @@ class ListingStatus(str, enum.Enum):
     EXPIRED = "expired"
     DELETED = "deleted"
 
+
 class UserStatus(str, enum.Enum):
     ACTIVE = "active"
     PASSIVE = "passive"
@@ -15,14 +17,17 @@ class UserStatus(str, enum.Enum):
     DELETED = "deleted"
     INACTIVE = "inactive"  # sistem kullanıcısı (id=0) için
 
+
 class CategoryStatus(str, enum.Enum):
     ACTIVE = "active"
     PASSIVE = "passive"
+
 
 class SearchAlertStatus(str, enum.Enum):
     ACTIVE = "active"
     PAUSED = "paused"
     DELETED = "deleted"
+
 
 class StreamStatus(str, enum.Enum):
     PENDING = "pending"

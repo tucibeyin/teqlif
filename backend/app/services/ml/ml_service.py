@@ -33,17 +33,18 @@ _CACHE_DIR.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("HF_HOME", str(_CACHE_DIR / "huggingface"))
 os.environ.setdefault("SENTENCE_TRANSFORMERS_HOME", str(_CACHE_DIR / "sentence_transformers"))
 
-_model: "SentenceTransformer | None" = None
+_model: SentenceTransformer | None = None
 _model_lock = threading.Lock()
 
 
-def _get_model() -> "SentenceTransformer":
+def _get_model() -> SentenceTransformer:
     """Thread-safe singleton model yükleyici."""
     global _model
     if _model is None:
         with _model_lock:
             if _model is None:
                 from sentence_transformers import SentenceTransformer
+
                 logger.info("[ML] %s yükleniyor… cache=%s", MODEL_NAME, _CACHE_DIR)
                 _model = SentenceTransformer(
                     MODEL_NAME,

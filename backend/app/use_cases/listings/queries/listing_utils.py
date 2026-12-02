@@ -2,14 +2,15 @@ import json
 import logging
 from typing import Optional, Tuple
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
 from app.models.listing import Listing
 from app.models.listing_impression import ListingImpression
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
+
 
 async def _fetch_unique_reach(db: AsyncSession, impression_map: dict[int, int], listing_ids: list[int]) -> None:
     """listing_impressions tablosundan her ilanı kaç farklı kişinin gördüğünü döndürür (unique reach)."""
@@ -26,9 +27,10 @@ async def _fetch_unique_reach(db: AsyncSession, impression_map: dict[int, int], 
     except Exception as e:
         logger.warning("[ListingUtils] Unique reach fetch failed: %s", e)
 
+
 async def _fetch_seller_meta(
     user_ids: list[int],
-) -> Tuple[dict[int, str | None], set[str], set[int], dict[int, int | None], dict[int, int | None]]:
+) -> tuple[dict[int, str | None], set[str], set[int], dict[int, int | None], dict[int, int | None]]:
     """
     Batch olarak Redis'ten seller_badge, trending kategoriler, trending listing ID'leri,
     trust_score ve influence_rank çeker.
@@ -36,17 +38,18 @@ async def _fetch_seller_meta(
     """
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
-        badge_keys     = [f"seller:badge:{uid}"   for uid in user_ids]
-        trust_keys     = [f"trust_score:{uid}"     for uid in user_ids]
-        influence_keys = [f"influence_rank:{uid}"  for uid in user_ids]
+        badge_keys = [f"seller:badge:{uid}" for uid in user_ids]
+        trust_keys = [f"trust_score:{uid}" for uid in user_ids]
+        influence_keys = [f"influence_rank:{uid}" for uid in user_ids]
         all_keys = badge_keys + trust_keys + influence_keys
         all_vals = await redis.mget(*all_keys) if all_keys else []
         n = len(user_ids)
-        badge_vals, trust_vals, inf_vals = all_vals[:n], all_vals[n:2*n], all_vals[2*n:]
-        badge_map    = {uid: (val or None) for uid, val in zip(user_ids, badge_vals)}
-        trust_map    = {uid: (int(val) if val is not None else None) for uid, val in zip(user_ids, trust_vals)}
-        influence_map= {uid: (int(val) if val is not None else None) for uid, val in zip(user_ids, inf_vals)}
+        badge_vals, trust_vals, inf_vals = all_vals[:n], all_vals[n : 2 * n], all_vals[2 * n :]
+        badge_map = {uid: (val or None) for uid, val in zip(user_ids, badge_vals)}
+        trust_map = {uid: (int(val) if val is not None else None) for uid, val in zip(user_ids, trust_vals)}
+        influence_map = {uid: (int(val) if val is not None else None) for uid, val in zip(user_ids, inf_vals)}
         pipe = redis.pipeline()
         pipe.smembers("trending:categories")
         pipe.smembers("trending:listings")
@@ -79,8 +82,8 @@ def _card_dict(
     likes_count: int = 0,
     is_liked: bool = False,
     is_sponsored: bool = False,
-    campaign_id: Optional[int] = None,
-    seller_badge: Optional[str] = None,
+    campaign_id: int | None = None,
+    seller_badge: str | None = None,
     is_trending: bool = False,
     is_favorited: bool = False,
 ) -> dict:
@@ -95,7 +98,7 @@ def _card_dict(
         "province": listing.province,
         "category": listing.category,
         "subcategory": listing.subcategory,
-        "status": listing.status.value if hasattr(listing.status, 'value') else str(listing.status),
+        "status": listing.status.value if hasattr(listing.status, "value") else str(listing.status),
         "is_highlight": listing.is_highlight,
         "likes_count": likes_count,
         "is_liked": is_liked or is_favorited,
@@ -116,18 +119,17 @@ def _card_dict(
 
 
 def _row_dict(
-
     listing: Listing,
     user: User,
     likes_count: int = 0,
     is_liked: bool = False,
     is_sponsored: bool = False,
-    campaign_id: Optional[int] = None,
-    seller_badge: Optional[str] = None,
+    campaign_id: int | None = None,
+    seller_badge: str | None = None,
     is_trending: bool = False,
     impression_count: int = 0,
-    seller_trust_score: Optional[float] = None,
-    seller_influence_rank: Optional[str] = None,
+    seller_trust_score: float | None = None,
+    seller_influence_rank: str | None = None,
     is_favorited: bool = False,
 ) -> dict:
     return {
@@ -148,7 +150,7 @@ def _row_dict(
         "province": listing.province,
         "district": listing.district,
         "location": listing.location,
-        "status": listing.status.value if hasattr(listing.status, 'value') else str(listing.status),
+        "status": listing.status.value if hasattr(listing.status, "value") else str(listing.status),
         "created_at": listing.created_at,
         "updated_at": listing.updated_at,
         "deactivated_at": listing.deactivated_at,

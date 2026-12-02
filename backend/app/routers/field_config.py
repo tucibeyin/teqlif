@@ -1,9 +1,9 @@
 import logging
 
 from fastapi import APIRouter, Depends, Request
+from fastapi_cache.decorator import cache
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi_cache.decorator import cache
 
 from app.core.exceptions import NotFoundException
 from app.database import get_db
@@ -17,7 +17,9 @@ router = APIRouter(prefix="/api/field-config", tags=["field-config"])
 
 
 @router.get("/{subcategory}", response_model=FieldConfigResponse)
-@cache(expire=86400, key_builder=static_schema_key_builder)  # 24h — migration'la değişir, schema version bump ile invalidate edilir
+@cache(
+    expire=86400, key_builder=static_schema_key_builder
+)  # 24h — migration'la değişir, schema version bump ile invalidate edilir
 async def get_field_config(
     subcategory: str,
     request: Request,

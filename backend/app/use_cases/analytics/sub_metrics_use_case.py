@@ -1,6 +1,7 @@
 import logging
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from sqlalchemy import text as sql_text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +30,14 @@ class SubMetricsUseCase:
         total_viewer_count = 0
 
         # ── 1. Aktif ilanlar (PG) ──────────────────────────────────────────────
-        listings_result = await self.db.execute(sql_text("""
+        listings_result = await self.db.execute(
+            sql_text("""
             SELECT id, category, EXTRACT(HOUR FROM created_at) AS hr
             FROM listings
             WHERE user_id = :uid AND status = 'active'
-        """), {"uid": self.uid})
+        """),
+            {"uid": self.uid},
+        )
         active_listings = listings_result.fetchall()
 
         listing_ids = [str(r.id) for r in active_listings]
@@ -44,6 +48,7 @@ class SubMetricsUseCase:
             ids_str = ",".join(listing_ids)
             try:
                 from app.database_clickhouse import get_clickhouse_client
+
                 ch = await get_clickhouse_client()
 
                 # avg_detail_dwell
@@ -70,10 +75,7 @@ class SubMetricsUseCase:
                         ORDER BY search_count DESC
                         LIMIT 5
                     """)
-                    search_visibility = [
-                        {"category": r[0], "search_count": int(r[1])}
-                        for r in search.result_rows
-                    ]
+                    search_visibility = [{"category": r[0], "search_count": int(r[1])} for r in search.result_rows]
 
                 # best_posting_hour
                 stats = await ch.query(f"""
@@ -109,7 +111,8 @@ class SubMetricsUseCase:
 
         # ── 3. Geri dönen izleyici oranı (PG) ────────────────────────────────
         try:
-            ret = await self.db.execute(sql_text("""
+            ret = await self.db.execute(
+                sql_text("""
                 WITH viewer_counts AS (
                     SELECT lsv.user_id, COUNT(DISTINCT ls.id) AS stream_count
                     FROM live_stream_viewers lsv
@@ -124,7 +127,9 @@ class SubMetricsUseCase:
                     COUNT(*)                                        AS total_viewers,
                     COUNT(*) FILTER (WHERE stream_count >= 2)      AS return_viewers
                 FROM viewer_counts
-            """), {"uid": self.uid})
+            """),
+                {"uid": self.uid},
+            )
             row = ret.fetchone()
             if row and row[0] is not None:
                 return_viewer_rate = round(float(row[0]) * 100, 1)

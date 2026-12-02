@@ -1,43 +1,53 @@
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Optional, Tuple
-from sqlalchemy import select, or_, func, tuple_
-from datetime import datetime, timezone, timedelta
-from app.models.listing import Listing
-from app.models.user import User
+
+from sqlalchemy import func, or_, select, tuple_
+
+from app.core.logger import get_logger
 from app.models.ad_campaign import AdCampaign
 from app.models.direct_sale import DirectSale
 from app.models.enums import ListingStatus
-from app.use_cases.listings.queries.listing_utils import _parse_image_urls, _card_dict, _fetch_seller_meta
+from app.models.listing import Listing
+from app.models.user import User
 from app.services.like_service import LikeService
-from app.core.logger import get_logger
 from app.services.subscription.tier import TIER_STANDARD
+from app.use_cases.listings.queries.listing_utils import _card_dict, _fetch_seller_meta, _parse_image_urls
 
 logger = get_logger(__name__)
 
+
 class SearchListingsQuery:
     """CQRS Query: İlanları arama ve filtreleme işlemlerini yapar."""
-    
+
     async def execute(
         self,
         db_session,
-        user_id: Optional[int] = None,
-        category: Optional[str] = None,
-        subcategory: Optional[str] = None,
-        location: Optional[str] = None,
-        q: Optional[str] = None,
-        current_user_id: Optional[int] = None,
+        user_id: int | None = None,
+        category: str | None = None,
+        subcategory: str | None = None,
+        location: str | None = None,
+        q: str | None = None,
+        current_user_id: int | None = None,
         limit: int = 50,
         offset: int = 0,
-        date_from: Optional[str] = None,
-        date_to: Optional[str] = None,
-        sort_by: Optional[str] = None,
-        min_price: Optional[float] = None,
-        max_price: Optional[float] = None,
-        condition: Optional[str] = None,
-        cursor_at: Optional[datetime] = None,
-        cursor_id: Optional[int] = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        sort_by: str | None = None,
+        min_price: float | None = None,
+        max_price: float | None = None,
+        condition: str | None = None,
+        cursor_at: datetime | None = None,
+        cursor_id: int | None = None,
     ) -> list:
-        logger.info("[SearchListingsQuery] Başlatıldı | q=%s category=%s date_from=%s date_to=%s sort_by=%s", q, category, date_from, date_to, sort_by)
-        
+        logger.info(
+            "[SearchListingsQuery] Başlatıldı | q=%s category=%s date_from=%s date_to=%s sort_by=%s",
+            q,
+            category,
+            date_from,
+            date_to,
+            sort_by,
+        )
+
         # Profil görünümünde (user_id verildiğinde) satılmış ilanlar da dahil edilir.
         profile_view = bool(user_id)
         status_filter = (
@@ -51,7 +61,7 @@ class SearchListingsQuery:
             .where(
                 status_filter,
                 Listing.status != ListingStatus.DELETED,
-                or_(Listing.expires_at == None, Listing.expires_at > datetime.now(timezone.utc)),
+                or_(Listing.expires_at == None, Listing.expires_at > datetime.now(UTC)),
             )
         )
         if user_id:
@@ -73,26 +83,26 @@ class SearchListingsQuery:
             q_stmt = q_stmt.where(Listing.price <= max_price)
         if date_from:
             try:
-                sd = datetime.strptime(date_from, '%Y-%m-%d')
+                sd = datetime.strptime(date_from, "%Y-%m-%d")
                 q_stmt = q_stmt.where(Listing.created_at >= sd)
             except ValueError:
                 pass
         if date_to:
             try:
-                ed = datetime.strptime(date_to, '%Y-%m-%d') + timedelta(days=1)
+                ed = datetime.strptime(date_to, "%Y-%m-%d") + timedelta(days=1)
                 q_stmt = q_stmt.where(Listing.created_at < ed)
             except ValueError:
                 pass
-        
+
         if q:
             search_term = f"%{q}%"
             q_stmt = q_stmt.where(
                 or_(
                     Listing.title.ilike(search_term),
                     Listing.description.ilike(search_term),
-                    Listing.title.op('%')(q),
+                    Listing.title.op("%")(q),
                     func.similarity(Listing.title, q) > 0.15,
-                    func.similarity(Listing.description, q) > 0.15
+                    func.similarity(Listing.description, q) > 0.15,
                 )
             )
 
@@ -109,24 +119,19 @@ class SearchListingsQuery:
             # Default sorting if no explicit sort is provided
             if q:
                 q_stmt = q_stmt.order_by(
-                    func.greatest(
-                        func.similarity(Listing.title, q),
-                        func.similarity(Listing.description, q)
-                    ).desc(),
+                    func.greatest(func.similarity(Listing.title, q), func.similarity(Listing.description, q)).desc(),
                     (User.user_type != TIER_STANDARD).desc(),
-                    Listing.created_at.desc()
+                    Listing.created_at.desc(),
                 )
             else:
                 q_stmt = q_stmt.order_by((User.user_type != TIER_STANDARD).desc(), Listing.created_at.desc())
 
         if cursor_at and cursor_id and sort_by in (None, "newest"):
-            q_stmt = q_stmt.where(
-                tuple_(Listing.created_at, Listing.id) < (cursor_at, cursor_id)
-            )
+            q_stmt = q_stmt.where(tuple_(Listing.created_at, Listing.id) < (cursor_at, cursor_id))
             q_stmt = q_stmt.limit(limit)
         else:
             q_stmt = q_stmt.limit(limit).offset(offset)
-            
+
         result = await db_session.execute(q_stmt)
         rows = result.all()
 
@@ -152,7 +157,8 @@ class SearchListingsQuery:
         return [
             {
                 **_card_dict(
-                    listing, user,
+                    listing,
+                    user,
                     likes_count=counts.get(listing.id, 0),
                     is_liked=listing.id in liked_set,
                     is_favorited=listing.id in liked_set,

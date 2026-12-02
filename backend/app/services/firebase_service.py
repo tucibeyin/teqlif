@@ -1,28 +1,31 @@
 import asyncio
 
-from app.core.logger import get_logger, capture_exception
-from app.core.circuit_breaker import fcm_breaker, CircuitOpenError
+from app.core.circuit_breaker import CircuitOpenError, fcm_breaker
+from app.core.logger import capture_exception, get_logger
 
 logger = get_logger(__name__)
 
 
-
 class InvalidFCMTokenError(Exception):
     """FCM token geçersiz veya süresi dolmuş — DB'den temizlenmeli."""
+
     def __init__(self, token: str):
         self.token = token
         super().__init__(f"Invalid FCM token: {token[:12]}…")
 
 
 import asyncio
-from app.core.logger import get_logger
+
 from app.core.di import container
+from app.core.logger import get_logger
 from app.core.ports.push_notification_port import PushNotificationPort
 
 logger = get_logger(__name__)
 
+
 class InvalidFCMTokenError(Exception):
     """Geriye dönük uyumluluk için bırakıldı."""
+
     def __init__(self, token: str):
         self.token = token
         super().__init__(f"Invalid FCM token: {token[:12]}…")
@@ -66,7 +69,10 @@ async def send_push(
         # init_di() main.py veya worker tarafından daha önce çağrılmış olmalı.
         push_port = container.resolve(PushNotificationPort)
         success = await push_port.send_notification(
-            token, title, body, data,
+            token,
+            title,
+            body,
+            data,
             is_silent=is_silent,
             ttl=ttl,
             android_channel_id=android_channel_id,

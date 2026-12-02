@@ -17,6 +17,7 @@ Timeout stratejisi:
   - connect=5s  → kapalı node'u 5 saniyede tespit et, hemen fallback'e geç
   - read=45s    → proxy bağlandıysa LLM yanıtını 45 saniyeye kadar bekle
 """
+
 import json
 import time
 

@@ -1,16 +1,17 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional
-from datetime import datetime
+
 from pydantic import BaseModel, field_validator, model_validator
 
 from app.schemas.base import BaseSchema
 
 
 class AuctionStart(BaseModel):
-    item_name: Optional[str] = None
+    item_name: str | None = None
     start_price: float  # kullanıcı girişi — float kabul edilir
-    buy_it_now_price: Optional[float] = None
-    listing_id: Optional[int] = None
+    buy_it_now_price: float | None = None
+    listing_id: int | None = None
 
     @model_validator(mode="after")
     def check_source(self):
@@ -20,7 +21,7 @@ class AuctionStart(BaseModel):
 
     @field_validator("item_name")
     @classmethod
-    def item_name_valid(cls, v: Optional[str]) -> Optional[str]:
+    def item_name_valid(cls, v: str | None) -> str | None:
         if v is not None:
             v = v.strip()
             if len(v) < 2:
@@ -36,7 +37,7 @@ class AuctionStart(BaseModel):
 
     @field_validator("buy_it_now_price")
     @classmethod
-    def bin_price_valid(cls, v: Optional[float]) -> Optional[float]:
+    def bin_price_valid(cls, v: float | None) -> float | None:
         if v is not None and v <= 0:
             raise ValueError("Hemen al fiyatı sıfırdan büyük olmalı")
         return v
@@ -62,19 +63,19 @@ class BidOut(BaseSchema):
 class AuctionStateOut(BaseSchema):
     status: str
     winner_accepted: bool = False
-    item_name: Optional[str] = None
-    start_price: Optional[Decimal] = None
-    buy_it_now_price: Optional[Decimal] = None
-    current_bid: Optional[Decimal] = None
-    current_bidder: Optional[str] = None
+    item_name: str | None = None
+    start_price: Decimal | None = None
+    buy_it_now_price: Decimal | None = None
+    current_bid: Decimal | None = None
+    current_bidder: str | None = None
     bid_count: int = 0
-    listing_id: Optional[int] = None
-    bin_buyer_username: Optional[str] = None
+    listing_id: int | None = None
+    bin_buyer_username: str | None = None
 
 
 class EndAuctionIn(BaseModel):
-    proof_image_url: Optional[str] = None
+    proof_image_url: str | None = None
 
 
 class AcceptBidIn(BaseModel):
-    proof_image_url: Optional[str] = None
+    proof_image_url: str | None = None

@@ -6,6 +6,7 @@ Listing description generation için kategori × kondisyon şablon sistemi.
   _COMBO_HINT — o kombinasyon için tipik ürün detay örnekleri; LLM'e ilham
                 vermek için user mesajına girer (direktif değil, fikir)
 """
+
 from __future__ import annotations
 
 import random
@@ -311,8 +312,7 @@ class ListingTemplates:
             "ihtiyaç fazlası veya hediye nedeniyle satışta."
         ),
         ("other", "like_new"): (
-            "çok az kullanılmış, görsel iz veya hasar yok, işlevsel durumda, "
-            "gerçekçi bir satış gerekçesi var."
+            "çok az kullanılmış, görsel iz veya hasar yok, işlevsel durumda, gerçekçi bir satış gerekçesi var."
         ),
         ("other", "used"): (
             "belirli süre kullanılmış, görsel yıpranma mevcut, işlevselliği tam, "
@@ -327,17 +327,9 @@ class ListingTemplates:
     @classmethod
     def get_few_shot(cls, cat: str, cond: str) -> tuple[str, str]:
         key = (cat, cond)
-        return (
-            cls._FEW_SHOT.get(key)
-            or cls._FEW_SHOT.get(("other", cond))
-            or cls._FEW_SHOT[("other", "used")]
-        )
+        return cls._FEW_SHOT.get(key) or cls._FEW_SHOT.get(("other", cond)) or cls._FEW_SHOT[("other", "used")]
 
     @classmethod
     def get_combo_hint(cls, cat: str, cond: str) -> str:
         key = (cat, cond)
-        return (
-            cls._COMBO_HINT.get(key)
-            or cls._COMBO_HINT.get(("other", cond))
-            or cls._COMBO_HINT[("other", "used")]
-        )
+        return cls._COMBO_HINT.get(key) or cls._COMBO_HINT.get(("other", cond)) or cls._COMBO_HINT[("other", "used")]

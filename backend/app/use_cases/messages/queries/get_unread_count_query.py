@@ -1,4 +1,5 @@
-from sqlalchemy import select, func
+from sqlalchemy import func, select
+
 from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
 

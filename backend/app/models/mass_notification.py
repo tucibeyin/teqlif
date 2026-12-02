@@ -1,5 +1,6 @@
 from datetime import datetime
-from sqlalchemy import Integer, ForeignKey, func, Index, DateTime
+
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -12,9 +13,7 @@ class MassNotificationCampaign(Base):
     """
 
     __tablename__ = "mass_notification_campaigns"
-    __table_args__ = (
-        Index("ix_mass_notif_user_created", "user_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_mass_notif_user_created", "user_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(
@@ -36,6 +35,4 @@ class MassNotificationCampaign(Base):
     spent_teqlik: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     spent_free_credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

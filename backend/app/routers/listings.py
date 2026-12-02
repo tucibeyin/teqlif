@@ -1,54 +1,61 @@
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Query as FastApiQuery
-from starlette.responses import Response
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import Query as FastApiQuery
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import text as sql_text
+from starlette.responses import Response
 
-from app.database import get_db, get_uow
-from app.core.uow import SqlAlchemyUnitOfWork
-from app.core.logger import fire_and_forget
-from app.core.ws_manager import ws_manager
 from app.constants.ws_types import CACHE_INVALIDATE as _WS_CACHE_INVALIDATE
+from app.core.exceptions import (
+    AIServiceBusyException,
+    CooldownException,
+    InsufficientFundsException,
+    ListingNotActiveException,
+    NotFoundException,
+)
+from app.core.logger import fire_and_forget
+from app.core.rate_limit import limiter
+from app.core.read_cache import cache_get, cache_get_etag, cache_set, etag_normalize
+from app.core.task_queue import get_pool
+from app.core.uow import SqlAlchemyUnitOfWork
+from app.core.ws_manager import ws_manager
+from app.database import get_db, get_uow
 from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.mass_notification import MassNotificationCampaign
 from app.models.teqlik_transaction import TeqlikTransaction
 from app.models.user import User
-from app.utils.auth import get_current_user, get_current_user_optional, bearer_scheme, decode_token, invalidate_user_session_cache
-from app.use_cases.listings.commands.create_listing import CreateListingCommand
-from app.use_cases.listings.commands.update_listing import UpdateListingCommand
-from app.use_cases.listings.commands.delete_listing import DeleteListingCommand
-from app.use_cases.listings.commands.toggle_listing import ToggleListingCommand
-from app.use_cases.listings.commands.create_offer import CreateListingOfferCommand
-from app.use_cases.listings.queries.search_listings_query import SearchListingsQuery
-from app.use_cases.listings.queries.get_my_listings import GetMyListingsQuery
-from app.use_cases.listings.queries.get_listing import GetListingQuery
-from app.use_cases.listings.queries.get_video_feed import GetVideoFeedQuery
-from app.use_cases.listings.queries.get_swipe_feed import GetSwipeFeedQuery
-from app.use_cases.listings.queries.get_listing_offers import GetListingOffersQuery
-from app.use_cases.listings.queries.get_reactivation_cost import GetReactivationCostQuery
-from app.use_cases.listings.queries.listing_utils import _parse_image_urls
-from app.services.like_service import LikeService
-from app.schemas.listing import ListingOfferCreate, ListingOut, ListingDetailOut
-from app.core.task_queue import get_pool
-from app.core.rate_limit import limiter
-from app.core.exceptions import (
-    NotFoundException,
-    ListingNotActiveException,
-    InsufficientFundsException,
-    CooldownException,
-    AIServiceBusyException,
-)
+from app.schemas.listing import ListingDetailOut, ListingOfferCreate, ListingOut
 from app.services import credit_service
 from app.services.credit_service import CreditFeature
+from app.services.like_service import LikeService
 from app.services.subscription.tier import has_subscription
-from app.core.read_cache import cache_get, cache_set, cache_get_etag, etag_normalize
+from app.use_cases.listings.commands.create_listing import CreateListingCommand
+from app.use_cases.listings.commands.create_offer import CreateListingOfferCommand
+from app.use_cases.listings.commands.delete_listing import DeleteListingCommand
+from app.use_cases.listings.commands.toggle_listing import ToggleListingCommand
+from app.use_cases.listings.commands.update_listing import UpdateListingCommand
+from app.use_cases.listings.queries.get_listing import GetListingQuery
+from app.use_cases.listings.queries.get_listing_offers import GetListingOffersQuery
+from app.use_cases.listings.queries.get_my_listings import GetMyListingsQuery
+from app.use_cases.listings.queries.get_reactivation_cost import GetReactivationCostQuery
+from app.use_cases.listings.queries.get_swipe_feed import GetSwipeFeedQuery
+from app.use_cases.listings.queries.get_video_feed import GetVideoFeedQuery
+from app.use_cases.listings.queries.listing_utils import _parse_image_urls
+from app.use_cases.listings.queries.search_listings_query import SearchListingsQuery
+from app.utils.auth import (
+    bearer_scheme,
+    decode_token,
+    get_current_user,
+    get_current_user_optional,
+    invalidate_user_session_cache,
+)
 from app.utils.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
@@ -57,10 +64,11 @@ _DM_CHANNEL = "dm_broadcast"
 
 router = APIRouter(prefix="/api/listings", tags=["listings"])
 
+
 # ── Opsiyonel token çözümleyici ─────────────────────────────────────────────
 async def _optional_user_id(
     credentials=Depends(bearer_scheme),
-) -> Optional[int]:
+) -> int | None:
     if not credentials:
         return None
     return decode_token(credentials.credentials)
@@ -69,23 +77,23 @@ async def _optional_user_id(
 @router.get("", response_model=list[ListingOut])
 async def get_listings(
     request: Request,
-    user_id: Optional[int] = None,
-    category: Optional[str] = None,
-    subcategory: Optional[str] = None,
-    location: Optional[str] = None,
-    q: Optional[str] = None,
+    user_id: int | None = None,
+    category: str | None = None,
+    subcategory: str | None = None,
+    location: str | None = None,
+    q: str | None = None,
     limit: int = 50,
     offset: int = 0,
-    date_from: Optional[str] = None,
-    date_to: Optional[str] = None,
-    sort_by: Optional[str] = None,
-    min_price: Optional[float] = None,
-    max_price: Optional[float] = None,
-    condition: Optional[str] = None,
-    cursor_at: Optional[str] = None,
-    cursor_id: Optional[int] = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    sort_by: str | None = None,
+    min_price: float | None = None,
+    max_price: float | None = None,
+    condition: str | None = None,
+    cursor_at: str | None = None,
+    cursor_id: int | None = None,
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User | None = Depends(get_current_user_optional),
 ):
     if user_id and current_user and user_id == current_user.id:
         active_str = request.query_params.get("active")
@@ -140,12 +148,13 @@ async def get_video_feed(
 async def get_swipe_feed(
     limit: int = 10,
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User | None = Depends(get_current_user_optional),
 ):
     preferred: list[str] | None = None
     if current_user:
         try:
             from app.use_cases.feed.queries.feed_queries import FeedQueries
+
             interests = await FeedQueries(uow).get_user_interests(current_user.id)
             if interests:
                 preferred = [cat for cat, _ in sorted(interests.items(), key=lambda x: -x[1])[:3]]
@@ -157,14 +166,14 @@ async def get_swipe_feed(
 @router.get("/my")
 async def get_my_listings(
     request: Request,
-    active: Optional[str] = None,
-    q: Optional[str] = None,
-    category: Optional[str] = None,
-    subcategory: Optional[str] = None,
+    active: str | None = None,
+    q: str | None = None,
+    category: str | None = None,
+    subcategory: str | None = None,
     limit: int = 50,
     offset: int = 0,
-    date_from: Optional[str] = None,
-    date_to: Optional[str] = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
     current_user: User = Depends(get_current_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
@@ -186,7 +195,7 @@ async def get_my_listings(
 async def get_listing(
     request: Request,
     listing_id: int,
-    current_user_id: Optional[int] = Depends(_optional_user_id),
+    current_user_id: int | None = Depends(_optional_user_id),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     _cache_ns = f"listing:{listing_id}"
@@ -245,14 +254,17 @@ async def create_listing(
 
     try:
         from app.database_clickhouse import buffer_user_event
-        asyncio.create_task(buffer_user_event(
-            event_type="listing_created",
-            item_id=result["id"],
-            item_type="listing",
-            user_id=current_user.id,
-            price_point=float(payload.get("price") or 0) or None,
-            subcategory=str(payload.get("subcategory") or ""),
-        ))
+
+        asyncio.create_task(
+            buffer_user_event(
+                event_type="listing_created",
+                item_id=result["id"],
+                item_type="listing",
+                user_id=current_user.id,
+                price_point=float(payload.get("price") or 0) or None,
+                subcategory=str(payload.get("subcategory") or ""),
+            )
+        )
     except Exception:
         pass
 
@@ -289,9 +301,17 @@ async def update_listing(
         **media_kwargs,
     )
     # CACHE-23: invalidate mobile entity cache
-    fire_and_forget(ws_manager.publish(_DM_CHANNEL, f"notif:{current_user.id}", {
-        "type": _WS_CACHE_INVALIDATE, "scope": "listing", "id": listing_id,
-    }))
+    fire_and_forget(
+        ws_manager.publish(
+            _DM_CHANNEL,
+            f"notif:{current_user.id}",
+            {
+                "type": _WS_CACHE_INVALIDATE,
+                "scope": "listing",
+                "id": listing_id,
+            },
+        )
+    )
     return result
 
 
@@ -312,9 +332,17 @@ async def toggle_listing(
 ):
     result = await ToggleListingCommand(uow).execute(listing_id, current_user)
     # CACHE-23: invalidate mobile entity cache
-    fire_and_forget(ws_manager.publish(_DM_CHANNEL, f"notif:{current_user.id}", {
-        "type": _WS_CACHE_INVALIDATE, "scope": "listing", "id": listing_id,
-    }))
+    fire_and_forget(
+        ws_manager.publish(
+            _DM_CHANNEL,
+            f"notif:{current_user.id}",
+            {
+                "type": _WS_CACHE_INVALIDATE,
+                "scope": "listing",
+                "id": listing_id,
+            },
+        )
+    )
     return result
 
 
@@ -326,9 +354,17 @@ async def delete_listing(
 ):
     result = await DeleteListingCommand(uow).execute(listing_id=listing_id, user_id=current_user.id)
     # CACHE-23: invalidate mobile entity cache
-    fire_and_forget(ws_manager.publish(_DM_CHANNEL, f"notif:{current_user.id}", {
-        "type": _WS_CACHE_INVALIDATE, "scope": "listing", "id": listing_id,
-    }))
+    fire_and_forget(
+        ws_manager.publish(
+            _DM_CHANNEL,
+            f"notif:{current_user.id}",
+            {
+                "type": _WS_CACHE_INVALIDATE,
+                "scope": "listing",
+                "id": listing_id,
+            },
+        )
+    )
     return result
 
 
@@ -343,24 +379,20 @@ async def get_listing_sale_reference(
     from app.models.direct_sale import DirectSale
     from app.models.user import User as UserModel
 
-    listing = await db.scalar(
-        select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id)
-    )
+    listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id))
     if not listing:
         raise HTTPException(status_code=404, detail="LISTING_NOT_FOUND")
 
     # Önce direkt satış ara
     ds = await db.scalar(
-        select(DirectSale)
-        .where(DirectSale.listing_id == listing_id)
-        .order_by(DirectSale.id.desc())
-        .limit(1)
+        select(DirectSale).where(DirectSale.listing_id == listing_id).order_by(DirectSale.id.desc()).limit(1)
     )
     if ds:
         return {"type": "direct", "id": ds.id}
 
     # Sonra açık artırma ara
     from sqlalchemy.orm import aliased
+
     winner_alias = aliased(UserModel)
     row = await db.execute(
         select(
@@ -445,6 +477,7 @@ async def toggle_listing_like(
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     from app.use_cases.listings.commands.like_listing import LikeListingCommand
+
     return await LikeListingCommand(uow).execute(listing_id, current_user.id)
 
 
@@ -466,6 +499,7 @@ async def get_listing_offers(
 
 # ── Similar Listings ──────────────────────────────────────────────────────────
 
+
 @router.get("/{listing_id}/similar")
 async def similar_listings(
     listing_id: int,
@@ -473,9 +507,8 @@ async def similar_listings(
     db: AsyncSession = Depends(get_db),
 ):
     from sqlalchemy import case as sa_case
-    listing = await db.scalar(
-        select(Listing).where(Listing.id == listing_id)
-    )
+
+    listing = await db.scalar(select(Listing).where(Listing.id == listing_id))
     if not listing:
         return []
     result = await db.execute(
@@ -536,14 +569,15 @@ async def notification_cooldown(
         .limit(1)
     )
     if last_sent:
-        aware = last_sent.replace(tzinfo=timezone.utc) if last_sent.tzinfo is None else last_sent
-        elapsed = int((datetime.now(timezone.utc) - aware).total_seconds())
+        aware = last_sent.replace(tzinfo=UTC) if last_sent.tzinfo is None else last_sent
+        elapsed = int((datetime.now(UTC) - aware).total_seconds())
         remaining = max(0, _BLAST_COOLDOWN_SECS - elapsed)
         return {"seconds_remaining": remaining}
     return {"seconds_remaining": 0}
 
 
 # ── Audience Estimate ─────────────────────────────────────────────────────────
+
 
 async def _build_listing_audience(
     listing_id: int,
@@ -564,8 +598,10 @@ async def _build_listing_audience(
     # ── Sinyal 1: Doğrudan görüntüleyenler ───────────────────────────────────
     try:
         from app.database_clickhouse import get_clickhouse_client
+
         ch = await get_clickhouse_client()
-        vid_result = await ch.query("""
+        vid_result = await ch.query(
+            """
             SELECT DISTINCT user_id
             FROM user_events
             WHERE item_id = %(lid)s
@@ -574,13 +610,17 @@ async def _build_listing_audience(
               AND user_id != %(uid)s
               AND user_id != 0
             LIMIT 500
-        """, parameters={"lid": listing_id, "uid": owner_id})
+        """,
+            parameters={"lid": listing_id, "uid": owner_id},
+        )
         audience.update(int(r[0]) for r in vid_result.result_rows)
     except Exception as exc:
         logging.getLogger(__name__).warning("[AudienceEstimate] ClickHouse başarısız: %s", exc)
         # ClickHouse yoksa listing_impressions'dan doğrudan görüntüleyenleri al
         rows = await db.execute(
-            sql_text("SELECT DISTINCT user_id FROM listing_impressions WHERE listing_id = :lid AND user_id != :uid LIMIT 500"),
+            sql_text(
+                "SELECT DISTINCT user_id FROM listing_impressions WHERE listing_id = :lid AND user_id != :uid LIMIT 500"
+            ),
             {"lid": listing_id, "uid": owner_id},
         )
         audience.update(r[0] for r in rows.fetchall())
@@ -612,17 +652,15 @@ async def audience_estimate(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    listing = await db.scalar(
-        select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id)
-    )
+    listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id))
     if not listing:
         raise NotFoundException(code="LISTING_NOT_FOUND")
     if listing.status != ListingStatus.ACTIVE:
         raise ListingNotActiveException()
 
-    cap   = credit_service.per_op_cap(CreditFeature.BLAST, current_user.user_type)
+    cap = credit_service.per_op_cap(CreditFeature.BLAST, current_user.user_type)
     limit = credit_service.free_limit(CreditFeature.BLAST, current_user.user_type)
-    used  = await credit_service.get_used(CreditFeature.BLAST, current_user.id, current_user.premium_since)
+    used = await credit_service.get_used(CreditFeature.BLAST, current_user.id, current_user.premium_since)
     credits_remaining = max(0, limit - used)
 
     candidate_ids = await _build_listing_audience(
@@ -634,34 +672,38 @@ async def audience_estimate(
 
     reachable = 0
     if candidate_ids:
-        token_count = await db.scalar(sql_text("""
+        token_count = await db.scalar(
+            sql_text("""
             SELECT COUNT(*) FROM users
             WHERE id = ANY(:ids)
               AND fcm_token IS NOT NULL AND fcm_token != ''
               AND id NOT IN (SELECT follower_id FROM follows WHERE followed_id = :me)
-        """), {"ids": candidate_ids, "me": current_user.id})
+        """),
+            {"ids": candidate_ids, "me": current_user.id},
+        )
         reachable = int(token_count or 0)
 
-    actual_cap     = min(reachable, cap)
-    free_used      = min(credits_remaining, actual_cap)
-    paid_count     = actual_cap - free_used
+    actual_cap = min(reachable, cap)
+    free_used = min(credits_remaining, actual_cap)
+    paid_count = actual_cap - free_used
     estimated_cost = paid_count * credit_service.cost_teqlik(CreditFeature.BLAST)
 
     return {
-        "audience_size":           reachable,
+        "audience_size": reachable,
         "blast_credits_remaining": credits_remaining,
-        "per_blast_cap":           cap,
-        "teqlik_balance":            current_user.teqlik_balance,
-        "estimated_cost":          estimated_cost,
+        "per_blast_cap": cap,
+        "teqlik_balance": current_user.teqlik_balance,
+        "estimated_cost": estimated_cost,
     }
 
 
 # ── Fiyat Sinyali (DS / Auction start için) ──────────────────────────────────
 
+
 class ListingPriceSignalOut(BaseModel):
-    suggested_price: Optional[float] = None
-    ds_avg: Optional[float] = None
-    auction_avg: Optional[float] = None
+    suggested_price: float | None = None
+    ds_avg: float | None = None
+    auction_avg: float | None = None
     sample_count: int = 0
     confidence: str = "low"  # "low" | "medium" | "high"
 
@@ -716,9 +758,9 @@ _EXACT_SALES_SQL = sql_text("""
 
 
 def _compute_signal(rows: list, confidence: str) -> ListingPriceSignalOut:
-    ds_prices     = [float(p) for p, t in rows if t == 'ds']
-    auction_prices = [float(p) for p, t in rows if t == 'auction']
-    ds_avg     = round(sum(ds_prices) / len(ds_prices), 2)     if ds_prices     else None
+    ds_prices = [float(p) for p, t in rows if t == "ds"]
+    auction_prices = [float(p) for p, t in rows if t == "auction"]
+    ds_avg = round(sum(ds_prices) / len(ds_prices), 2) if ds_prices else None
     auction_avg = round(sum(auction_prices) / len(auction_prices), 2) if auction_prices else None
 
     if ds_avg is not None and auction_avg is not None:
@@ -749,15 +791,13 @@ async def listing_price_signal(
     Teqlif'in organik satış verisinden beslenir — TEQlik harcanmaz.
     Yeterli veri yoksa boş döner (öneri gösterilmez).
     """
-    listing = await db.scalar(
-        select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id)
-    )
+    listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id))
     if not listing:
         raise NotFoundException(code="LISTING_NOT_FOUND")
 
-    MIN_EXACT    = 2
-    MIN_SIMILAR  = 5
-    MIN_BROAD    = 10
+    MIN_EXACT = 2
+    MIN_SIMILAR = 5
+    MIN_BROAD = 10
 
     # 1. Aynı ilanın geçmiş satışları
     result = await db.execute(_EXACT_SALES_SQL, {"listing_id": listing_id})
@@ -768,15 +808,14 @@ async def listing_price_signal(
 
     # 2. Benzer ilanlar — subcategory + brand + model + condition
     subcat = listing.subcategory or ""
-    brand  = listing.brand or ""
-    model  = listing.model_name or ""
-    cond   = listing.condition or ""
+    brand = listing.brand or ""
+    model = listing.model_name or ""
+    cond = listing.condition or ""
 
     if not subcat:
         return _EMPTY_SIGNAL
 
-    params = {"listing_id": listing_id, "subcategory": subcat,
-              "brand": brand, "model": model, "cond": cond}
+    params = {"listing_id": listing_id, "subcategory": subcat, "brand": brand, "model": model, "cond": cond}
 
     result = await db.execute(_SIMILAR_ATTRS_SQL, params)
     rows = result.fetchall()
@@ -802,13 +841,14 @@ async def listing_price_signal(
 
 # ── AI Listing Description ────────────────────────────────────────────────────
 
+
 class GenerateDescriptionRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     category: str = Field(..., min_length=1, max_length=50)
-    condition: Optional[str] = Field(default=None)
-    price: Optional[float] = Field(default=None, ge=0)
-    subcategory: Optional[str] = Field(default=None)
-    extra_fields: Optional[dict[str, Any]] = Field(default=None)
+    condition: str | None = Field(default=None)
+    price: float | None = Field(default=None, ge=0)
+    subcategory: str | None = Field(default=None)
+    extra_fields: dict[str, Any] | None = Field(default=None)
     lang: str = Field(default="tr")
 
 
@@ -817,22 +857,25 @@ async def ai_desc_credits(current_user: User = Depends(get_current_user)):
     """PRO kullanıcının bu ayki AI açıklama yazarı kredi durumunu döndürür."""
     if not has_subscription(current_user.user_type):
         return {
-            "used": 0, "limit": 0, "remaining": 0,
+            "used": 0,
+            "limit": 0,
+            "remaining": 0,
             "cost_teqlik": credit_service.cost_teqlik(CreditFeature.AI_DESC),
-            "user_type": "standard", "renewal_date": None,
+            "user_type": "standard",
+            "renewal_date": None,
         }
-    used  = await credit_service.get_used(CreditFeature.AI_DESC, current_user.id, current_user.premium_since)
+    used = await credit_service.get_used(CreditFeature.AI_DESC, current_user.id, current_user.premium_since)
     limit = credit_service.free_limit(CreditFeature.AI_DESC, current_user.user_type)
     remaining = max(0, limit - used)
     renewal_date: str | None = None
     if current_user.premium_since:
         renewal_date = credit_service.next_billing_date(current_user.premium_since).isoformat()
     return {
-        "used":       used,
-        "limit":      limit,
-        "remaining":  remaining,
+        "used": used,
+        "limit": limit,
+        "remaining": remaining,
         "cost_teqlik": credit_service.cost_teqlik(CreditFeature.AI_DESC),
-        "user_type":  current_user.user_type,
+        "user_type": current_user.user_type,
         "renewal_date": renewal_date,
     }
 
@@ -855,14 +898,12 @@ async def generate_description(
     logger.info("[API] /generate-description user_id=%s title=%r", current_user.id, body.title[:60])
 
     # ── Atomik ön kontrol + kredi düş (TOCTOU önlenir) ──────────────────────────
-    _ai_desc_cost  = credit_service.cost_teqlik(CreditFeature.AI_DESC)
+    _ai_desc_cost = credit_service.cost_teqlik(CreditFeature.AI_DESC)
     _ai_desc_limit = credit_service.free_limit(CreditFeature.AI_DESC, current_user.user_type)
 
     # Redis sayacı LLM çağrısından ÖNCE artırılır: paralel istekler aynı anda
     # "limit içinde" sayılıp ücret atlatamaz (SRE-65).
-    ai_used_new = await credit_service.increment(
-        CreditFeature.AI_DESC, current_user.id, current_user.premium_since
-    )
+    ai_used_new = await credit_service.increment(CreditFeature.AI_DESC, current_user.id, current_user.premium_since)
 
     teqlik_spent = 0
     if not has_subscription(current_user.user_type) or ai_used_new > _ai_desc_limit:
@@ -877,7 +918,9 @@ async def generate_description(
         )
         if result.scalar_one_or_none() is None:
             raise InsufficientFundsException(
-                code="MONTHLY_LIMIT_INSUFFICIENT_FUNDS" if has_subscription(current_user.user_type) else "INSUFFICIENT_FUNDS"
+                code="MONTHLY_LIMIT_INSUFFICIENT_FUNDS"
+                if has_subscription(current_user.user_type)
+                else "INSUFFICIENT_FUNDS"
             )
         db.add(TeqlikTransaction(user_id=current_user.id, amount=-_ai_desc_cost, transaction_type="spend_ai_desc"))
         await db.commit()
@@ -905,10 +948,14 @@ async def generate_description(
                     sql_text("UPDATE users SET teqlik_balance = teqlik_balance + :cost WHERE id = :uid"),
                     {"cost": teqlik_spent, "uid": current_user.id},
                 )
-                db.add(TeqlikTransaction(user_id=current_user.id, amount=teqlik_spent, transaction_type="refund_ai_desc"))
+                db.add(
+                    TeqlikTransaction(user_id=current_user.id, amount=teqlik_spent, transaction_type="refund_ai_desc")
+                )
                 await db.commit()
             except Exception as refund_exc:
-                logger.error("[AI Desc] İade başarısız user_id=%s cost=%d: %s", current_user.id, teqlik_spent, refund_exc)
+                logger.error(
+                    "[AI Desc] İade başarısız user_id=%s cost=%d: %s", current_user.id, teqlik_spent, refund_exc
+                )
         raise
 
     logger.info("[API] /generate-description done | provider=%s teqlik_spent=%d", provider, teqlik_spent)
@@ -916,6 +963,7 @@ async def generate_description(
 
 
 # ── Send Mass Notification ────────────────────────────────────────────────────
+
 
 class MassNotificationRequest(BaseModel):
     estimated_cost: int = Field(default=0, ge=0)
@@ -940,23 +988,21 @@ async def send_mass_notification(
         .limit(1)
     )
     if last_sent:
-        aware = last_sent.replace(tzinfo=timezone.utc) if last_sent.tzinfo is None else last_sent
-        elapsed = int((datetime.now(timezone.utc) - aware).total_seconds())
+        aware = last_sent.replace(tzinfo=UTC) if last_sent.tzinfo is None else last_sent
+        elapsed = int((datetime.now(UTC) - aware).total_seconds())
         remaining = max(0, _BLAST_COOLDOWN_SECS - elapsed)
         if remaining > 0:
             raise CooldownException(seconds_remaining=remaining)
 
-    listing = await db.scalar(
-        select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id)
-    )
+    listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id))
     if not listing:
         raise NotFoundException(code="LISTING_NOT_FOUND")
     if listing.status != ListingStatus.ACTIVE:
         raise ListingNotActiveException()
 
-    cap   = credit_service.per_op_cap(CreditFeature.BLAST, current_user.user_type)
+    cap = credit_service.per_op_cap(CreditFeature.BLAST, current_user.user_type)
     limit = credit_service.free_limit(CreditFeature.BLAST, current_user.user_type)
-    used  = await credit_service.get_used(CreditFeature.BLAST, current_user.id, current_user.premium_since)
+    used = await credit_service.get_used(CreditFeature.BLAST, current_user.id, current_user.premium_since)
     credits_remaining = max(0, limit - used)
 
     desired = body.recipient_count or cap
@@ -976,13 +1022,18 @@ async def send_mass_notification(
     if not candidate_ids:
         return {"sent": 0, "spent": 0, "code": "NO_AUDIENCE_DATA"}
 
-    token_rows = (await db.execute(sql_text("""
+    token_rows = (
+        await db.execute(
+            sql_text("""
         SELECT fcm_token FROM users
         WHERE id = ANY(:ids)
           AND fcm_token IS NOT NULL AND fcm_token != ''
           AND id NOT IN (SELECT follower_id FROM follows WHERE followed_id = :me)
         LIMIT :cap
-    """), {"ids": candidate_ids, "me": current_user.id, "cap": actual_count})).fetchall()
+    """),
+            {"ids": candidate_ids, "me": current_user.id, "cap": actual_count},
+        )
+    ).fetchall()
     fcm_tokens = [r[0] for r in token_rows]
 
     if not fcm_tokens:
@@ -992,23 +1043,27 @@ async def send_mass_notification(
     # get_used yukarıda yalnızca actual_count tahmini için kullanıldı; asıl
     # rezervasyon burada Lua script ile tek adımda atomik yapılır.
     free_used = await credit_service.check_and_consume(
-        CreditFeature.BLAST, current_user.id, current_user.premium_since,
-        count=len(fcm_tokens), user_type=current_user.user_type,
+        CreditFeature.BLAST,
+        current_user.id,
+        current_user.premium_since,
+        count=len(fcm_tokens),
+        user_type=current_user.user_type,
     )
     paid_count = len(fcm_tokens) - free_used
-    teqlik_cost  = paid_count * credit_service.cost_teqlik(CreditFeature.BLAST)
+    teqlik_cost = paid_count * credit_service.cost_teqlik(CreditFeature.BLAST)
 
     # Atomik rezervasyon önceden onaylanan tutarı aşıyorsa token listesini kırp
     if teqlik_cost > body.estimated_cost:
         max_paid_tokens = body.estimated_cost // credit_service.cost_teqlik(CreditFeature.BLAST)
-        fcm_tokens  = fcm_tokens[:free_used + max_paid_tokens]
-        paid_count  = len(fcm_tokens) - free_used
+        fcm_tokens = fcm_tokens[: free_used + max_paid_tokens]
+        paid_count = len(fcm_tokens) - free_used
         teqlik_cost = paid_count * credit_service.cost_teqlik(CreditFeature.BLAST)
         if not fcm_tokens:
             return {"sent": 0, "spent": 0, "code": "NO_RECIPIENTS"}
 
-    from app.services.firebase_service import send_push, InvalidFCMTokenError
+    from app.services.firebase_service import InvalidFCMTokenError, send_push
     from app.utils.i18n import _get_t
+
     _t = _get_t(current_user.locale or "tr")
 
     async def _send_one(token: str) -> None:
@@ -1037,13 +1092,15 @@ async def send_mass_notification(
         )
         if upd.fetchone() is None:
             raise InsufficientFundsException()
-        db.add(TeqlikTransaction(
-            user_id=current_user.id,
-            amount=-teqlik_cost,
-            transaction_type="spend_blast",
-            reference_id=listing_id,
-            reference_type="listing",
-        ))
+        db.add(
+            TeqlikTransaction(
+                user_id=current_user.id,
+                amount=-teqlik_cost,
+                transaction_type="spend_blast",
+                reference_id=listing_id,
+                reference_type="listing",
+            )
+        )
 
     # Kampanya kaydı
     campaign = MassNotificationCampaign(
@@ -1064,13 +1121,18 @@ async def send_mass_notification(
     # FCM commit'ten SONRA gönderilir — bakiye kesinleşmeden bildirim gitmesin
     sent = 0
     for i in range(0, len(fcm_tokens), 50):
-        chunk = fcm_tokens[i: i + 50]
+        chunk = fcm_tokens[i : i + 50]
         await asyncio.gather(*[_send_one(t) for t in chunk])
         sent += len(chunk)
 
     logging.getLogger(__name__).info(
         "[MassNotif] Gönderildi | seller=%d | listing=%d | sent=%d | free=%d | paid=%d | cost=%d TEQlik",
-        current_user.id, listing_id, sent, free_used, paid_count, teqlik_cost,
+        current_user.id,
+        listing_id,
+        sent,
+        free_used,
+        paid_count,
+        teqlik_cost,
     )
 
     return {"sent": sent, "spent": teqlik_cost}

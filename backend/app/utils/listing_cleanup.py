@@ -6,6 +6,7 @@ Silinen/pasife alınan ilanlar için:
   - Redis ALS item vektörü
   - İlgili bildirimler (related_id eşleşmesi)
 """
+
 from __future__ import annotations
 
 import json
@@ -25,6 +26,7 @@ _LISTING_NOTIF_TYPES = (
 
 
 # ── Dosya Temizliği ───────────────────────────────────────────────────────────
+
 
 async def delete_listing_files(
     listing_id: int,
@@ -62,16 +64,19 @@ async def delete_listing_files(
 
 # ── Redis Temizliği ───────────────────────────────────────────────────────────
 
+
 async def cleanup_listing_redis(listing_id: int) -> None:
     """Silinen ilanın Redis ALS item vektörünü temizler."""
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         deleted = await redis.delete(f"feed:als:item_vec:{listing_id}")
         if deleted:
             logger.info("[LISTING CLEANUP] Redis ALS vektörü silindi | listing_id=%d", listing_id)
-            
+
         from app.services.feed.listing_cache_service import invalidate_listing
+
         await invalidate_listing(listing_id)
     except Exception as exc:
         logger.warning("[LISTING CLEANUP] Redis ALS temizliği başarısız | listing_id=%d | %s", listing_id, exc)
@@ -83,6 +88,7 @@ async def cleanup_listings_redis_batch(listing_ids: list[int]) -> None:
         return
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         keys = [f"feed:als:item_vec:{lid}" for lid in listing_ids]
         cache_keys = [f"listing:{lid}" for lid in listing_ids]
@@ -94,12 +100,15 @@ async def cleanup_listings_redis_batch(listing_ids: list[int]) -> None:
 
 # ── Bildirim Temizliği ────────────────────────────────────────────────────────
 
+
 async def cleanup_listing_notifications(listing_id: int) -> None:
     """Silinen ilana ait bildirimleri siler (related_id eşleşmesi)."""
     try:
+        from sqlalchemy import delete as sql_delete
+
         from app.database import AsyncSessionLocal
         from app.models.notification import Notification
-        from sqlalchemy import delete as sql_delete
+
         async with AsyncSessionLocal() as db:
             result = await db.execute(
                 sql_delete(Notification).where(
@@ -110,7 +119,8 @@ async def cleanup_listing_notifications(listing_id: int) -> None:
             if result.rowcount:
                 logger.info(
                     "[LISTING CLEANUP] %d bildirim silindi | listing_id=%d",
-                    result.rowcount, listing_id,
+                    result.rowcount,
+                    listing_id,
                 )
             await db.commit()
     except Exception as exc:
@@ -122,9 +132,11 @@ async def cleanup_listings_notifications_batch(listing_ids: list[int]) -> None:
     if not listing_ids:
         return
     try:
+        from sqlalchemy import delete as sql_delete
+
         from app.database import AsyncSessionLocal
         from app.models.notification import Notification
-        from sqlalchemy import delete as sql_delete
+
         async with AsyncSessionLocal() as db:
             result = await db.execute(
                 sql_delete(Notification).where(
@@ -135,7 +147,8 @@ async def cleanup_listings_notifications_batch(listing_ids: list[int]) -> None:
             if result.rowcount:
                 logger.info(
                     "[LISTING CLEANUP] Toplu %d bildirim silindi | batch_size=%d",
-                    result.rowcount, len(listing_ids),
+                    result.rowcount,
+                    len(listing_ids),
                 )
             await db.commit()
     except Exception as exc:
@@ -143,6 +156,7 @@ async def cleanup_listings_notifications_batch(listing_ids: list[int]) -> None:
 
 
 # ── Tek Noktadan Tam Temizlik ─────────────────────────────────────────────────
+
 
 async def cleanup_listing_resources(
     listing_id: int,

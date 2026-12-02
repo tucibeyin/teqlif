@@ -44,14 +44,14 @@ Kullanım (router endpoint'lerinde):
 
 import time
 
-from app.utils.redis_client import get_redis
 from app.core.logger import get_logger
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
-_ACTION_RATE_PREFIX  = "act_rate:"
-_ACTION_LOCK_PREFIX  = "act_lock:"
-_SLIDE_RATE_PREFIX   = "slide_rate:"
+_ACTION_RATE_PREFIX = "act_rate:"
+_ACTION_LOCK_PREFIX = "act_lock:"
+_SLIDE_RATE_PREFIX = "slide_rate:"
 
 
 async def check_user_action_rate(
@@ -87,7 +87,10 @@ async def check_user_action_rate(
     except Exception as exc:
         logger.error(
             "[ACTION GUARD] check_user_action_rate hatası | user_id=%s action=%s | %s",
-            user_id, action, exc, exc_info=True,
+            user_id,
+            action,
+            exc,
+            exc_info=True,
         )
         return True, 0  # fail-open: Redis kesintisi işlemi bloke etmez
 
@@ -120,7 +123,7 @@ async def check_sliding_window_rate(
     if scope:
         key = f"{key}:{scope}"
 
-    now_us   = int(time.time() * 1_000_000)   # mikrosaniye — üye çakışmasını önler
+    now_us = int(time.time() * 1_000_000)  # mikrosaniye — üye çakışmasını önler
     cutoff_us = now_us - window * 1_000_000
 
     try:
@@ -148,7 +151,10 @@ async def check_sliding_window_rate(
     except Exception as exc:
         logger.error(
             "[ACTION GUARD] check_sliding_window_rate hatası | user_id=%s action=%s | %s",
-            user_id, action, exc, exc_info=True,
+            user_id,
+            action,
+            exc,
+            exc_info=True,
         )
         return True, 0  # fail-open
 
@@ -184,7 +190,10 @@ async def acquire_action_lock(
     except Exception as exc:
         logger.error(
             "[ACTION GUARD] acquire_action_lock hatası | user_id=%s action=%s | %s",
-            user_id, action, exc, exc_info=True,
+            user_id,
+            action,
+            exc,
+            exc_info=True,
         )
         return True  # fail-open
 
@@ -204,5 +213,8 @@ async def release_action_lock(user_id: int, action: str) -> None:
     except Exception as exc:
         logger.error(
             "[ACTION GUARD] release_action_lock hatası | user_id=%s action=%s | %s",
-            user_id, action, exc, exc_info=True,
+            user_id,
+            action,
+            exc,
+            exc_info=True,
         )

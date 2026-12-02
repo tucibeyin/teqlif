@@ -7,7 +7,7 @@ from app.schemas.user import UserOut
 
 class InitOut(BaseSchema):
     user: UserOut
-    wallet_balance: Optional[Decimal] = None
+    wallet_balance: Decimal | None = None
     notifications_unread: int
     messages_unread: int
 
@@ -15,28 +15,28 @@ class InitOut(BaseSchema):
 class CommerceItemOut(BaseSchema):
     type: str
     id: int
-    sale_id: Optional[int] = None
-    item_name: Optional[str] = None
-    unit_price: Optional[float] = None
-    quantity: Optional[int] = None
+    sale_id: int | None = None
+    item_name: str | None = None
+    unit_price: float | None = None
+    quantity: int | None = None
     final_price: float
-    seller_username: Optional[str] = None
-    image_url: Optional[str] = None
-    proof_image_url: Optional[str] = None
+    seller_username: str | None = None
+    image_url: str | None = None
+    proof_image_url: str | None = None
     order_status: str
-    is_bought_it_now: Optional[bool] = None
-    ended_at: Optional[str] = None
+    is_bought_it_now: bool | None = None
+    ended_at: str | None = None
 
 
 class CommerceSaleOut(BaseSchema):
     type: str
     id: int
-    item_name: Optional[str] = None
+    item_name: str | None = None
     total_revenue: float
-    total_quantity_sold: Optional[int] = None
-    order_count: Optional[int] = None
-    buyer_username: Optional[str] = None
-    image_url: Optional[str] = None
-    ended_at: Optional[str] = None
-    end_reason: Optional[str] = None
-    orders_voided: Optional[bool] = None
+    total_quantity_sold: int | None = None
+    order_count: int | None = None
+    buyer_username: str | None = None
+    image_url: str | None = None
+    ended_at: str | None = None
+    end_reason: str | None = None
+    orders_voided: bool | None = None

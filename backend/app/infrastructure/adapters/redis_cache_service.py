@@ -24,24 +24,26 @@ GET Optimizasyonu
   ``get()`` sayaç ve veriyi aynı pipeline içinde tek round-trip'te okur
   (redis-py ``pipeline(transaction=False)``).
 """
+
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import json
 import random
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 from uuid import uuid4
 
-from app.core.ports.cache_port import ICacheService
 from app.core.logger import get_logger
+from app.core.ports.cache_port import ICacheService
 from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
 _PREFIX = "cqrs"
 _ETAG_PREFIX = "etag_store"
-_LOCK_TTL_S = 5       # dağıtık kilit için maks bekleme süresi (saniye)
+_LOCK_TTL_S = 5  # dağıtık kilit için maks bekleme süresi (saniye)
 _ETAG_STORE_TTL = 600  # 10 dk — data TTL'inden bağımsız; ns_ver check güvencesi sağlar
 
 # Atomik check-and-delete: yalnızca token sahibi kilidi siler (Redlock standardı).
@@ -67,18 +69,14 @@ class RedisCacheService(ICacheService):
 
     @staticmethod
     def _make_key(namespace: str, params: dict, prefix_key: str | None) -> str:
-        h = hashlib.md5(
-            json.dumps(params, sort_keys=True, default=str).encode()
-        ).hexdigest()[:12]
+        h = hashlib.md5(json.dumps(params, sort_keys=True, default=str).encode()).hexdigest()[:12]
         if prefix_key:
             return f"{_PREFIX}:{namespace}:{prefix_key}:{h}"
         return f"{_PREFIX}:{namespace}:{h}"
 
     @staticmethod
     def _etag_key(namespace: str, params: dict, prefix_key: str | None) -> str:
-        h = hashlib.md5(
-            json.dumps(params, sort_keys=True, default=str).encode()
-        ).hexdigest()[:12]
+        h = hashlib.md5(json.dumps(params, sort_keys=True, default=str).encode()).hexdigest()[:12]
         if prefix_key:
             return f"{_ETAG_PREFIX}:{namespace}:{prefix_key}:{h}"
         return f"{_ETAG_PREFIX}:{namespace}:{h}"
@@ -107,10 +105,7 @@ class RedisCacheService(ICacheService):
             if data_raw:
                 try:
                     envelope = json.loads(data_raw)
-                    if (
-                        isinstance(envelope, dict)
-                        and envelope.get("_ver", -1) == current_ver
-                    ):
+                    if isinstance(envelope, dict) and envelope.get("_ver", -1) == current_ver:
                         logger.debug("[CQRS] Cache HIT | ns=%s", namespace)
                         return envelope["_d"]
                     # Farklı versiyon → eski giriş, miss gibi davran
@@ -166,9 +161,7 @@ class RedisCacheService(ICacheService):
             )
             return 1
         except Exception as exc:
-            logger.warning(
-                "[CQRS] Cache invalidate hatası | ns=%s | %s", namespace, exc
-            )
+            logger.warning("[CQRS] Cache invalidate hatası | ns=%s | %s", namespace, exc)
         return 0
 
     async def get_etag(

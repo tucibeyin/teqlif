@@ -7,9 +7,10 @@ prometheus_client Gauge'ları uygulama başladığında bir kez register edilir.
 ARQ kuyrukları: default, critical, video (Redis sorted set, ZCARD ile derinlik)
 İş metrikleri:  aktif canlı yayın ve açık artırma sayıları (PostgreSQL)
 """
+
 import asyncio
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from prometheus_client import Gauge
 from sqlalchemy import func, select
@@ -44,9 +45,11 @@ _ARQ_QUEUES = ("default", "critical", "video")
 
 # ── Redis bağlantısı ──────────────────────────────────────────────────────────
 
+
 @asynccontextmanager
 async def _redis_client() -> AsyncIterator:
     import redis.asyncio as aioredis
+
     from app.config import settings
 
     client = aioredis.from_url(settings.redis_url, decode_responses=True)
@@ -57,6 +60,7 @@ async def _redis_client() -> AsyncIterator:
 
 
 # ── Koleksiyon fonksiyonları ──────────────────────────────────────────────────
+
 
 async def _collect_arq() -> None:
     async with _redis_client() as client:
@@ -70,12 +74,8 @@ async def _collect_business() -> None:
     from app.models.stream import LiveStream
 
     async with AsyncSessionLocal() as db:
-        active_streams = await db.scalar(
-            select(func.count()).where(LiveStream.is_live == True)  # noqa: E712
-        ) or 0
-        active_auctions = await db.scalar(
-            select(func.count()).where(Auction.status == "active")
-        ) or 0
+        active_streams = await db.scalar(select(func.count()).where(LiveStream.is_live == True)) or 0
+        active_auctions = await db.scalar(select(func.count()).where(Auction.status == "active")) or 0
 
     active_streams_gauge.set(active_streams)
     active_auctions_gauge.set(active_auctions)
@@ -95,6 +95,7 @@ async def _collect_once() -> None:
 
 
 # ── Arka plan döngüsü ─────────────────────────────────────────────────────────
+
 
 async def metrics_collector_loop() -> None:
     """

@@ -16,6 +16,7 @@ Puanlama (son 7 gün):
   impression + dwell_time_ms > 3000ms → +2
   skip               → -2
 """
+
 from __future__ import annotations
 
 import json
@@ -26,17 +27,17 @@ from typing import Optional
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import ListingStatus
 from app.database_clickhouse import get_clickhouse_client
+from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.user import User
-from app.use_cases.listings.queries.listing_utils import _card_dict
 from app.services.like_service import LikeService
+from app.use_cases.listings.queries.listing_utils import _card_dict
 from app.utils.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
 
-_AFFINITY_CACHE_TTL = 900   # 15 dakika
+_AFFINITY_CACHE_TTL = 900  # 15 dakika
 _AFFINITY_DAYS = 7
 
 
@@ -115,9 +116,7 @@ async def get_user_subcategory_affinity(
         return {}
 
     cat_result = await db.execute(
-        select(Listing.id, Listing.category).where(
-            Listing.id.in_(list(score_by_listing.keys()))
-        )
+        select(Listing.id, Listing.category).where(Listing.id.in_(list(score_by_listing.keys())))
     )
 
     subcat_scores: dict[str, float] = {}
@@ -218,9 +217,7 @@ async def get_user_category_affinity(
         return {}
 
     cat_result = await db.execute(
-        select(Listing.id, Listing.category).where(
-            Listing.id.in_(list(score_by_listing.keys()))
-        )
+        select(Listing.id, Listing.category).where(Listing.id.in_(list(score_by_listing.keys())))
     )
 
     # ── 3. Kategori bazlı skor toplamı ───────────────────────────────────────
@@ -303,17 +300,14 @@ async def get_personalized_feed(
 
     # Subcategory affinity — exploit pool'u daraltmak için
     subcat_affinity = await get_user_subcategory_affinity(user_id, db)
-    top_subcats: Optional[list[str]] = None
+    top_subcats: list[str] | None = None
     if subcat_affinity:
-        top_subcats = [
-            key.split("|", 1)[1]
-            for key in list(subcat_affinity.keys())[:3]
-            if "|" in key
-        ] or None
+        top_subcats = [key.split("|", 1)[1] for key in list(subcat_affinity.keys())[:3] if "|" in key] or None
 
     # Keşif havuzu için aktif kategoriler: startup'ta yüklenen in-memory cache,
     # O(1) — her istekte PostgreSQL DISTINCT taraması yapılmaz.
     from app.utils.category_cache import get_valid_category_keys
+
     all_categories = list(get_valid_category_keys())
     if not all_categories:
         all_categories = list(affinity.keys())
@@ -321,18 +315,18 @@ async def get_personalized_feed(
     n_exploit = round(limit * 0.80)
     n_explore = limit - n_exploit
 
-    exploit_cats, explore_cats = _thompson_sample_categories(
-        affinity, all_categories, n_exploit, n_explore
-    )
+    exploit_cats, explore_cats = _thompson_sample_categories(affinity, all_categories, n_exploit, n_explore)
 
     exploit_ids = await _ids_from_categories(
-        user_id, db,
+        user_id,
+        db,
         categories=exploit_cats or list(affinity.keys()),
         subcategories=top_subcats,
         limit=n_exploit * 4,
     )
     explore_ids = await _ids_from_categories(
-        user_id, db,
+        user_id,
+        db,
         categories=explore_cats if explore_cats else None,
         exclude_categories=list(affinity.keys()) if not explore_cats else None,
         limit=n_explore * 4,
@@ -349,13 +343,14 @@ async def get_personalized_feed(
 
 # ── Yardımcı fonksiyonlar ─────────────────────────────────────────────────────
 
+
 async def _ids_from_categories(
     user_id: int,
     db: AsyncSession,
     *,
-    categories: Optional[list[str]] = None,
-    subcategories: Optional[list[str]] = None,
-    exclude_categories: Optional[list[str]] = None,
+    categories: list[str] | None = None,
+    subcategories: list[str] | None = None,
+    exclude_categories: list[str] | None = None,
     limit: int = 40,
 ) -> list[int]:
     """Belirtilen kategorilerden rastgele aktif ilan ID'leri döndürür.
@@ -438,8 +433,8 @@ async def _hydrate(user_id: int, listing_ids: list[int], db: AsyncSession) -> li
         .join(User, User.id == Listing.user_id)
         .where(
             Listing.id.in_(listing_ids),
-            Listing.status == ListingStatus.ACTIVE,    # noqa: E712
-            Listing.status != ListingStatus.DELETED,  # noqa: E712
+            Listing.status == ListingStatus.ACTIVE,
+            Listing.status != ListingStatus.DELETED,
         )
     )
     rows = {listing.id: (listing, user) for listing, user in rows_result.all()}

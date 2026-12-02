@@ -15,6 +15,7 @@ Kullanım:
         # ... DDL geri alma ...
         bump_schema_version()   # downgrade da cache'i geçersiz kılar
 """
+
 import logging
 import os
 
@@ -36,6 +37,7 @@ def bump_schema_version() -> int:
     redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379")
     try:
         import redis as sync_redis  # redis-py sync client
+
         r = sync_redis.from_url(redis_url, decode_responses=True)
         new_version = r.incr(SCHEMA_VERSION_KEY)
         r.close()

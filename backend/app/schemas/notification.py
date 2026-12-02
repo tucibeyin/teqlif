@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Optional
+
 from pydantic import BaseModel
 
 
@@ -8,9 +9,9 @@ class NotificationOut(BaseModel):
     user_id: int
     type: str
     title: str
-    body: Optional[str] = None
+    body: str | None = None
     is_read: bool
-    related_id: Optional[int] = None
+    related_id: int | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

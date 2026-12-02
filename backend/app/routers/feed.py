@@ -1,27 +1,29 @@
 import asyncio
-import json
 import base64
+import json
 from typing import Literal, Optional
 
 from app.core.logger import get_logger
 
 logger = get_logger(__name__)
-from pydantic import BaseModel
-from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 import numpy as np
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db, get_uow
 from app.core.uow import SqlAlchemyUnitOfWork
-from app.utils.auth import get_current_user, get_current_user_optional
-from app.models.user import User
+from app.database import get_db, get_uow
 from app.models.listing import Listing
-from app.use_cases.feed.queries.feed_queries import FeedQueries
+from app.models.user import User
 from app.services.recommendation_service import (
     get_personalized_feed as get_ch_personalized_feed,
+)
+from app.services.recommendation_service import (
     get_user_category_affinity,
 )
+from app.use_cases.feed.queries.feed_queries import FeedQueries
+from app.utils.auth import get_current_user, get_current_user_optional
 from app.utils.redis_client import get_redis
 
 router = APIRouter(prefix="/api/feed", tags=["feed"])
@@ -31,7 +33,7 @@ router = APIRouter(prefix="/api/feed", tags=["feed"])
 async def get_feed(
     page: int = Query(default=0, ge=0, le=100),
     seed: str = Query(default="default", max_length=64),
-    cursor: Optional[int] = Query(default=None, description="Son görülen ilan ID'si (keyset pagination)"),
+    cursor: int | None = Query(default=None, description="Son görülen ilan ID'si (keyset pagination)"),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
     current_user: User | None = Depends(get_current_user_optional),
 ):
@@ -106,7 +108,9 @@ async def get_recent_mixed_feed(
     response: Response,
     page: int = Query(default=0, ge=0, le=50),
     since_id: int | None = Query(default=None, description="Delta fetching (pull-to-refresh) için en son bilinen ID"),
-    max_id: int | None = Query(default=None, description="Eski sayfalara giderken (infinite scroll) kullanılan next_cursor değeri"),
+    max_id: int | None = Query(
+        default=None, description="Eski sayfalara giderken (infinite scroll) kullanılan next_cursor değeri"
+    ),
     exclude_ids: str = Query(default=""),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
     current_user: User | None = Depends(get_current_user_optional),
@@ -136,7 +140,7 @@ async def get_recent_mixed_feed(
 async def get_for_you_feed(
     response: Response,
     page: int = Query(default=0, ge=0, le=25),
-    cursor: Optional[int] = Query(default=None, description="Son görülen ilan ID'si (keyset pagination)"),
+    cursor: int | None = Query(default=None, description="Son görülen ilan ID'si (keyset pagination)"),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
 ):
@@ -247,6 +251,7 @@ async def get_hesitated_listings(
 
     try:
         from app.database_clickhouse import get_clickhouse_client
+
         ch = await get_clickhouse_client()
         if ch is None:
             return []
@@ -312,6 +317,7 @@ async def get_hesitated_listings(
         return []
 
     from sqlalchemy import text as sql_text
+
     rows = await db.execute(
         sql_text("""
             SELECT
@@ -363,27 +369,25 @@ async def get_hesitated_listings(
 
         # dwell fiyatı = ilanın o andaki liste fiyatı → mevcut fiyat düşmüş mü?
         price_dropped = bool(
-            current_price is not None
-            and stored_dwell_pp_f is not None
-            and current_price < stored_dwell_pp_f * 0.99
+            current_price is not None and stored_dwell_pp_f is not None and current_price < stored_dwell_pp_f * 0.99
         )
         # bid fiyatı = kullanıcının yazdığı teklif tutarı → fiyat teklife yaklaştı mı?
         price_near_offer = bool(
-            current_price is not None
-            and stored_bid_pp_f is not None
-            and current_price <= stored_bid_pp_f * 1.05
+            current_price is not None and stored_bid_pp_f is not None and current_price <= stored_bid_pp_f * 1.05
         )
 
-        listings.append({
-            "id": r.id,
-            "title": r.title,
-            "price": current_price,
-            "image_url": photo,
-            "signal": signal,
-            "offer_count": int(r.offer_count) if r.offer_count else 0,
-            "price_dropped": price_dropped,
-            "price_near_offer": price_near_offer,
-        })
+        listings.append(
+            {
+                "id": r.id,
+                "title": r.title,
+                "price": current_price,
+                "image_url": photo,
+                "signal": signal,
+                "offer_count": int(r.offer_count) if r.offer_count else 0,
+                "price_dropped": price_dropped,
+                "price_near_offer": price_near_offer,
+            }
+        )
 
         if len(listings) >= 12:
             break

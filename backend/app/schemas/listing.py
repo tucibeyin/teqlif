@@ -1,5 +1,5 @@
-from decimal import Decimal
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Optional
 
 from pydantic import BaseModel, field_validator
@@ -10,47 +10,47 @@ from app.schemas.base import BaseSchema
 class SellerMiniOut(BaseSchema):
     id: int
     username: str
-    full_name: Optional[str] = None
-    avatar_url: Optional[str] = None
-    profile_image_url: Optional[str] = None
-    profile_image_thumb_url: Optional[str] = None
-    user_type: str = 'standard'
+    full_name: str | None = None
+    avatar_url: str | None = None
+    profile_image_url: str | None = None
+    profile_image_thumb_url: str | None = None
+    user_type: str = "standard"
     is_verified: bool = False
-    badge: Optional[str] = None
-    trust_score: Optional[float] = None
-    influence_rank: Optional[int] = None
+    badge: str | None = None
+    trust_score: float | None = None
+    influence_rank: int | None = None
 
 
 class ListingOut(BaseSchema):
     id: int
     title: str
-    description: Optional[str] = None
-    price: Optional[Decimal] = None
-    category: Optional[str] = None
-    subcategory: Optional[str] = None
-    brand: Optional[str] = None
-    condition: Optional[str] = None
-    extra_fields: Optional[Any] = None
-    image_url: Optional[str] = None
+    description: str | None = None
+    price: Decimal | None = None
+    category: str | None = None
+    subcategory: str | None = None
+    brand: str | None = None
+    condition: str | None = None
+    extra_fields: Any | None = None
+    image_url: str | None = None
     image_urls: list[str] = []
-    thumbnail_url: Optional[str] = None
-    video_url: Optional[str] = None
-    province: Optional[str] = None
-    district: Optional[str] = None
-    location: Optional[str] = None
+    thumbnail_url: str | None = None
+    video_url: str | None = None
+    province: str | None = None
+    district: str | None = None
+    location: str | None = None
     status: str
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-    deactivated_at: Optional[datetime] = None
-    expires_at: Optional[datetime] = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    deactivated_at: datetime | None = None
+    expires_at: datetime | None = None
     is_highlight: bool = False
-    buy_it_now_price: Optional[Decimal] = None
+    buy_it_now_price: Decimal | None = None
     likes_count: int = 0
     is_liked: bool = False
     is_favorited: bool = False
     impression_count: int = 0
     is_sponsored: bool = False
-    campaign_id: Optional[int] = None
+    campaign_id: int | None = None
     is_trending: bool = False
     user: SellerMiniOut
 
@@ -76,4 +76,4 @@ class ListingOfferResponse(BaseSchema):
     created_at: datetime
     user_id: int
     username: str
-    profile_image_url: Optional[str] = None
+    profile_image_url: str | None = None

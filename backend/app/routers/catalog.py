@@ -18,9 +18,7 @@ async def _build_catalog() -> dict:
     async with AsyncSessionLocal() as db:
         # Load all active categories
         cats_result = await db.execute(
-            select(Category)
-            .where(Category.status == "active")
-            .order_by(Category.sort_order)
+            select(Category).where(Category.status == "active").order_by(Category.sort_order)
         )
         categories = cats_result.scalars().all()
 
@@ -54,45 +52,53 @@ async def _build_catalog() -> dict:
     # Index options by field_id
     options_by_field: dict[int, list] = {}
     for opt in all_options:
-        options_by_field.setdefault(opt.field_id, []).append({
-            "value": opt.value,
-            "label": opt.label,
-            "label_key": f"opt_{opt.value}",
-            "parent_option_value": opt.parent_option_value,
-            "exclusion_group": opt.exclusion_group,
-            "is_exclusive": opt.is_exclusive,
-        })
+        options_by_field.setdefault(opt.field_id, []).append(
+            {
+                "value": opt.value,
+                "label": opt.label,
+                "label_key": f"opt_{opt.value}",
+                "parent_option_value": opt.parent_option_value,
+                "exclusion_group": opt.exclusion_group,
+                "is_exclusive": opt.is_exclusive,
+            }
+        )
 
     # Index fields by subcategory key
     fields_by_sub: dict[str, list] = {}
     for f in fields:
-        fields_by_sub.setdefault(f.subcategory, []).append({
-            "key": f.key,
-            "label_key": f.label_key,
-            "type": f.type,
-            "required": f.required,
-            "unit": f.unit,
-            "depends_on": f.depends_on,
-            "options": options_by_field.get(f.id, []),
-        })
+        fields_by_sub.setdefault(f.subcategory, []).append(
+            {
+                "key": f.key,
+                "label_key": f.label_key,
+                "type": f.type,
+                "required": f.required,
+                "unit": f.unit,
+                "depends_on": f.depends_on,
+                "options": options_by_field.get(f.id, []),
+            }
+        )
 
     # Index subcategories by category_key
     subs_by_cat: dict[str, list] = {}
     for sub in subcategories:
-        subs_by_cat.setdefault(sub.category_key, []).append({
-            "key": sub.key,
-            "fields": fields_by_sub.get(sub.key, []),
-        })
+        subs_by_cat.setdefault(sub.category_key, []).append(
+            {
+                "key": sub.key,
+                "fields": fields_by_sub.get(sub.key, []),
+            }
+        )
 
     # Build full tree
     catalog_categories = []
     for cat in categories:
-        catalog_categories.append({
-            "key": cat.key,
-            "sort_order": cat.sort_order,
-            "is_listable": cat.is_listable,
-            "subcategories": subs_by_cat.get(cat.key, []),
-        })
+        catalog_categories.append(
+            {
+                "key": cat.key,
+                "sort_order": cat.sort_order,
+                "is_listable": cat.is_listable,
+                "subcategories": subs_by_cat.get(cat.key, []),
+            }
+        )
 
     return {"categories": catalog_categories}
 
@@ -105,6 +111,7 @@ def _compute_version(data: dict) -> str:
 @router.get("/version")
 async def get_catalog_version() -> dict:
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     ver = await redis.get("catalog:version")
     return {"version": str(ver) if ver else "1"}
@@ -115,6 +122,7 @@ async def get_catalog_version() -> dict:
 async def get_catalog(response: Response) -> dict:
     response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=3600"
     from app.utils.redis_client import get_redis
+
     data = await _build_catalog()
     redis = await get_redis()
     ver = await redis.get("catalog:version")

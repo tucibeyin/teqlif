@@ -5,10 +5,12 @@ Domain / Application katmanı bu arayüzü bilir; Redis gibi altyapı
 detaylarından tamamen izoledir.  Somut uygulama Infrastructure katmanında
 (``app.infrastructure.adapters.redis_cache_service``) yaşar.
 """
+
 from __future__ import annotations
 
 import abc
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 
 class ICacheService(abc.ABC):

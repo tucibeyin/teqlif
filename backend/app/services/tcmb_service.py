@@ -1,10 +1,12 @@
 import logging
-import httpx
-from xml.etree import ElementTree
 from datetime import datetime
+from xml.etree import ElementTree
+
+import httpx
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.database import get_db
 from app.models.market_index import ExchangeRates
 
@@ -47,15 +49,15 @@ async def fetch_and_save_tcmb_rates(db: AsyncSession):
         # Hafta sonu / tatil: ForexBuying ve BanknoteBuying her ikisi de boşsa
         # önceki iş gününün kurunu koru; cron işi çökmez, sistem çalışmaya devam eder.
         if usd_try is None:
-            usd_try = await db.scalar(
-                select(ExchangeRates.usd_try).order_by(ExchangeRates.date.desc()).limit(1)
-            ) or 35.0
+            usd_try = (
+                await db.scalar(select(ExchangeRates.usd_try).order_by(ExchangeRates.date.desc()).limit(1)) or 35.0
+            )
             logger.warning("[TCMB] USD kur verisi yok (hafta sonu/tatil) — önceki kur kullanıldı: %.4f", usd_try)
 
         if eur_try is None:
-            eur_try = await db.scalar(
-                select(ExchangeRates.eur_try).order_by(ExchangeRates.date.desc()).limit(1)
-            ) or 38.0
+            eur_try = (
+                await db.scalar(select(ExchangeRates.eur_try).order_by(ExchangeRates.date.desc()).limit(1)) or 38.0
+            )
             logger.warning("[TCMB] EUR kur verisi yok (hafta sonu/tatil) — önceki kur kullanıldı: %.4f", eur_try)
 
         today = datetime.now().date()

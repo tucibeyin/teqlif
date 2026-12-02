@@ -1,11 +1,11 @@
 from app.core.uow import AbstractUnitOfWork
 from app.services.relationship_service import (
+    _REASON_CALL_DISABLED,  # re-export
+    _REASON_NO_FOLLOW,  # re-export
+    _REASON_PENDING,  # re-export
+    _REASON_USER_BUSY,  # re-export
     RelationshipStateService,
-    _compute_can_call,       # re-export: calls.py ve diğerleri buradan import eder
-    _REASON_NO_FOLLOW,       # re-export
-    _REASON_PENDING,         # re-export
-    _REASON_CALL_DISABLED,   # re-export
-    _REASON_USER_BUSY,       # re-export
+    _compute_can_call,  # re-export: calls.py ve diğerleri buradan import eder
 )
 
 
@@ -15,6 +15,7 @@ async def _overlay_busy(response: dict, other_id: int) -> dict:
     Busy durumu statik önbelleğe yazılmaz — SRE-108 Cache Poisoning düzeltmesi.
     """
     from app.services.call_presence import is_busy as _is_busy
+
     if response.get("can_call") and await _is_busy(other_id):
         response = {**response, "can_call": False, "can_call_reason": _REASON_USER_BUSY}
     return response

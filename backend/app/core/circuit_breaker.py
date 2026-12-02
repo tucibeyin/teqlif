@@ -17,20 +17,22 @@ Kullanım:
     async with fcm_breaker:
         await send_push(...)
 """
+
 from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Any
+from typing import Any
 
-from app.utils.redis_client import get_redis
 from app.core.logger import get_logger
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
-_STATE_CLOSED    = "closed"
-_STATE_OPEN      = "open"
+_STATE_CLOSED = "closed"
+_STATE_OPEN = "open"
 _STATE_HALF_OPEN = "half_open"
 
 
@@ -46,19 +48,25 @@ class CircuitBreaker:
     recovery_timeout  : OPEN'dan HALF_OPEN'a geçiş süresi (saniye)
     half_open_timeout : HALF_OPEN test çağrısının timeout'u (saniye)
     """
+
     name: str
     failure_threshold: int = 5
-    recovery_timeout: int  = 60
+    recovery_timeout: int = 60
     half_open_timeout: int = 10
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     # ── Redis key'leri ────────────────────────────────────────────────────────
     @property
-    def _key_state(self)   -> str: return f"cb:{self.name}:state"
+    def _key_state(self) -> str:
+        return f"cb:{self.name}:state"
+
     @property
-    def _key_failures(self)-> str: return f"cb:{self.name}:failures"
+    def _key_failures(self) -> str:
+        return f"cb:{self.name}:failures"
+
     @property
-    def _key_opened_at(self)-> str: return f"cb:{self.name}:opened_at"
+    def _key_opened_at(self) -> str:
+        return f"cb:{self.name}:opened_at"
 
     # ── Durum okuma ───────────────────────────────────────────────────────────
     async def _get_state(self) -> str:
@@ -98,7 +106,9 @@ class CircuitBreaker:
             await redis.delete(self._key_failures)
             logger.warning(
                 "[CB:%s] → OPEN (failures=%s threshold=%s)",
-                self.name, failures, self.failure_threshold,
+                self.name,
+                failures,
+                self.failure_threshold,
             )
 
     # ── Dekoratör / context manager ───────────────────────────────────────────
@@ -174,6 +184,7 @@ class InMemoryCircuitBreaker:
 
         result = await _redis_breaker.call(r.exists("key"), fallback=False)
     """
+
     name: str
     failure_threshold: int = 3
     recovery_timeout: float = 30.0
@@ -184,7 +195,7 @@ class InMemoryCircuitBreaker:
         if self._opened_at is None:
             return False
         if time.monotonic() - self._opened_at >= self.recovery_timeout:
-            self._opened_at = None   # half-open — bir deneme geçirilir
+            self._opened_at = None  # half-open — bir deneme geçirilir
             return False
         return True
 
@@ -200,7 +211,5 @@ class InMemoryCircuitBreaker:
             self._failures += 1
             if self._failures >= self.failure_threshold:
                 self._opened_at = time.monotonic()
-                logger.warning(
-                    "[CB:%s] → OPEN (in-memory, %d hata)", self.name, self._failures
-                )
+                logger.warning("[CB:%s] → OPEN (in-memory, %d hata)", self.name, self._failures)
             return fallback

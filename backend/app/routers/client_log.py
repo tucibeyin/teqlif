@@ -9,6 +9,7 @@ Kullanım:
     Mobil cihazda yakalanan istisnalar bu endpoint'e gönderilir;
     böylece tüm hatalar tek bir yerden (journalctl) takip edilebilir.
 """
+
 from __future__ import annotations
 
 import json
@@ -18,31 +19,31 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from app.core.logger import get_logger
 from app.core.ip_utils import get_client_ip
-from app.utils.auth import decode_token, bearer_scheme
+from app.core.logger import get_logger
+from app.utils.auth import bearer_scheme, decode_token
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/client-log", tags=["client-log"])
 
-_RL_WINDOW = 60   # saniye
-_RL_LIMIT  = 20   # pencere başına max istek
+_RL_WINDOW = 60  # saniye
+_RL_LIMIT = 20  # pencere başına max istek
 
 
 def _sanitize(value: str, max_len: int = 500) -> str:
-    return re.sub(r'[\r\n\t\x00-\x1f\x7f]', ' ', value)[:max_len]
+    return re.sub(r"[\r\n\t\x00-\x1f\x7f]", " ", value)[:max_len]
 
 
 class ClientLogEntry(BaseModel):
-    tag:      str
-    message:  str
-    error:    Optional[str]            = None
-    details:  Optional[dict[str, Any]] = None
-    platform: Optional[str]           = None  # "ios" | "android"
-    version:  Optional[str]           = None  # app version
+    tag: str
+    message: str
+    error: str | None = None
+    details: dict[str, Any] | None = None
+    platform: str | None = None  # "ios" | "android"
+    version: str | None = None  # app version
 
 
-async def _optional_user_id(credentials=Depends(bearer_scheme)) -> Optional[int]:
+async def _optional_user_id(credentials=Depends(bearer_scheme)) -> int | None:
     if not credentials:
         return None
     try:
@@ -55,10 +56,11 @@ async def _rate_check(request: Request) -> bool:
     """IP başına dakikada 20 istek sınırı. Redis yoksa sınır uygulanmaz."""
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         if not redis:
             return True
-        ip  = get_client_ip(request)
+        ip = get_client_ip(request)
         key = f"rl:client_log:{ip}"
         cnt = await redis.incr(key)
         if cnt == 1:
@@ -70,21 +72,21 @@ async def _rate_check(request: Request) -> bool:
 
 @router.post("")
 async def client_log(
-    entry:   ClientLogEntry,
+    entry: ClientLogEntry,
     request: Request,
-    user_id: Optional[int] = Depends(_optional_user_id),
+    user_id: int | None = Depends(_optional_user_id),
 ) -> dict:
     if not await _rate_check(request):
         return {"ok": True}
 
-    ip       = get_client_ip(request)
+    ip = get_client_ip(request)
     platform = entry.platform or "?"
-    version  = entry.version  or "?"
+    version = entry.version or "?"
 
     logger.warning(
         "[CLIENT_LOG] tag=%s | user_id=%s | platform=%s | v=%s | ip=%s | %s%s",
         _sanitize(entry.tag),
-        user_id  or "anon",
+        user_id or "anon",
         platform,
         version,
         ip,

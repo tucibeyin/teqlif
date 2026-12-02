@@ -1,16 +1,19 @@
 from typing import Optional
-from app.core.uow import AbstractUnitOfWork
-from app.core.logger import get_logger
+
 from app.core.exceptions import BadRequestException
+from app.core.logger import get_logger
+from app.core.uow import AbstractUnitOfWork
 
 logger = get_logger(__name__)
 
+
 class CreateStoryCommand:
     """CQRS Command: Kullanıcı yeni bir hikaye paylaşır."""
+
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def execute(self, user_id: int, media_url: str, caption: Optional[str] = None) -> dict:
+    async def execute(self, user_id: int, media_url: str, caption: str | None = None) -> dict:
         logger.info("[CreateStoryCommand] Başlatıldı | user_id=%s", user_id)
 
         if not media_url.strip():
@@ -18,12 +21,8 @@ class CreateStoryCommand:
             raise BadRequestException(code="STORY_MEDIA_URL_REQUIRED")
 
         async with self.uow:
-            story_data = {
-                "user_id": user_id,
-                "media_url": media_url,
-                "caption": caption
-            }
-            
+            story_data = {"user_id": user_id, "media_url": media_url, "caption": caption}
+
             new_story = await self.uow.stories.create(obj_in=story_data)
             # TODO: EventBus publish StoryCreatedEvent
 

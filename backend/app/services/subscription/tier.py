@@ -9,39 +9,40 @@ Yeni tier eklemek için:
   3. Tüm dict'lere giriş ekle
   4. Alembic migration: user_type CHECK constraint güncelle
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from typing import Optional
 
 # ── Tier sabitleri ────────────────────────────────────────────────────────────
 
 TIER_STANDARD = "standard"
-TIER_1        = "tier1"    # PRO       (Temel üyelik)
-TIER_2        = "tier2"    # PRO+      (İleri üyelik)
-TIER_3        = "tier3"    # PREMIUM   (Premium üyelik)
-TIER_4        = "tier4"    # PREMIUM+  (Sınırsız üyelik)
+TIER_1 = "tier1"  # PRO       (Temel üyelik)
+TIER_2 = "tier2"  # PRO+      (İleri üyelik)
+TIER_3 = "tier3"  # PREMIUM   (Premium üyelik)
+TIER_4 = "tier4"  # PREMIUM+  (Sınırsız üyelik)
 
 SUBSCRIPTION_TIERS: frozenset[str] = frozenset({TIER_1, TIER_2, TIER_3, TIER_4})
 
 # Tier sıralaması — yükseltme/sınırlama mantığı için
 TIER_RANK: dict[str, int] = {
     TIER_STANDARD: 0,
-    TIER_1:        1,
-    TIER_2:        2,
-    TIER_3:        3,
-    TIER_4:        4,
+    TIER_1: 1,
+    TIER_2: 2,
+    TIER_3: 3,
+    TIER_4: 4,
 }
 
 # ── Yayın limitleri ───────────────────────────────────────────────────────────
 
 # Aylık yayın süre limiti (dakika). None = sınırsız.
 STREAM_LIMIT_MINUTES: dict[str, int | None] = {
-    TIER_STANDARD: 1_800,   # 30 saat
-    TIER_1:        5_400,   # 90 saat
-    TIER_2:        10_800,  # 180 saat
-    TIER_3:        21_600,  # 360 saat
-    TIER_4:        None,    # sınırsız
+    TIER_STANDARD: 1_800,  # 30 saat
+    TIER_1: 5_400,  # 90 saat
+    TIER_2: 10_800,  # 180 saat
+    TIER_3: 21_600,  # 360 saat
+    TIER_4: None,  # sınırsız
 }
 
 # ── Gelir modeli ──────────────────────────────────────────────────────────────
@@ -49,25 +50,25 @@ STREAM_LIMIT_MINUTES: dict[str, int | None] = {
 # Yayın geliri komisyon oranı (0.0–1.0, host'a kalan pay).
 COMMISSION_RATE: dict[str, float] = {
     TIER_STANDARD: 0.50,
-    TIER_1:        0.75,
-    TIER_2:        0.90,
-    TIER_3:        1.00,
-    TIER_4:        1.00,
+    TIER_1: 0.75,
+    TIER_2: 0.90,
+    TIER_3: 1.00,
+    TIER_4: 1.00,
 }
 
 # ── Kalite profili ────────────────────────────────────────────────────────────
 
 # Kalite profil sabitleri — Flutter stream_quality_profile.dart ile senkron tutulmalı.
-_QUALITY_540P  = "sd"
-_QUALITY_720P  = "hd"
+_QUALITY_540P = "sd"
+_QUALITY_720P = "hd"
 _QUALITY_1080P = "fhd"
 
 QUALITY_PROFILE: dict[str, str] = {
     TIER_STANDARD: _QUALITY_540P,
-    TIER_1:        _QUALITY_720P,
-    TIER_2:        _QUALITY_720P,
-    TIER_3:        _QUALITY_1080P,
-    TIER_4:        _QUALITY_1080P,
+    TIER_1: _QUALITY_720P,
+    TIER_2: _QUALITY_720P,
+    TIER_3: _QUALITY_1080P,
+    TIER_4: _QUALITY_1080P,
 }
 
 # ── Kredi limitleri ───────────────────────────────────────────────────────────
@@ -75,31 +76,31 @@ QUALITY_PROFILE: dict[str, str] = {
 CREDIT_FREE_LIMITS: dict[str, dict[str, int]] = {
     "blast": {
         TIER_STANDARD: 3,
-        TIER_1:        10,
-        TIER_2:        20,
-        TIER_3:        30,
-        TIER_4:        50,
+        TIER_1: 10,
+        TIER_2: 20,
+        TIER_3: 30,
+        TIER_4: 50,
     },
     "boost": {
         TIER_STANDARD: 0,
-        TIER_1:        3,
-        TIER_2:        6,
-        TIER_3:        10,
-        TIER_4:        15,
+        TIER_1: 3,
+        TIER_2: 6,
+        TIER_3: 10,
+        TIER_4: 15,
     },
     "ai_desc": {
         TIER_STANDARD: 0,
-        TIER_1:        6,
-        TIER_2:        15,
-        TIER_3:        30,
-        TIER_4:        50,
+        TIER_1: 6,
+        TIER_2: 15,
+        TIER_3: 30,
+        TIER_4: 50,
     },
     "reactivation": {
         TIER_STANDARD: 0,
-        TIER_1:        3,
-        TIER_2:        6,
-        TIER_3:        10,
-        TIER_4:        15,
+        TIER_1: 3,
+        TIER_2: 6,
+        TIER_3: 10,
+        TIER_4: 15,
     },
 }
 
@@ -107,18 +108,18 @@ CREDIT_FREE_LIMITS: dict[str, dict[str, int]] = {
 CREDIT_PER_OP_CAPS: dict[str, dict[str, int]] = {
     "blast": {
         TIER_STANDARD: 5,
-        TIER_1:        15,
-        TIER_2:        30,
-        TIER_3:        50,
-        TIER_4:        50,
+        TIER_1: 15,
+        TIER_2: 30,
+        TIER_3: 50,
+        TIER_4: 50,
     },
 }
 
 # Ücretsiz hak aşıldığında ücretli kullanım başına teqlik maliyeti.
 CREDIT_COSTS_TEQLIK: dict[str, int] = {
-    "blast":        10,
-    "boost":        50,
-    "ai_desc":       5,
+    "blast": 10,
+    "boost": 50,
+    "ai_desc": 5,
     "reactivation": 10,
 }
 
@@ -129,26 +130,26 @@ TEQLIK_PER_STREAM_MINUTE: int = 1
 
 # Product ID → user_type (Apple/Google'da kayıtlı ID'ler değişmez)
 PRODUCT_TIER: dict[str, str] = {
-    "teqlif_pro_1m":              TIER_1,
-    "teqlif_pro_12m":             TIER_1,
-    "teqlif_pro_plus_1m":         TIER_2,
-    "teqlif_pro_plus_12m":        TIER_2,
-    "teqlif_premium_1m":          TIER_3,
-    "teqlif_premium_12m":         TIER_3,
-    "teqlif_premium_plus_1m":     TIER_4,
-    "teqlif_premium_plus_12m":    TIER_4,
+    "teqlif_pro_1m": TIER_1,
+    "teqlif_pro_12m": TIER_1,
+    "teqlif_pro_plus_1m": TIER_2,
+    "teqlif_pro_plus_12m": TIER_2,
+    "teqlif_premium_1m": TIER_3,
+    "teqlif_premium_12m": TIER_3,
+    "teqlif_premium_plus_1m": TIER_4,
+    "teqlif_premium_plus_12m": TIER_4,
 }
 
 # Product ID → plan_type (ödeme periyodu)
 PRODUCT_PLAN_TYPE: dict[str, str] = {
-    "teqlif_pro_1m":              "monthly",
-    "teqlif_pro_12m":             "annual",
-    "teqlif_pro_plus_1m":         "monthly",
-    "teqlif_pro_plus_12m":        "annual",
-    "teqlif_premium_1m":          "monthly",
-    "teqlif_premium_12m":         "annual",
-    "teqlif_premium_plus_1m":     "monthly",
-    "teqlif_premium_plus_12m":    "annual",
+    "teqlif_pro_1m": "monthly",
+    "teqlif_pro_12m": "annual",
+    "teqlif_pro_plus_1m": "monthly",
+    "teqlif_pro_plus_12m": "annual",
+    "teqlif_premium_1m": "monthly",
+    "teqlif_premium_12m": "annual",
+    "teqlif_premium_plus_1m": "monthly",
+    "teqlif_premium_plus_12m": "annual",
 }
 
 # ── Feed ──────────────────────────────────────────────────────────────────────
@@ -161,6 +162,7 @@ FEED_TOP_TIER_MIN_RANK = TIER_RANK[TIER_3]
 
 
 # ── Yardımcı fonksiyonlar ─────────────────────────────────────────────────────
+
 
 def has_subscription(user_type: str) -> bool:
     """Aktif üyeliği (tier1–tier4) olan kullanıcı ise True döner."""
@@ -225,8 +227,8 @@ def plan_type_from_product(product_id: str) -> str | None:
 
 def effective_tier(
     user_type: str,
-    sub_expires_at: Optional[datetime],
-    sub_grace_until: Optional[datetime],
+    sub_expires_at: datetime | None,
+    sub_grace_until: datetime | None,
 ) -> str:
     """DB user_type stale olabilir; sub_expires_at+grace'e göre gerçek tier döner.
 
@@ -237,7 +239,7 @@ def effective_tier(
         return user_type
     if sub_expires_at is None:
         return user_type
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if sub_expires_at > now:
         return user_type
     if sub_grace_until and sub_grace_until > now:

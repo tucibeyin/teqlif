@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
@@ -6,13 +7,13 @@ from datetime import datetime
 
 @dataclass
 class PurchaseResult:
-    transaction_id: str        # consumable: tekil transactionId; subscription: originalTransactionId
-    product_id: str            # teqlik_pack_100 | teqlif_pro_1m | ...
-    environment: str           # "sandbox" | "production"
+    transaction_id: str  # consumable: tekil transactionId; subscription: originalTransactionId
+    product_id: str  # teqlik_pack_100 | teqlif_pro_1m | ...
+    environment: str  # "sandbox" | "production"
     purchased_at: datetime
-    expires_at: datetime | None      # subscription; consumable → None
-    subscription_id: str | None      # abonelik zinciri; consumable → None
-    raw_payload: str                 # imzalı ham JWS (audit/dispute arşivi, 3-5 yıl)
+    expires_at: datetime | None  # subscription; consumable → None
+    subscription_id: str | None  # abonelik zinciri; consumable → None
+    raw_payload: str  # imzalı ham JWS (audit/dispute arşivi, 3-5 yıl)
 
 
 class StoreVerifier(ABC):
@@ -26,5 +27,4 @@ class StoreVerifier(ABC):
     """
 
     @abstractmethod
-    async def verify(self, payload: str) -> PurchaseResult:
-        ...
+    async def verify(self, payload: str) -> PurchaseResult: ...

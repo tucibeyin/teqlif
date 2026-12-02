@@ -1,7 +1,9 @@
 import asyncio
+
 from sqlalchemy import select
-from app.core.uow import AbstractUnitOfWork
+
 from app.core.exceptions import NotFoundException
+from app.core.uow import AbstractUnitOfWork
 from app.database import AsyncSessionLocal
 from app.models.message_thread import MessageThread
 from app.services.relationship_service import RelationshipStateService
@@ -35,6 +37,7 @@ class AcceptMessageRequestCommand:
         RelationshipStateService.broadcast(state)
 
         from app.routers.notifications import push_notification
+
         await push_notification(
             requester_id,
             {

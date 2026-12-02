@@ -9,6 +9,7 @@ Listing Quality Score Servisi
 Model dosyası: .model_cache/quality_model.pkl
 Boyut: ~1 MB | RAM: ~50 MB yüklüyken | Hız: <1ms / ilan
 """
+
 from __future__ import annotations
 
 import json
@@ -31,8 +32,8 @@ _scaler: Any = None
 _model_lock = threading.Lock()
 
 FEATURE_COUNT = 18
-_LOCK_KEY     = "lock:ml:train_quality_model"
-_LOCK_TTL     = 7_200   # 2 saat — GBR eğitimi bu süreden uzun sürmez
+_LOCK_KEY = "lock:ml:train_quality_model"
+_LOCK_TTL = 7_200  # 2 saat — GBR eğitimi bu süreden uzun sürmez
 
 
 # ── Özellik çıkarımı ─────────────────────────────────────────────────────────
@@ -84,28 +85,29 @@ def extract_features(listing) -> list[float]:
     has_v, has_r, has_e = _extra_completeness(listing)
 
     return [
-        min(title_len, 200) / 200,                  # başlık uzunluğu
-        min(title_words, 30) / 30,                   # başlık kelime sayısı
-        min(desc_len, 2000) / 2000,                  # açıklama uzunluğu
-        min(desc_words, 300) / 300,                   # açıklama kelime sayısı
-        min(image_count, 10) / 10,                   # fotoğraf sayısı
-        1.0 if listing.video_url else 0.0,           # video var mı
-        1.0 if listing.price is not None else 0.0,   # fiyat girilmiş mi
-        math.log1p(listing.price or 0) / 15,         # fiyat büyüklüğü (log)
-        1.0 if listing.location else 0.0,            # konum girilmiş mi
-        1.0 if listing.category else 0.0,            # kategori seçilmiş mi
-        1.0 if listing.brand else 0.0,               # marka girilmiş mi
-        1.0 if listing.model_name else 0.0,          # model girilmiş mi
-        1.0 if listing.condition else 0.0,           # durum seçilmiş mi
-        hour / 23.0,                                 # yayın saati
-        dow / 6.0,                                   # yayın günü
-        has_v,                                       # araç extra_fields doluluk
-        has_r,                                       # gayrimenkul extra_fields doluluk
-        has_e,                                       # elektronik extra_fields doluluk
+        min(title_len, 200) / 200,  # başlık uzunluğu
+        min(title_words, 30) / 30,  # başlık kelime sayısı
+        min(desc_len, 2000) / 2000,  # açıklama uzunluğu
+        min(desc_words, 300) / 300,  # açıklama kelime sayısı
+        min(image_count, 10) / 10,  # fotoğraf sayısı
+        1.0 if listing.video_url else 0.0,  # video var mı
+        1.0 if listing.price is not None else 0.0,  # fiyat girilmiş mi
+        math.log1p(listing.price or 0) / 15,  # fiyat büyüklüğü (log)
+        1.0 if listing.location else 0.0,  # konum girilmiş mi
+        1.0 if listing.category else 0.0,  # kategori seçilmiş mi
+        1.0 if listing.brand else 0.0,  # marka girilmiş mi
+        1.0 if listing.model_name else 0.0,  # model girilmiş mi
+        1.0 if listing.condition else 0.0,  # durum seçilmiş mi
+        hour / 23.0,  # yayın saati
+        dow / 6.0,  # yayın günü
+        has_v,  # araç extra_fields doluluk
+        has_r,  # gayrimenkul extra_fields doluluk
+        has_e,  # elektronik extra_fields doluluk
     ]
 
 
 # ── Rule-based skor (model yoksa) ────────────────────────────────────────────
+
 
 def _rule_based_score(listing) -> float:
     """
@@ -167,6 +169,7 @@ def _rule_based_score(listing) -> float:
 
 # ── Model yükleme (singleton) ─────────────────────────────────────────────────
 
+
 def _load_model() -> tuple[Any, Any]:
     global _model, _scaler
     if _model is not None:
@@ -190,6 +193,7 @@ def _load_model() -> tuple[Any, Any]:
 
 # ── Tahmin ───────────────────────────────────────────────────────────────────
 
+
 def predict_quality(listing) -> float:
     """
     İlanın kalite skorunu döndürür (0.0–1.0).
@@ -201,6 +205,7 @@ def predict_quality(listing) -> float:
 
     try:
         import numpy as np
+
         feats = extract_features(listing)
         x = np.array(feats, dtype=np.float32).reshape(1, -1)
         x_scaled = scaler.transform(x)
@@ -213,6 +218,7 @@ def predict_quality(listing) -> float:
 
 # ── Model eğitimi ─────────────────────────────────────────────────────────────
 
+
 async def train_quality_model(db_session) -> int:
     """
     Mevcut ilanların içerik özellikleri + gerçek engagement verisiyle
@@ -222,6 +228,7 @@ async def train_quality_model(db_session) -> int:
     Dönüş: eğitimde kullanılan örnek sayısı (0 ise model güncellenmedi).
     """
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     if not await redis.set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL):
         logger.info("[Quality] Kilit alınamadı — başka bir eğitim çalışıyor, atlandı")
@@ -234,13 +241,14 @@ async def train_quality_model(db_session) -> int:
 
 async def _train_quality_model_impl(db_session) -> int:
     """Quality model eğitim uygulaması — kilidi alan train_quality_model tarafından çağrılır."""
-    from sqlalchemy import text
     import numpy as np
     from sklearn.ensemble import GradientBoostingRegressor
     from sklearn.preprocessing import MinMaxScaler
+    from sqlalchemy import text
 
     try:
-        rows = await db_session.execute(text("""
+        rows = await db_session.execute(
+            text("""
             SELECT
                 l.id,
                 l.title,
@@ -291,7 +299,8 @@ async def _train_quality_model_impl(db_session) -> int:
             WHERE l.status != 'deleted'
               AND l.created_at < NOW() - INTERVAL '3 days'
             LIMIT 100000
-        """))
+        """)
+        )
         data = rows.fetchall()
     except Exception as exc:
         logger.error("[Quality] Eğitim verisi çekilemedi: %s", exc)
@@ -303,9 +312,20 @@ async def _train_quality_model_impl(db_session) -> int:
 
     class _FakeListing:
         __slots__ = [
-            "title", "description", "price", "category", "subcategory", "brand",
-            "model_name", "condition", "location", "image_url",
-            "image_urls", "video_url", "created_at", "extra_fields",
+            "title",
+            "description",
+            "price",
+            "category",
+            "subcategory",
+            "brand",
+            "model_name",
+            "condition",
+            "location",
+            "image_url",
+            "image_urls",
+            "video_url",
+            "created_at",
+            "extra_fields",
         ]
 
     X, y = [], []

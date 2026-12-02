@@ -1,12 +1,13 @@
 import json
-from datetime import datetime, timezone
-from typing import Optional, Any
-from app.core.uow import AbstractUnitOfWork
-from app.core.logger import get_logger
-from app.core.exceptions import NotFoundException, BadRequestException, ContentPolicyException, ForbiddenException
+from datetime import UTC, datetime, timezone
+from typing import Any, Optional
+
 from app.core.auto_mod import analyze_listing_text
-from app.use_cases.listings.commands.create_listing import VALID_CONDITIONS
+from app.core.exceptions import BadRequestException, ContentPolicyException, ForbiddenException, NotFoundException
+from app.core.logger import get_logger
+from app.core.uow import AbstractUnitOfWork
 from app.services import storage_service as storage
+from app.use_cases.listings.commands.create_listing import VALID_CONDITIONS
 
 logger = get_logger(__name__)
 
@@ -45,21 +46,21 @@ class UpdateListingCommand:
         self,
         listing_id: int,
         user_id: int,
-        title: Optional[str] = None,
-        description: Optional[str] = None,
-        price: Optional[float] = None,
-        category: Optional[str] = None,
-        subcategory: Optional[str] = None,
-        condition: Optional[str] = None,
-        province: Optional[str] = None,
-        district: Optional[str] = None,
-        location: Optional[str] = None,
-        extra_fields: Optional[dict] = None,
-        image_urls: Any = _UNSET,    # list[str] | None | _UNSET ("iletilmedi" anlamı)
-        image_url: Any = _UNSET,     # str | None | _UNSET
-        thumbnail_url: Any = _UNSET,         # str | None | _UNSET
-        video_url: Any = _UNSET,             # str | None | _UNSET
-        video_thumbnail_url: Any = _UNSET,   # str | None | _UNSET
+        title: str | None = None,
+        description: str | None = None,
+        price: float | None = None,
+        category: str | None = None,
+        subcategory: str | None = None,
+        condition: str | None = None,
+        province: str | None = None,
+        district: str | None = None,
+        location: str | None = None,
+        extra_fields: dict | None = None,
+        image_urls: Any = _UNSET,  # list[str] | None | _UNSET ("iletilmedi" anlamı)
+        image_url: Any = _UNSET,  # str | None | _UNSET
+        thumbnail_url: Any = _UNSET,  # str | None | _UNSET
+        video_url: Any = _UNSET,  # str | None | _UNSET
+        video_thumbnail_url: Any = _UNSET,  # str | None | _UNSET
     ) -> dict:
         logger.info("[UpdateListingCommand] Başlatıldı | listing_id=%s user_id=%s", listing_id, user_id)
 
@@ -118,7 +119,7 @@ class UpdateListingCommand:
                 # Kaldırılan fotoğrafları MinIO'dan silinmek üzere işaretle
                 for url in old_url_set - new_url_set:
                     if url.startswith("/uploads/"):
-                        key = url[len("/uploads/"):]
+                        key = url[len("/uploads/") :]
                         files_to_delete.append(key)
                         files_to_delete.append(_derive_thumb_key(key))
                 listing.image_urls = new_list or None
@@ -136,7 +137,7 @@ class UpdateListingCommand:
                 old_video = listing.video_url
                 listing.video_url = video_url  # None = kaldır, str = güncelle
                 if old_video and old_video != video_url and old_video.startswith("/uploads/"):
-                    files_to_delete.append(old_video[len("/uploads/"):])
+                    files_to_delete.append(old_video[len("/uploads/") :])
                 # video_thumbnail_url iletilmediyse ve yeni video varsa, deterministik türet
                 if video_thumbnail_url is _UNSET and video_url:
                     listing.video_thumbnail_url = f"{video_url.rsplit('.', 1)[0]}_vthumb.jpg"
@@ -144,8 +145,9 @@ class UpdateListingCommand:
             if video_thumbnail_url is not _UNSET:
                 listing.video_thumbnail_url = video_thumbnail_url
 
-            listing.updated_at = datetime.now(timezone.utc)
+            listing.updated_at = datetime.now(UTC)
             from app.services.feed.listing_cache_service import build_listing_snapshot
+
             _listing_snapshot = build_listing_snapshot(listing)
 
         # ── DB commit'ten sonra MinIO temizliği ────────────────────────────────
@@ -158,20 +160,29 @@ class UpdateListingCommand:
 
         try:
             from app.core.read_cache import invalidate_cache
+
             await invalidate_cache(f"listing:{listing_id}")
         except Exception:
             pass
 
         try:
-            from app.services.feed.listing_cache_service import cache_listing_snapshot, push_to_recent_feed_cache, remove_from_recent_feed_cache
             import asyncio
+
+            from app.services.feed.listing_cache_service import (
+                cache_listing_snapshot,
+                push_to_recent_feed_cache,
+                remove_from_recent_feed_cache,
+            )
+
             asyncio.create_task(cache_listing_snapshot(_listing_snapshot))
-            if _listing_snapshot.get('status') == 'active':
-                asyncio.create_task(push_to_recent_feed_cache(_listing_snapshot['id']))
+            if _listing_snapshot.get("status") == "active":
+                asyncio.create_task(push_to_recent_feed_cache(_listing_snapshot["id"]))
             else:
-                asyncio.create_task(remove_from_recent_feed_cache(_listing_snapshot['id']))
+                asyncio.create_task(remove_from_recent_feed_cache(_listing_snapshot["id"]))
         except Exception as e:
             logger.error(f"[UpdateListingCommand] cache_listing hatası: {e}")
 
-        logger.info("[UpdateListingCommand] Başarılı | listing_id=%s | silinen_dosya=%d", listing_id, len(files_to_delete))
+        logger.info(
+            "[UpdateListingCommand] Başarılı | listing_id=%s | silinen_dosya=%d", listing_id, len(files_to_delete)
+        )
         return {"id": listing_id, "status": "updated"}

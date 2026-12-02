@@ -13,61 +13,98 @@ from __future__ import annotations
 
 import asyncio
 import json
-
+from datetime import UTC
 
 from arq import cron
 from arq.connections import RedisSettings
-from app.schedule_loader import build_cron_jobs
 
-from app.models.enums import ListingStatus
 from app.config import settings
-from app.core.logger import get_logger, capture_exception
-from app.tasks.analytics_tasks import process_churn_and_airdrop, cleanup_hype_highlights_task
-from app.tasks.listing_tasks import deactivate_expired_listings_task, delete_expired_inactive_listings_task
-from app.tasks.stream_recording_tasks import expire_recordings_task, archive_recordings_task, notify_new_recordings_task
-from app.tasks.stream_concat_task import stream_concat_task
-from app.tasks.video_tasks import capture_hype_highlight, process_listing_video_task, process_story_video_task
-from app.tasks.dm_archive_tasks import archive_old_dm_task
+from app.core.logger import capture_exception, get_logger
+from app.models.enums import ListingStatus
+from app.schedule_loader import build_cron_jobs
+from app.services.edge_orchestrator import ServiceType, orchestrator
 from app.services.feed.foryou_worker import populate_foryou_feed_task
+from app.tasks.analytics_tasks import cleanup_hype_highlights_task, process_churn_and_airdrop
+from app.tasks.dm_archive_tasks import archive_old_dm_task
+from app.tasks.listing_tasks import deactivate_expired_listings_task, delete_expired_inactive_listings_task
+from app.tasks.stream_concat_task import stream_concat_task
+from app.tasks.stream_recording_tasks import archive_recordings_task, expire_recordings_task, notify_new_recordings_task
+from app.tasks.video_tasks import capture_hype_highlight, process_listing_video_task, process_story_video_task
 from app.tasks.wallet_tasks import (
-    release_pending_earnings_task,
-    daily_financial_reconciliation_task,
-    reset_monthly_withdrawal_quota_task,
     check_expired_pro_users_task,
+    daily_financial_reconciliation_task,
+    notify_pending_referral_bonuses_task,
     notify_subscription_expiry_task,
     process_store_notification_task,
-    notify_pending_referral_bonuses_task,
+    release_pending_earnings_task,
+    reset_monthly_withdrawal_quota_task,
 )
-from app.services.edge_orchestrator import orchestrator, ServiceType
+
 logger = get_logger(__name__)
 
 # Embedding metninde kullanılan Türkçe condition etiketleri
 _CONDITION_EMBED: dict[str, str] = {
-    "new":      "sıfır",
+    "new": "sıfır",
     "like_new": "az kullanılmış",
-    "used":     "ikinci el",
-    "damaged":  "hasarlı",
+    "used": "ikinci el",
+    "damaged": "hasarlı",
 }
 
 
 _EMBED_EXTRA_KEYS = (
     # Araç ortak: marka/model/yıl/kilometre/yakıt/vites/kasa/renk/hasar
-    "brand", "model", "year", "mileage", "fuel_type", "transmission",
-    "body_type", "color", "damage_status",
+    "brand",
+    "model",
+    "year",
+    "mileage",
+    "fuel_type",
+    "transmission",
+    "body_type",
+    "color",
+    "damage_status",
     # Araç spesifik: motor hacmi, tip (moto/tekne/elektrikli/kamyon türü), menzil, uzunluk, çalışma saati
-    "engine_cc", "type", "range_km", "length", "working_hours",
+    "engine_cc",
+    "type",
+    "range_km",
+    "length",
+    "working_hours",
     # Gayrimenkul: oda sayısı, brüt/net/arsa m², kat, kat sayısı, bina yaşı, ısıtma, eşya, asansör, otopark, tapu, imar, daire sayısı
-    "room_count", "gross_sqm", "net_sqm", "sqm", "land_sqm",
-    "floor", "floor_count", "building_age", "heating", "furnishing",
-    "elevator", "parking", "title_deed", "land_use", "unit_count",
+    "room_count",
+    "gross_sqm",
+    "net_sqm",
+    "sqm",
+    "land_sqm",
+    "floor",
+    "floor_count",
+    "building_age",
+    "heating",
+    "furnishing",
+    "elevator",
+    "parking",
+    "title_deed",
+    "land_use",
+    "unit_count",
     # Elektronik: depolama, RAM, işlemci, ekran boyutu
-    "storage", "ram", "processor", "screen_size",
+    "storage",
+    "ram",
+    "processor",
+    "screen_size",
     # Giyim / ayakkabı / aksesuar / takı / saat
-    "gender", "size", "shoe_size", "material", "gold_carat", "silver_purity",
+    "gender",
+    "size",
+    "shoe_size",
+    "material",
+    "gold_carat",
+    "silver_purity",
     # Yedek parça
-    "compatible_model", "part_type",
+    "compatible_model",
+    "part_type",
     # Kitap / hobi / spor
-    "book_title", "author", "publisher", "sport_type", "wheel_size",
+    "book_title",
+    "author",
+    "publisher",
+    "sport_type",
+    "wheel_size",
     # Evcil hayvan
     "breed",
 )
@@ -77,12 +114,11 @@ async def _agent_ok(ctx: dict, job_name: str) -> None:
     """teqlif-agent watchdog'a 'job çalıştı' sinyali gönderir."""
     try:
         from datetime import datetime, timezone
+
         from app.utils.redis_client import get_redis
+
         redis = ctx.get("redis") or await get_redis()
-        await redis.hset(
-            "teqlif:agent:job_ok", job_name,
-            datetime.now(timezone.utc).isoformat()
-        )
+        await redis.hset("teqlif:agent:job_ok", job_name, datetime.now(UTC).isoformat())
     except Exception:
         pass  # watchdog opsiyonel — worker'ı durdurmamalı
 
@@ -108,6 +144,7 @@ def _listing_embed_text(listing) -> str:
 
 # ── Task: E-posta Gönderimi ──────────────────────────────────────────────────
 
+
 async def send_verification_email_task(
     ctx: dict,
     email: str,
@@ -122,6 +159,7 @@ async def send_verification_email_task(
     """
     try:
         from app.utils.email import send_verification_code
+
         await send_verification_code(email, full_name, code, has_phone=has_phone, lang=lang)
         logger.info("[Worker] Doğrulama e-postası gönderildi: %s", email)
     except Exception as exc:
@@ -145,6 +183,7 @@ async def send_telegram_notification_task(
     """
     try:
         from app.utils.telegram import send_telegram_message
+
         success = await send_telegram_message(message)
         if success:
             logger.info("[Worker] Telegram bildirimi gönderildi.")
@@ -159,6 +198,7 @@ async def send_telegram_notification_task(
         capture_exception(exc)
         raise
 
+
 async def send_welcome_email_task(
     ctx: dict,
     email: str,
@@ -168,6 +208,7 @@ async def send_welcome_email_task(
 ) -> None:
     try:
         from app.utils.email import send_welcome_email
+
         await send_welcome_email(email, full_name, has_phone=has_phone, lang=lang)
         logger.info("[Worker] Hoşgeldin e-postası gönderildi: %s", email)
     except Exception as exc:
@@ -177,6 +218,7 @@ async def send_welcome_email_task(
 
 
 # ── Task: FCM Push Bildirimi ─────────────────────────────────────────────────
+
 
 async def send_push_notification_task(
     ctx: dict,
@@ -196,8 +238,11 @@ async def send_push_notification_task(
         logger.warning("[Worker] send_push_notification_task: fcm_token boş, atlanıyor")
         return
     try:
-        from app.services.firebase_service import send_push, InvalidFCMTokenError
-        await send_push(fcm_token, title, body, badge=badge, notif_type=notif_type, extra_data=extra_data, image_url=image_url)
+        from app.services.firebase_service import InvalidFCMTokenError, send_push
+
+        await send_push(
+            fcm_token, title, body, badge=badge, notif_type=notif_type, extra_data=extra_data, image_url=image_url
+        )
         logger.info("[Worker] Push bildirimi gönderildi | token=%s…", fcm_token[:12])
     except InvalidFCMTokenError:
         # raise edilmez — ARQ retry yapmasın, kalıcı hata, event_bus temizler
@@ -214,6 +259,7 @@ async def send_push_notification_task(
 
 
 # ── Task: Stream Başladı Push Bildirimi (Multicast) ──────────────────────────
+
 
 async def send_stream_started_notifications(
     ctx: dict,
@@ -232,28 +278,31 @@ async def send_stream_started_notifications(
     5. Offline takipçiler → FCM multicast.
     """
     try:
-        from sqlalchemy import select, insert as sa_insert
+        from datetime import datetime, timezone
+
+        from sqlalchemy import insert as sa_insert
+        from sqlalchemy import select
+
+        from app.core.di import container
+        from app.core.ports.push_notification_port import PushNotificationPort
+        from app.core.ws_manager import ws_manager
         from app.database import AsyncSessionLocal
         from app.models.follow import Follow
         from app.models.notification import Notification
         from app.models.user import User
         from app.models.user_device import UserDevice
-        from app.core.di import container
-        from app.core.ports.push_notification_port import PushNotificationPort
-        from app.core.ws_manager import ws_manager
         from app.utils.redis_client import get_redis
-        from datetime import datetime, timezone
 
         notif_title = f"@{username} yayında!"
-        notif_body  = stream_title or ""
+        notif_body = stream_title or ""
 
         # 1. Tüm takipçileri çek
         async with AsyncSessionLocal() as db:
-            rows = (await db.execute(
-                select(User.id)
-                .join(Follow, Follow.follower_id == User.id)
-                .where(Follow.followed_id == host_id)
-            )).all()
+            rows = (
+                await db.execute(
+                    select(User.id).join(Follow, Follow.follower_id == User.id).where(Follow.followed_id == host_id)
+                )
+            ).all()
 
         follower_ids = [r[0] for r in rows]
         if not follower_ids:
@@ -261,7 +310,7 @@ async def send_stream_started_notifications(
             return
 
         # 2. DB'ye toplu notification INSERT
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         CHUNK = 1000
         async with AsyncSessionLocal() as db:
             mappings = [
@@ -312,10 +361,9 @@ async def send_stream_started_notifications(
         fcm_success = fcm_failure = 0
         if offline_ids:
             async with AsyncSessionLocal() as db:
-                token_rows = (await db.execute(
-                    select(UserDevice.fcm_token)
-                    .where(UserDevice.user_id.in_(offline_ids))
-                )).all()
+                token_rows = (
+                    await db.execute(select(UserDevice.fcm_token).where(UserDevice.user_id.in_(offline_ids)))
+                ).all()
             tokens = [r[0] for r in token_rows if r[0]]
             if tokens:
                 push_port = container.resolve(PushNotificationPort)
@@ -329,18 +377,26 @@ async def send_stream_started_notifications(
 
         logger.info(
             "[Worker] stream_started | stream=%d followers=%d online=%d ws_sent=%d fcm_success=%d fcm_failure=%d",
-            stream_id, len(follower_ids), len(online_ids), ws_sent, fcm_success, fcm_failure,
+            stream_id,
+            len(follower_ids),
+            len(online_ids),
+            ws_sent,
+            fcm_success,
+            fcm_failure,
         )
     except Exception as exc:
         logger.error(
             "[Worker] send_stream_started_notifications başarısız | stream_id=%d | %s",
-            stream_id, str(exc), exc_info=True,
+            stream_id,
+            str(exc),
+            exc_info=True,
         )
         capture_exception(exc)
         raise
 
 
 # ── Task: Lead Blast — Toplu In-App Bildirim + Firebase Multicast Push ───────
+
 
 async def process_lead_blast_task(
     ctx: dict,
@@ -360,14 +416,17 @@ async def process_lead_blast_task(
     3. Kampanya sent_count'unu günceller.
     """
     from sqlalchemy import insert, text
-    from app.database import AsyncSessionLocal
-    from app.models.notification import Notification
+
     from app.core.di import container
     from app.core.ports.push_notification_port import PushNotificationPort
+    from app.database import AsyncSessionLocal
+    from app.models.notification import Notification
 
     logger.info(
         "[LeadBlast] İşleniyor | campaign_id=%s recipients=%d push_tokens=%d",
-        campaign_id, len(recipient_ids), len(fcm_tokens),
+        campaign_id,
+        len(recipient_ids),
+        len(fcm_tokens),
     )
     try:
         # ── 1. Bulk in-app bildirim INSERT (idempotent) ───────────────────────
@@ -418,7 +477,9 @@ async def process_lead_blast_task(
             result = await push_port.send_multicast(fcm_tokens, notif_title, notif_body, data)
             logger.info(
                 "[LeadBlast] Push tamamlandı | campaign_id=%s success=%d failure=%d",
-                campaign_id, result.get("success", 0), result.get("failure", 0),
+                campaign_id,
+                result.get("success", 0),
+                result.get("failure", 0),
             )
 
         logger.info("[LeadBlast] Tamamlandı | campaign_id=%s", campaign_id)
@@ -431,6 +492,7 @@ async def process_lead_blast_task(
 
 # ── Task: Süresi Dolan Hikaye Temizliği ──────────────────────────────────────
 
+
 async def batch_delete_minio_objects_task(ctx: dict, *, keys: list[str]) -> None:
     """
     cleanup_expired_stories_task tarafından enqueue edilir.
@@ -440,6 +502,7 @@ async def batch_delete_minio_objects_task(ctx: dict, *, keys: list[str]) -> None
     if not keys:
         return
     from app.services import storage_service as storage
+
     await asyncio.gather(*[storage.delete_object(k) for k in keys])
     logger.info("[Worker] batch_delete_minio_objects: %d nesne silindi", len(keys))
 
@@ -453,12 +516,14 @@ async def cleanup_expired_stories_task(ctx: dict) -> None:
     try:
         from app.database import AsyncSessionLocal
         from app.services.story_service import StoryService
+
         async with AsyncSessionLocal() as db:
             deleted, minio_keys = await StoryService.cleanup_expired_stories(db)
             logger.info("[Worker] Story cleanup DB fazı | silinen=%d", deleted)
 
         if minio_keys:
             from app.core.task_queue import get_pool
+
             pool = get_pool()
             if pool:
                 await pool.enqueue_job(
@@ -470,14 +535,13 @@ async def cleanup_expired_stories_task(ctx: dict) -> None:
 
         await _agent_ok(ctx, "cleanup_expired_stories_task")
     except Exception as exc:
-        logger.error(
-            "[Worker] Story cleanup başarısız | %s", str(exc), exc_info=True
-        )
+        logger.error("[Worker] Story cleanup başarısız | %s", str(exc), exc_info=True)
         capture_exception(exc)
         raise
 
 
 # ── Task: Eski Bildirimleri Temizle ──────────────────────────────────────────
+
 
 async def cleanup_old_notifications_task(ctx: dict) -> None:
     """
@@ -489,19 +553,23 @@ async def cleanup_old_notifications_task(ctx: dict) -> None:
     RowExclusiveLock süresini sınırlar. VACUUM autovacuum daemon'ına bırakılır.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM notifications
                     WHERE id IN (
                         SELECT id FROM notifications
                         WHERE created_at < NOW() - INTERVAL '30 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -516,6 +584,7 @@ async def cleanup_old_notifications_task(ctx: dict) -> None:
 
 # ── Task: Eski Analitik Eventleri Temizle ────────────────────────────────────
 
+
 async def cleanup_old_analytics_task(ctx: dict) -> None:
     """
     Her Pazartesi 04:00'da çalışır; 90 günden eski analytics_events kayıtlarını 5.000'lik
@@ -527,19 +596,23 @@ async def cleanup_old_analytics_task(ctx: dict) -> None:
     VACUUM autovacuum daemon'ına bırakılır.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM analytics_events
                     WHERE id IN (
                         SELECT id FROM analytics_events
                         WHERE created_at < NOW() - INTERVAL '90 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -563,19 +636,23 @@ async def cleanup_old_user_interactions_task(ctx: dict) -> None:
     VACUUM autovacuum daemon'ına bırakılır.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM user_interactions
                     WHERE id IN (
                         SELECT id FROM user_interactions
                         WHERE created_at < NOW() - INTERVAL '90 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -590,6 +667,7 @@ async def cleanup_old_user_interactions_task(ctx: dict) -> None:
 
 # ── Task: Eski Stream Kalplerini Temizle ─────────────────────────────────────
 
+
 async def cleanup_old_stream_likes_task(ctx: dict) -> None:
     """
     Her gün 01:00'da çalışır; 7 günden eski stream_likes kayıtlarını 5.000'lik
@@ -603,19 +681,23 @@ async def cleanup_old_stream_likes_task(ctx: dict) -> None:
     Bu job, o temizliği atlayan edge case'leri yakalar.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM stream_likes
                     WHERE ctid IN (
                         SELECT ctid FROM stream_likes
                         WHERE created_at < NOW() - INTERVAL '7 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -631,6 +713,7 @@ async def cleanup_old_stream_likes_task(ctx: dict) -> None:
 
 # ── Task: Eski Stream Viewer Kayıtlarını Temizle ─────────────────────────────
 
+
 async def cleanup_old_stream_viewers_task(ctx: dict) -> None:
     """
     Her Perşembe 04:00'da çalışır; 10 yıldan eski tamamlanmış izleyici kayıtlarını
@@ -640,12 +723,15 @@ async def cleanup_old_stream_viewers_task(ctx: dict) -> None:
     Retention: 10 yıl (3650 gün) — uzun tutulmasının nedeni fraud/analitik sorguları.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM live_stream_viewers
                     WHERE ctid IN (
                         SELECT ctid FROM live_stream_viewers
@@ -653,7 +739,8 @@ async def cleanup_old_stream_viewers_task(ctx: dict) -> None:
                           AND joined_at < NOW() - INTERVAL '3650 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -669,6 +756,7 @@ async def cleanup_old_stream_viewers_task(ctx: dict) -> None:
 
 # ── Task: GC3 — Eski Listing Offers Temizle ──────────────────────────────────
 
+
 async def cleanup_old_listing_offers_task(ctx: dict) -> None:
     """
     Her Cuma 04:00'da çalışır; 1 yıldan eski reddedilmiş/süresi dolmuş teklifleri
@@ -678,12 +766,15 @@ async def cleanup_old_listing_offers_task(ctx: dict) -> None:
     status filtresi zorunlu — aktif teklifler korunmalı.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM listing_offers
                     WHERE ctid IN (
                         SELECT ctid FROM listing_offers
@@ -691,7 +782,8 @@ async def cleanup_old_listing_offers_task(ctx: dict) -> None:
                           AND created_at < NOW() - INTERVAL '365 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -707,22 +799,27 @@ async def cleanup_old_listing_offers_task(ctx: dict) -> None:
 
 # ── Task: GC4 — Eski Exchange Rates Temizle ───────────────────────────────────
 
+
 async def cleanup_old_exchange_rates_task(ctx: dict) -> None:
     """Ayın 1'i 05:00'de çalışır; 10 yıldan eski kur kayıtlarını 5.000'lik batch'ler halinde siler (R10)."""
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM exchange_rates
                     WHERE ctid IN (
                         SELECT ctid FROM exchange_rates
                         WHERE date < CURRENT_DATE - INTERVAL '3650 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -738,6 +835,7 @@ async def cleanup_old_exchange_rates_task(ctx: dict) -> None:
 
 # ── Task: Eski Chat Mesajlarını Temizle ──────────────────────────────────────
 
+
 async def cleanup_old_stream_chat_messages_task(ctx: dict) -> None:
     """
     Her gün 04:30 UTC'de çalışır; kayıt available olmayan stream'lerin chat satırlarını
@@ -749,12 +847,15 @@ async def cleanup_old_stream_chat_messages_task(ctx: dict) -> None:
     stream'lerin chat'ini yanlışlıkla silmesini önler.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM stream_chat_messages
                     WHERE ctid IN (
                         SELECT scm.ctid FROM stream_chat_messages scm
@@ -769,7 +870,8 @@ async def cleanup_old_stream_chat_messages_task(ctx: dict) -> None:
                         )
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -785,6 +887,7 @@ async def cleanup_old_stream_chat_messages_task(ctx: dict) -> None:
 
 # ── Task: Başarısız Chat Dump'larını Yeniden Dene ────────────────────────────
 
+
 async def retry_failed_chat_dumps_task(ctx: dict) -> None:
     """
     Her 30 dakikada bir çalışır; finalize sırasında DB'ye yazılamayan
@@ -798,20 +901,23 @@ async def retry_failed_chat_dumps_task(ctx: dict) -> None:
       2 saat sonra sorgu dışına düşer; Redis key 24h TTL'inde expire olur.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
-        from app.use_cases.streams.stream_finalizer import dump_chat_to_db
+
+        from app.database import AsyncSessionLocal
         from app.use_cases.chat.chat_utils import chat_key
+        from app.use_cases.streams.stream_finalizer import dump_chat_to_db
         from app.utils.redis_client import get_redis
 
         redis = await get_redis()
 
         async with AsyncSessionLocal() as db:
-            result = await db.execute(text("""
+            result = await db.execute(
+                text("""
                 SELECT id FROM live_streams
                 WHERE ended_at > NOW() - INTERVAL '2 hours'
                   AND ended_at < NOW() - INTERVAL '5 minutes'
-            """))
+            """)
+            )
             stream_ids = [row[0] for row in result.fetchall()]
 
         if not stream_ids:
@@ -842,6 +948,7 @@ async def retry_failed_chat_dumps_task(ctx: dict) -> None:
 
 # ── Task: GC5 — Eski Live Streams Temizle ────────────────────────────────────
 
+
 async def cleanup_old_streams_task(ctx: dict) -> None:
     """
     Ayın 1'i 06:00'da çalışır; 10 yıldan eski bitmiş yayınları 5.000'lik batch'ler halinde siler (R3).
@@ -849,12 +956,15 @@ async def cleanup_old_streams_task(ctx: dict) -> None:
     BAĞIMLILIK: TASK-02 (FK SET NULL) tamamlanmış olmalı.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM live_streams
                     WHERE ctid IN (
                         SELECT ctid FROM live_streams
@@ -862,7 +972,8 @@ async def cleanup_old_streams_task(ctx: dict) -> None:
                           AND ended_at < NOW() - INTERVAL '3650 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -878,15 +989,19 @@ async def cleanup_old_streams_task(ctx: dict) -> None:
 
 # ── Task: GC2 — Eski Çağrıları Temizle ───────────────────────────────────────
 
+
 async def cleanup_old_calls_task(ctx: dict) -> None:
     """Her Perşembe 04:00'da çalışır; 2 yıldan eski bitmiş/cevapsız çağrıları 5.000'lik batch'ler halinde siler (GC2)."""
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM calls
                     WHERE ctid IN (
                         SELECT ctid FROM calls
@@ -894,7 +1009,8 @@ async def cleanup_old_calls_task(ctx: dict) -> None:
                           AND ended_at < NOW() - INTERVAL '730 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -910,16 +1026,20 @@ async def cleanup_old_calls_task(ctx: dict) -> None:
 
 # ── Task: GC6 — Mesajsız Boş Thread'leri Temizle ─────────────────────────────
 
+
 async def cleanup_empty_message_threads_task(ctx: dict) -> None:
     """Her Pazar 05:00'da çalışır; 30 günden eski, mesajsız ve pending olmayan thread'leri
     5.000'lik batch'ler halinde siler (GC6)."""
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM message_threads
                     WHERE ctid IN (
                         SELECT mt.ctid FROM message_threads mt
@@ -933,7 +1053,8 @@ async def cleanup_empty_message_threads_task(ctx: dict) -> None:
                           AND mt.created_at < NOW() - INTERVAL '30 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -949,22 +1070,27 @@ async def cleanup_empty_message_threads_task(ctx: dict) -> None:
 
 # ── Task: GC7 — Eski Search Alert'leri Temizle ────────────────────────────────
 
+
 async def cleanup_inactive_search_alerts_task(ctx: dict) -> None:
     """Her Pazar 06:00'da çalışır; 180 günden eski arama alarmlarını 5.000'lik batch'ler halinde siler (GC7)."""
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM search_alerts
                     WHERE ctid IN (
                         SELECT ctid FROM search_alerts
                         WHERE created_at < NOW() - INTERVAL '180 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -980,6 +1106,7 @@ async def cleanup_inactive_search_alerts_task(ctx: dict) -> None:
 
 # ── Task: Gizlenmiş Mesajları Temizle ────────────────────────────────────────
 
+
 async def cleanup_hidden_messages_task(ctx: dict) -> None:
     """
     Her gün 02:30'da çalışır; is_hidden=True olan ve 60 günden eski direkt mesajları
@@ -990,13 +1117,16 @@ async def cleanup_hidden_messages_task(ctx: dict) -> None:
     sayılır ve kayıtlar silinebilir.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         total_hidden = 0
         total_abandoned = 0
         async with AsyncSessionLocal() as db:
             while True:
-                r = await db.execute(text("""
+                r = await db.execute(
+                    text("""
                     DELETE FROM direct_messages
                     WHERE ctid IN (
                         SELECT ctid FROM direct_messages
@@ -1004,14 +1134,16 @@ async def cleanup_hidden_messages_task(ctx: dict) -> None:
                           AND created_at < NOW() - INTERVAL '60 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total_hidden += r.rowcount
                 if r.rowcount == 0:
                     break
                 await asyncio.sleep(0.05)
             while True:
-                r = await db.execute(text("""
+                r = await db.execute(
+                    text("""
                     DELETE FROM direct_messages
                     WHERE ctid IN (
                         SELECT ctid FROM direct_messages
@@ -1020,7 +1152,8 @@ async def cleanup_hidden_messages_task(ctx: dict) -> None:
                           AND created_at < NOW() - INTERVAL '365 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total_abandoned += r.rowcount
                 if r.rowcount == 0:
@@ -1028,7 +1161,8 @@ async def cleanup_hidden_messages_task(ctx: dict) -> None:
                 await asyncio.sleep(0.05)
         logger.info(
             "[Worker] DM cleanup tamamlandı | gizli=%d terk_edilmiş=%d",
-            total_hidden, total_abandoned,
+            total_hidden,
+            total_abandoned,
         )
         await _agent_ok(ctx, "cleanup_hidden_messages_task")
     except Exception as exc:
@@ -1038,6 +1172,7 @@ async def cleanup_hidden_messages_task(ctx: dict) -> None:
 
 
 # ── Task: 30 Günden Eski Medya Mesajlarını Sil ───────────────────────────────
+
 
 async def cleanup_old_media_messages_task(ctx: dict) -> None:
     """
@@ -1051,25 +1186,29 @@ async def cleanup_old_media_messages_task(ctx: dict) -> None:
     silinir. DB commit başarısız olursa MinIO nesneleri korunur (veri kaybı yok).
     """
     from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import or_, select
+
     from app.database import AsyncSessionLocal
     from app.models.message import DirectMessage
     from app.services import storage_service as storage
-    from sqlalchemy import select, or_
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    cutoff = datetime.now(UTC) - timedelta(days=30)
     total = 0
     try:
         while True:
             async with AsyncSessionLocal() as db:
                 result = await db.execute(
-                    select(DirectMessage).where(
+                    select(DirectMessage)
+                    .where(
                         DirectMessage.content_type != "text",
                         DirectMessage.created_at < cutoff,
                         or_(
                             DirectMessage.media_url.is_not(None),
                             DirectMessage.thumbnail_url.is_not(None),
                         ),
-                    ).limit(500)
+                    )
+                    .limit(500)
                 )
                 messages = result.scalars().all()
                 if not messages:
@@ -1103,6 +1242,7 @@ async def cleanup_old_media_messages_task(ctx: dict) -> None:
 
 # ── Task: DM Video Thumbnail (SRE-135) ───────────────────────────────────────
 
+
 async def generate_dm_video_thumbnail_task(ctx: dict, dm_message_id: int, video_url: str) -> None:
     """
     DM video mesajı için thumbnail'i arka planda oluşturur.
@@ -1134,15 +1274,23 @@ async def generate_dm_video_thumbnail_task(ctx: dict, dm_message_id: int, video_
 
             thumb_path = os.path.join(tmp_dir, f"{_uuid.uuid4().hex}_thumb.jpg")
             proc = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-y", "-i", src_path,
-                "-ss", "0", "-frames:v", "1", "-q:v", "2",
+                "ffmpeg",
+                "-y",
+                "-i",
+                src_path,
+                "-ss",
+                "0",
+                "-frames:v",
+                "1",
+                "-q:v",
+                "2",
                 thumb_path,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.DEVNULL,
             )
             try:
                 await asyncio.wait_for(proc.communicate(), timeout=20)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 proc.kill()
                 logger.warning("[DM_THUMB] FFmpeg timeout | dm_id=%s", dm_message_id)
                 return
@@ -1180,6 +1328,7 @@ async def generate_dm_video_thumbnail_task(ctx: dict, dm_message_id: int, video_
 
 # ── Task: Redis Interaction Kuyruğunu DB'ye Yaz ──────────────────────────────
 
+
 async def flush_interactions_to_db(ctx: dict) -> None:
     """
     Her 5 dakikada çalışır; Redis'teki interaction_queue kuyruğunu
@@ -1189,6 +1338,7 @@ async def flush_interactions_to_db(ctx: dict) -> None:
     """
     import json
     from datetime import datetime, timezone
+
     from app.database import AsyncSessionLocal
     from app.utils.redis_client import get_redis
 
@@ -1205,29 +1355,33 @@ async def flush_interactions_to_db(ctx: dict) -> None:
             await _agent_ok(ctx, "flush_interactions_to_db")
             return
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         rows = []
         for item in raw_items:
             try:
                 data = json.loads(item)
-                
+
                 created_dt = now
                 if "timestamp" in data:
                     try:
                         created_dt = datetime.fromisoformat(data["timestamp"])
                     except Exception:
                         pass
-                        
-                rows.append({
-                    "user_id": data.get("user_id"),
-                    "item_id": int(data["item_id"]),
-                    "item_type": str(data["item_type"])[:20],
-                    "interaction_type": str(data["interaction_type"])[:30],
-                    "duration_seconds": float(data["duration_seconds"]) if data.get("duration_seconds") is not None else None,
-                    "metadata": json.dumps(data["metadata"]) if data.get("metadata") else "",
-                    "subcategory": str(data.get("subcategory", "") or "")[:50],
-                    "created_at": created_dt,
-                })
+
+                rows.append(
+                    {
+                        "user_id": data.get("user_id"),
+                        "item_id": int(data["item_id"]),
+                        "item_type": str(data["item_type"])[:20],
+                        "interaction_type": str(data["interaction_type"])[:30],
+                        "duration_seconds": float(data["duration_seconds"])
+                        if data.get("duration_seconds") is not None
+                        else None,
+                        "metadata": json.dumps(data["metadata"]) if data.get("metadata") else "",
+                        "subcategory": str(data.get("subcategory", "") or "")[:50],
+                        "created_at": created_dt,
+                    }
+                )
             except Exception:
                 continue
 
@@ -1237,19 +1391,22 @@ async def flush_interactions_to_db(ctx: dict) -> None:
 
         # ── PostgreSQL insert ──────────────────────────────────────────────────
         from sqlalchemy import insert as sa_insert
+
         from app.models.analytics import UserInteraction
-        
+
         pg_rows = []
         for r in rows:
-            pg_rows.append({
-                "user_id": r["user_id"],
-                "item_id": r["item_id"],
-                "item_type": r["item_type"],
-                "interaction_type": r["interaction_type"],
-                "duration_seconds": r["duration_seconds"],
-                "created_at": r["created_at"],
-            })
-            
+            pg_rows.append(
+                {
+                    "user_id": r["user_id"],
+                    "item_id": r["item_id"],
+                    "item_type": r["item_type"],
+                    "interaction_type": r["interaction_type"],
+                    "duration_seconds": r["duration_seconds"],
+                    "created_at": r["created_at"],
+                }
+            )
+
         async with AsyncSessionLocal() as db:
             await db.execute(sa_insert(UserInteraction), pg_rows)
             await db.commit()
@@ -1260,19 +1417,14 @@ async def flush_interactions_to_db(ctx: dict) -> None:
 
         # CH insert kaldırıldı — gece sync_pg_to_clickhouse_task PG→CH aktarımını yapar.
 
-        logger.info(
-            "[Worker] flush_interactions_to_db tamamlandı | kayıt=%d", len(rows)
-        )
+        logger.info("[Worker] flush_interactions_to_db tamamlandı | kayıt=%d", len(rows))
 
         # Listing etkileşimi olan her kullanıcı için preference_embedding'i güncelle
         # _job_id ile deduplication — aynı kullanıcı için çakışan job'lar atlanır
-        listing_user_ids = {
-            r["user_id"]
-            for r in rows
-            if r["user_id"] is not None and r["item_type"] == "listing"
-        }
+        listing_user_ids = {r["user_id"] for r in rows if r["user_id"] is not None and r["item_type"] == "listing"}
         if listing_user_ids:
             from app.core.task_queue import get_pool
+
             pool = get_pool()
             if pool:
                 for uid in listing_user_ids:
@@ -1284,28 +1436,36 @@ async def flush_interactions_to_db(ctx: dict) -> None:
 
         # Thompson Sampling: kategori Beta parametrelerini toplu güncelle
         try:
-            from app.services.ml.thompson_sampling import record_events_batch
-            from app.database import AsyncSessionLocal
             from sqlalchemy import text as _sql_text
 
+            from app.database import AsyncSessionLocal
+            from app.services.ml.thompson_sampling import record_events_batch
+
             listing_events = [
-                r for r in rows
+                r
+                for r in rows
                 if r["user_id"] is not None
                 and r["item_type"] == "listing"
-                and r["interaction_type"] in (
-                    "listing_offer_submit", "listing_chat_open", "listing_favorite",
-                    "listing_share", "listing_like", "detail_dwell",
-                    "listing_view", "listing_impression", "listing_skip",
-                    "listing_unfavorite", "hesitated_shelf_tap",
+                and r["interaction_type"]
+                in (
+                    "listing_offer_submit",
+                    "listing_chat_open",
+                    "listing_favorite",
+                    "listing_share",
+                    "listing_like",
+                    "detail_dwell",
+                    "listing_view",
+                    "listing_impression",
+                    "listing_skip",
+                    "listing_unfavorite",
+                    "hesitated_shelf_tap",
                 )
             ]
             if listing_events:
                 item_ids = list({r["item_id"] for r in listing_events})
                 async with AsyncSessionLocal() as _db:
                     cat_rows = await _db.execute(
-                        _sql_text(
-                            "SELECT id, category FROM listings WHERE id = ANY(:ids)"
-                        ),
+                        _sql_text("SELECT id, category FROM listings WHERE id = ANY(:ids)"),
                         {"ids": item_ids},
                     )
                     cat_map = {r[0]: r[1] for r in cat_rows if r[1]}
@@ -1322,14 +1482,13 @@ async def flush_interactions_to_db(ctx: dict) -> None:
 
         await _agent_ok(ctx, "flush_interactions_to_db")
     except Exception as exc:
-        logger.error(
-            "[Worker] flush_interactions_to_db başarısız | %s", str(exc), exc_info=True
-        )
+        logger.error("[Worker] flush_interactions_to_db başarısız | %s", str(exc), exc_info=True)
         capture_exception(exc)
         raise
 
 
 # ── Task: SwipeLive → user_interests köprüsü ─────────────────────────────────
+
 
 async def sync_swipelive_interests_task(ctx: dict) -> None:
     """
@@ -1341,15 +1500,18 @@ async def sync_swipelive_interests_task(ctx: dict) -> None:
     listing_category önceliği; yoksa stream_category kullanılır.
     Yazılan event_type='swipelive_dwell', compute_user_interests_task bu sinyali işler.
     """
+    import math
     from datetime import datetime, timezone
+
+    from sqlalchemy import text as _sql_text
+
     from app.database import AsyncSessionLocal
     from app.models.analytics import AnalyticsEvent
-    from sqlalchemy import text as _sql_text
-    import math
 
     try:
         async with AsyncSessionLocal() as db:
-            result = await db.execute(_sql_text("""
+            result = await db.execute(
+                _sql_text("""
                 SELECT
                     user_id,
                     CASE WHEN event_metadata->>'listing_category' != ''
@@ -1377,14 +1539,15 @@ async def sync_swipelive_interests_task(ctx: dict) -> None:
                     COUNT(*) FILTER (WHERE event_metadata->>'swipe_event_type' IN ('stream_gift', 'stream_bid')) +
                     COUNT(*) FILTER (WHERE event_metadata->>'swipe_event_type' = 'listing_tap')
                 ) > 0
-            """))
+            """)
+            )
             rows = result.all()
 
         if not rows:
             await _agent_ok(ctx, "sync_swipelive_interests_task")
             return
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         events = []
         for row in rows:
             try:
@@ -1395,20 +1558,22 @@ async def sync_swipelive_interests_task(ctx: dict) -> None:
                 f_avg_dwell = float(row.avg_dwell_ms or 0)
                 if math.isnan(f_avg_dwell):
                     f_avg_dwell = 0.0
-                events.append(AnalyticsEvent(
-                    session_id=f"worker_{uid}_{int(now.timestamp())}",
-                    user_id=uid,
-                    event_type="swipelive_dwell",
-                    event_metadata={
-                        "category": str(category),
-                        "dwells": int(row.dwells or 0),
-                        "avg_dwell_ms": f_avg_dwell,
-                        "hearts": int(row.hearts or 0),
-                        "strong_eng": int(row.strong_eng or 0),
-                        "listing_taps": int(row.listing_taps or 0),
-                    },
-                    created_at=now,
-                ))
+                events.append(
+                    AnalyticsEvent(
+                        session_id=f"worker_{uid}_{int(now.timestamp())}",
+                        user_id=uid,
+                        event_type="swipelive_dwell",
+                        event_metadata={
+                            "category": str(category),
+                            "dwells": int(row.dwells or 0),
+                            "avg_dwell_ms": f_avg_dwell,
+                            "hearts": int(row.hearts or 0),
+                            "strong_eng": int(row.strong_eng or 0),
+                            "listing_taps": int(row.listing_taps or 0),
+                        },
+                        created_at=now,
+                    )
+                )
             except (ValueError, TypeError):
                 continue
 
@@ -1429,6 +1594,7 @@ async def sync_swipelive_interests_task(ctx: dict) -> None:
 
 
 # ── Task: Kullanıcı İlgi Skorlarını Güncelle ─────────────────────────────────
+
 
 async def compute_user_interests_task(ctx: dict) -> None:
     """
@@ -1456,13 +1622,15 @@ async def compute_user_interests_task(ctx: dict) -> None:
     """
     try:
         from sqlalchemy import text
+
         from app.database import AsyncSessionLocal
         from app.utils.redis_client import get_redis
 
         async with AsyncSessionLocal() as db:
             # Tüm aktif kullanıcılar için skor hesapla
             # Sadece son 30 günde sinyal veren kullanıcıları işle
-            result = await db.execute(text("""
+            result = await db.execute(
+                text("""
                 WITH time_weight AS (
                     SELECT
                         user_id,
@@ -1645,7 +1813,8 @@ async def compute_user_interests_task(ctx: dict) -> None:
                        total_score AS raw
                 FROM normalized
                 WHERE score IS NOT NULL
-            """))
+            """)
+            )
 
             rows = result.all()
             if not rows:
@@ -1666,13 +1835,15 @@ async def compute_user_interests_task(ctx: dict) -> None:
             updated_users: set[int] = set()
             params = []
             for row in rows:
-                params.append({
-                    "uid": row.user_id,
-                    "cat": row.category,
-                    "subcat": "",
-                    "score": float(row.score),
-                    "raw": json.dumps({"raw_total": float(row.raw)}),
-                })
+                params.append(
+                    {
+                        "uid": row.user_id,
+                        "cat": row.category,
+                        "subcat": "",
+                        "score": float(row.score),
+                        "raw": json.dumps({"raw_total": float(row.raw)}),
+                    }
+                )
                 updated_users.add(row.user_id)
 
             await db.execute(upsert_sql, params)
@@ -1690,20 +1861,18 @@ async def compute_user_interests_task(ctx: dict) -> None:
                 await redis.delete(*invalidation_keys)
 
             logger.info(
-                "[Worker] compute_user_interests tamamlandı | kullanıcı=%d | kayıt=%d",
-                len(updated_users), len(rows)
+                "[Worker] compute_user_interests tamamlandı | kullanıcı=%d | kayıt=%d", len(updated_users), len(rows)
             )
             await _agent_ok(ctx, "compute_user_interests_task")
 
     except Exception as exc:
-        logger.error(
-            "[Worker] compute_user_interests başarısız | %s", str(exc), exc_info=True
-        )
+        logger.error("[Worker] compute_user_interests başarısız | %s", str(exc), exc_info=True)
         capture_exception(exc)
         raise
 
 
 # ── Task: Kullanıcı Condition Tercihlerini Hesapla ───────────────────────────
+
 
 async def compute_user_condition_preferences_task(ctx: dict) -> None:
     """
@@ -1727,11 +1896,13 @@ async def compute_user_condition_preferences_task(ctx: dict) -> None:
     """
     try:
         from sqlalchemy import text
+
         from app.database import AsyncSessionLocal
         from app.utils.redis_client import get_redis
 
         async with AsyncSessionLocal() as db:
-            result = await db.execute(text("""
+            result = await db.execute(
+                text("""
                 WITH like_signals AS (
                     SELECT
                         ll.user_id,
@@ -1828,7 +1999,8 @@ async def compute_user_condition_preferences_task(ctx: dict) -> None:
                 FROM combined
                 GROUP BY user_id, condition
                 HAVING SUM(score) > 0
-            """))
+            """)
+            )
             rows = result.all()
 
         if not rows:
@@ -1859,13 +2031,12 @@ async def compute_user_condition_preferences_task(ctx: dict) -> None:
         await _agent_ok(ctx, "compute_user_condition_preferences_task")
 
     except Exception as exc:
-        logger.error(
-            "[Worker] compute_user_condition_preferences başarısız | %s", str(exc), exc_info=True
-        )
+        logger.error("[Worker] compute_user_condition_preferences başarısız | %s", str(exc), exc_info=True)
         capture_exception(exc)
 
 
 # ── Task: Trend İlanları Velocity (30 dk) ────────────────────────────────────
+
 
 async def compute_trending_listings_task(ctx: dict) -> None:
     """
@@ -1875,13 +2046,16 @@ async def compute_trending_listings_task(ctx: dict) -> None:
     'trending:listings:velocity' Redis set'ine yazar; TTL: 30 dk.
     """
     try:
-        from app.database import AsyncSessionLocal
-        from app.utils.redis_client import get_redis
-        from sqlalchemy import text as sql_text
         import math
 
+        from sqlalchemy import text as sql_text
+
+        from app.database import AsyncSessionLocal
+        from app.utils.redis_client import get_redis
+
         async with AsyncSessionLocal() as db:
-            rows = await db.execute(sql_text("""
+            rows = await db.execute(
+                sql_text("""
                 WITH
                     recent AS (
                         SELECT ui.item_id                                        AS listing_id,
@@ -1930,7 +2104,8 @@ async def compute_trending_listings_task(ctx: dict) -> None:
                   )
                 ORDER BY (r.cnt + COALESCE(lr.cnt, 0) * 2) DESC
                 LIMIT 50
-            """))
+            """)
+            )
             trending_ids = [row[0] for row in rows.fetchall()]
 
         redis = await get_redis()
@@ -1941,15 +2116,14 @@ async def compute_trending_listings_task(ctx: dict) -> None:
         pipe.expire("trending:listings:velocity", 21600)  # 6 saat
         await pipe.execute()
 
-        logger.info(
-            "[Worker] compute_trending_listings: %d trending ilan bulundu", len(trending_ids)
-        )
+        logger.info("[Worker] compute_trending_listings: %d trending ilan bulundu", len(trending_ids))
         await _agent_ok(ctx, "compute_trending_listings_task")
     except Exception as exc:
         logger.warning("[Worker] compute_trending_listings başarısız: %s", exc)
 
 
 # ── Task: Kullanıcı Tercih Embedding'i Güncelle ──────────────────────────────
+
 
 async def update_user_preference_embedding(ctx: dict, user_id: int) -> None:
     """
@@ -1969,6 +2143,7 @@ async def update_user_preference_embedding(ctx: dict, user_id: int) -> None:
         import numpy as np
         from sqlalchemy import select
         from sqlalchemy import update as sa_update
+
         from app.database import AsyncSessionLocal
         from app.models.analytics import UserInteraction
         from app.models.listing import Listing
@@ -1976,24 +2151,28 @@ async def update_user_preference_embedding(ctx: dict, user_id: int) -> None:
 
         async with AsyncSessionLocal() as db:
             # ── 1. PostgreSQL explicit sinyaller ─────────────────────────────
-            interactions = list(await db.scalars(
-                select(UserInteraction)
-                .where(
-                    UserInteraction.user_id == user_id,
-                    UserInteraction.item_type == "listing",
+            interactions = list(
+                await db.scalars(
+                    select(UserInteraction)
+                    .where(
+                        UserInteraction.user_id == user_id,
+                        UserInteraction.item_type == "listing",
+                    )
+                    .order_by(
+                        UserInteraction.duration_seconds.desc().nullslast(),
+                        UserInteraction.created_at.desc(),
+                    )
+                    .limit(50)
                 )
-                .order_by(
-                    UserInteraction.duration_seconds.desc().nullslast(),
-                    UserInteraction.created_at.desc(),
-                )
-                .limit(50)
-            ))
+            )
 
             # ── 2. Feed implicit sinyaller — PG analytics_events buffer (son 7 gün) ──
             ch_signals: dict[int, float] = {}
             try:
                 from sqlalchemy import text as _sql_text
-                feed_result = await db.execute(_sql_text("""
+
+                feed_result = await db.execute(
+                    _sql_text("""
                     SELECT
                         event_metadata->>'listing_id' AS listing_id,
                         SUM(
@@ -2023,7 +2202,9 @@ async def update_user_preference_embedding(ctx: dict, user_id: int) -> None:
                         END
                     ) > 0
                     LIMIT 100
-                """), {"uid": user_id})
+                """),
+                    {"uid": user_id},
+                )
                 for lid_str, signal in feed_result.all():
                     try:
                         ch_signals[int(lid_str)] = float(signal)
@@ -2041,8 +2222,7 @@ async def update_user_preference_embedding(ctx: dict, user_id: int) -> None:
                 return
 
             emb_rows = await db.execute(
-                select(Listing.id, Listing.embedding)
-                .where(Listing.id.in_(all_item_ids), Listing.embedding.isnot(None))
+                select(Listing.id, Listing.embedding).where(Listing.id.in_(all_item_ids), Listing.embedding.isnot(None))
             )
             emb_map = {r.id: r.embedding for r in emb_rows}
 
@@ -2088,33 +2268,35 @@ async def update_user_preference_embedding(ctx: dict, user_id: int) -> None:
             if norm > 0:
                 mean_vec = mean_vec / norm
 
-            await db.execute(
-                sa_update(User)
-                .where(User.id == user_id)
-                .values(preference_embedding=mean_vec.tolist())
-            )
+            await db.execute(sa_update(User).where(User.id == user_id).values(preference_embedding=mean_vec.tolist()))
             await db.commit()
 
         logger.info(
             "[Worker] preference_embedding güncellendi | user_id=%d pg_signals=%d ch_signals=%d",
-            user_id, len(interactions), len(ch_signals),
+            user_id,
+            len(interactions),
+            len(ch_signals),
         )
 
         # For-you feed cache'ini temizle
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         await redis.delete(f"feed:foryou:{user_id}")
 
     except Exception as exc:
         logger.error(
             "[Worker] update_user_preference_embedding başarısız | user_id=%d | %s",
-            user_id, str(exc), exc_info=True,
+            user_id,
+            str(exc),
+            exc_info=True,
         )
         capture_exception(exc)
         raise
 
 
 # ── Task: İlan Embedding Üretimi ─────────────────────────────────────────────
+
 
 async def generate_listing_embedding_task(ctx: dict, listing_id: int) -> None:
     """
@@ -2125,46 +2307,37 @@ async def generate_listing_embedding_task(ctx: dict, listing_id: int) -> None:
     Model ilk çağrıda yüklenir, sonraki çağrılarda önbellekten kullanılır.
     """
     try:
-        from sqlalchemy import select, update as sa_update
+        from sqlalchemy import select
+        from sqlalchemy import update as sa_update
+
         from app.database import AsyncSessionLocal
         from app.models.listing import Listing
         from app.services.ml.ml_service import generate_embedding
 
         async with AsyncSessionLocal() as db:
-            listing = await db.scalar(
-                select(Listing).where(Listing.id == listing_id)
-            )
+            listing = await db.scalar(select(Listing).where(Listing.id == listing_id))
             if not listing:
-                logger.warning(
-                    "[Worker] generate_listing_embedding: listing bulunamadı | id=%d", listing_id
-                )
+                logger.warning("[Worker] generate_listing_embedding: listing bulunamadı | id=%d", listing_id)
                 return
 
             text = _listing_embed_text(listing)
             embedding = generate_embedding(text)
 
-            await db.execute(
-                sa_update(Listing)
-                .where(Listing.id == listing_id)
-                .values(embedding=embedding)
-            )
+            await db.execute(sa_update(Listing).where(Listing.id == listing_id).values(embedding=embedding))
             await db.commit()
 
-        logger.info(
-            "[Worker] İlan embedding güncellendi | listing_id=%d | dim=%d",
-            listing_id, len(embedding)
-        )
+        logger.info("[Worker] İlan embedding güncellendi | listing_id=%d | dim=%d", listing_id, len(embedding))
 
     except Exception as exc:
         logger.error(
-            "[Worker] generate_listing_embedding başarısız | listing_id=%d | %s",
-            listing_id, str(exc), exc_info=True
+            "[Worker] generate_listing_embedding başarısız | listing_id=%d | %s", listing_id, str(exc), exc_info=True
         )
         capture_exception(exc)
         raise
 
 
 # ── Task: Embedding Backfill ─────────────────────────────────────────────────
+
 
 async def train_kmeans_cold_start_task(ctx: dict) -> None:
     """
@@ -2235,7 +2408,9 @@ async def compute_listing_quality_score_task(ctx: dict, listing_id: int) -> None
     ML modeli varsa onu kullanır; yoksa kural tabanlı skora döner (~1ms).
     """
     try:
-        from sqlalchemy import select, update as sa_update
+        from sqlalchemy import select
+        from sqlalchemy import update as sa_update
+
         from app.database import AsyncSessionLocal
         from app.models.listing import Listing
         from app.services.ml.quality_service import predict_quality
@@ -2245,9 +2420,7 @@ async def compute_listing_quality_score_task(ctx: dict, listing_id: int) -> None
             if not listing:
                 return
             score = predict_quality(listing)
-            await db.execute(
-                sa_update(Listing).where(Listing.id == listing_id).values(quality_score=score)
-            )
+            await db.execute(sa_update(Listing).where(Listing.id == listing_id).values(quality_score=score))
             await db.commit()
         logger.info("[Worker] quality_score güncellendi | listing_id=%d score=%.4f", listing_id, score)
     except Exception as exc:
@@ -2262,18 +2435,22 @@ async def backfill_listing_quality_scores_task(ctx: dict) -> None:
     Batch 50 ilan — ML modeli yokken başlangıç doldurması için.
     """
     try:
-        from sqlalchemy import select, update as sa_update
+        from sqlalchemy import select
+        from sqlalchemy import update as sa_update
+
         from app.database import AsyncSessionLocal
         from app.models.listing import Listing
         from app.services.ml.quality_service import predict_quality
 
         async with AsyncSessionLocal() as db:
-            rows = (await db.scalars(
-                select(Listing)
-                .where(Listing.quality_score.is_(None), Listing.status != "deleted")
-                .order_by(Listing.id)
-                .limit(50)
-            )).all()
+            rows = (
+                await db.scalars(
+                    select(Listing)
+                    .where(Listing.quality_score.is_(None), Listing.status != "deleted")
+                    .order_by(Listing.id)
+                    .limit(50)
+                )
+            ).all()
 
             if not rows:
                 await _agent_ok(ctx, "backfill_listing_quality_scores_task")
@@ -2283,9 +2460,7 @@ async def backfill_listing_quality_scores_task(ctx: dict) -> None:
             for listing in rows:
                 try:
                     score = predict_quality(listing)
-                    await db.execute(
-                        sa_update(Listing).where(Listing.id == listing.id).values(quality_score=score)
-                    )
+                    await db.execute(sa_update(Listing).where(Listing.id == listing.id).values(quality_score=score))
                     count += 1
                 except Exception as e:
                     logger.warning("[Worker] backfill_quality_score: id=%d hata: %s", listing.id, e)
@@ -2307,10 +2482,12 @@ async def train_listing_quality_model_task(ctx: dict) -> None:
     Eğitim tamamlanınca tüm aktif ilanları yeni modelle yeniden skorlar (batch 200).
     """
     try:
+        from sqlalchemy import select
+        from sqlalchemy import update as sa_update
+
         from app.database import AsyncSessionLocal
-        from app.services.ml.quality_service import train_quality_model, predict_quality
         from app.models.listing import Listing
-        from sqlalchemy import select, update as sa_update
+        from app.services.ml.quality_service import predict_quality, train_quality_model
 
         async with AsyncSessionLocal() as db:
             n = await train_quality_model(db)
@@ -2325,21 +2502,21 @@ async def train_listing_quality_model_task(ctx: dict) -> None:
             offset = 0
             total = 0
             while True:
-                rows = (await db.scalars(
-                    select(Listing)
-                    .where(Listing.status != "deleted")
-                    .order_by(Listing.id)
-                    .limit(200)
-                    .offset(offset)
-                )).all()
+                rows = (
+                    await db.scalars(
+                        select(Listing)
+                        .where(Listing.status != "deleted")
+                        .order_by(Listing.id)
+                        .limit(200)
+                        .offset(offset)
+                    )
+                ).all()
                 if not rows:
                     break
                 for listing in rows:
                     try:
                         score = predict_quality(listing)
-                        await db.execute(
-                            sa_update(Listing).where(Listing.id == listing.id).values(quality_score=score)
-                        )
+                        await db.execute(sa_update(Listing).where(Listing.id == listing.id).values(quality_score=score))
                         total += 1
                     except Exception:
                         pass
@@ -2350,7 +2527,8 @@ async def train_listing_quality_model_task(ctx: dict) -> None:
 
         logger.info(
             "[Worker] train_listing_quality_model tamamlandı | eğitim=%d yeniden_skorlanan=%d",
-            n, total,
+            n,
+            total,
         )
         await _agent_ok(ctx, "train_listing_quality_model_task")
     except Exception as exc:
@@ -2366,7 +2544,10 @@ async def reembed_condition_listings_task(ctx: dict) -> None:
     Batch 30, her çalışmada bir sonraki sayfaya geçer (Redis cursor ile).
     """
     try:
-        from sqlalchemy import select, update as sa_update, text as _text
+        from sqlalchemy import select
+        from sqlalchemy import text as _text
+        from sqlalchemy import update as sa_update
+
         from app.database import AsyncSessionLocal
         from app.models.listing import Listing
         from app.services.ml.ml_service import generate_embedding
@@ -2380,16 +2561,18 @@ async def reembed_condition_listings_task(ctx: dict) -> None:
         last_id = int(last_id_raw) if last_id_raw else 0
 
         async with AsyncSessionLocal() as db:
-            rows = (await db.scalars(
-                select(Listing)
-                .where(
-                    Listing.condition.isnot(None),
-                    Listing.status != "deleted",
-                    Listing.id > last_id,
+            rows = (
+                await db.scalars(
+                    select(Listing)
+                    .where(
+                        Listing.condition.isnot(None),
+                        Listing.status != "deleted",
+                        Listing.id > last_id,
+                    )
+                    .order_by(Listing.id)
+                    .limit(BATCH)
                 )
-                .order_by(Listing.id)
-                .limit(BATCH)
-            )).all()
+            ).all()
 
             if not rows:
                 await redis.delete(CURSOR_KEY)
@@ -2403,16 +2586,16 @@ async def reembed_condition_listings_task(ctx: dict) -> None:
                     continue
                 try:
                     emb = generate_embedding(text)
-                    await db.execute(
-                        sa_update(Listing).where(Listing.id == listing.id).values(embedding=emb)
-                    )
+                    await db.execute(sa_update(Listing).where(Listing.id == listing.id).values(embedding=emb))
                     count += 1
                 except Exception as e:
                     logger.warning("[Worker] reembed_condition: id=%d hata: %s", listing.id, e)
 
             await db.commit()
             await redis.set(CURSOR_KEY, rows[-1].id, ex=7 * 24 * 3600)
-            logger.info("[Worker] reembed_condition_listings: %d ilan yeniden embed edildi | son_id=%d", count, rows[-1].id)
+            logger.info(
+                "[Worker] reembed_condition_listings: %d ilan yeniden embed edildi | son_id=%d", count, rows[-1].id
+            )
 
     except Exception as exc:
         logger.error("[Worker] reembed_condition_listings başarısız | %s", str(exc), exc_info=True)
@@ -2426,18 +2609,22 @@ async def backfill_listing_embeddings_task(ctx: dict) -> None:
     Batch 100 ilan — saatte 200 ilan, büyük deployment'larda 3 saat içinde tamamlanır.
     """
     try:
-        from sqlalchemy import select, update as sa_update
+        from sqlalchemy import select
+        from sqlalchemy import update as sa_update
+
         from app.database import AsyncSessionLocal
         from app.models.listing import Listing
         from app.services.ml.ml_service import generate_embedding
 
         async with AsyncSessionLocal() as db:
-            rows = (await db.scalars(
-                select(Listing)
-                .where(Listing.embedding.is_(None), Listing.status != "deleted")
-                .order_by(Listing.id)
-                .limit(100)
-            )).all()
+            rows = (
+                await db.scalars(
+                    select(Listing)
+                    .where(Listing.embedding.is_(None), Listing.status != "deleted")
+                    .order_by(Listing.id)
+                    .limit(100)
+                )
+            ).all()
 
             if not rows:
                 await _agent_ok(ctx, "backfill_listing_embeddings_task")
@@ -2450,9 +2637,7 @@ async def backfill_listing_embeddings_task(ctx: dict) -> None:
                     continue
                 try:
                     emb = generate_embedding(text)
-                    await db.execute(
-                        sa_update(Listing).where(Listing.id == listing.id).values(embedding=emb)
-                    )
+                    await db.execute(sa_update(Listing).where(Listing.id == listing.id).values(embedding=emb))
                     count += 1
                 except Exception as e:
                     logger.warning("[Worker] backfill_listing_embeddings: id=%d hata: %s", listing.id, e)
@@ -2469,6 +2654,7 @@ async def backfill_listing_embeddings_task(ctx: dict) -> None:
 
 # ── Task: Eski İmpressionları Temizle ────────────────────────────────────────
 
+
 async def cleanup_old_impressions_task(ctx: dict) -> None:
     """
     Her gün 05:00'da çalışır; 30 günden eski listing_impressions kayıtlarını 5.000'lik
@@ -2476,18 +2662,22 @@ async def cleanup_old_impressions_task(ctx: dict) -> None:
     """
     try:
         from sqlalchemy import text
+
         from app.database import AsyncSessionLocal
+
         total = 0
         async with AsyncSessionLocal() as db:
             while True:
-                result = await db.execute(text("""
+                result = await db.execute(
+                    text("""
                     DELETE FROM listing_impressions
                     WHERE (user_id, listing_id) IN (
                         SELECT user_id, listing_id FROM listing_impressions
                         WHERE seen_at < NOW() - INTERVAL '30 days'
                         LIMIT 5000
                     )
-                """))
+                """)
+                )
                 await db.commit()
                 total += result.rowcount
                 if result.rowcount == 0:
@@ -2503,27 +2693,35 @@ async def cleanup_old_impressions_task(ctx: dict) -> None:
 async def cleanup_stale_streams_task(ctx: dict) -> None:
     """Her 2 dk: LiveKit'te odası kapanmış ama DB'de is_live=True olan hayalet yayınları kapat."""
     try:
+        from datetime import datetime, timedelta, timezone
+
         import aiohttp
-        from datetime import datetime, timezone, timedelta
-        from sqlalchemy import select, or_, and_
+        from livekit.api.room_service import ListParticipantsRequest, ListRoomsRequest, RoomService
+        from sqlalchemy import and_, or_, select
+
+        from app.config import settings
         from app.database import AsyncSessionLocal
         from app.models.stream import LiveStream, StreamStatus
-        from app.config import settings
-        from livekit.api.room_service import RoomService, ListRoomsRequest, ListParticipantsRequest
 
-        cutoff = datetime.now(timezone.utc) - timedelta(minutes=3)
+        cutoff = datetime.now(UTC) - timedelta(minutes=3)
 
         async with AsyncSessionLocal() as db:
             # is_live=True normal durum; status='live' AND is_live=False webhook eksikliği nedeniyle oluşabilir
-            streams = (await db.execute(
-                select(LiveStream).where(
-                    LiveStream.started_at <= cutoff,
-                    or_(
-                        LiveStream.is_live == True,  # noqa: E712
-                        LiveStream.status == StreamStatus.LIVE,
-                    ),
+            streams = (
+                (
+                    await db.execute(
+                        select(LiveStream).where(
+                            LiveStream.started_at <= cutoff,
+                            or_(
+                                LiveStream.is_live == True,
+                                LiveStream.status == StreamStatus.LIVE,
+                            ),
+                        )
+                    )
                 )
-            )).scalars().all()
+                .scalars()
+                .all()
+            )
 
             if not streams:
                 await _agent_ok(ctx, "cleanup_stale_streams_task")
@@ -2531,12 +2729,14 @@ async def cleanup_stale_streams_task(ctx: dict) -> None:
 
             try:
                 from app.services.livekit_service import lk_list_all_rooms_with_participants as _lk_rooms_p
+
                 active_rooms = await _lk_rooms_p()
             except Exception as lk_exc:
                 logger.warning("[Worker] Stale stream cleanup: LiveKit API erişilemedi | %s", lk_exc)
                 return
 
             from app.use_cases.streams.commands.force_close_stream import force_close_stream as _close_stream
+
             for stream in streams:
                 num_participants = active_rooms.get(stream.room_name)
                 # Oda yok VEYA boş → kapat
@@ -2547,16 +2747,14 @@ async def cleanup_stale_streams_task(ctx: dict) -> None:
                     should_close = False
                     try:
                         node = await orchestrator.allocate_node(ServiceType.MEDIA)
-                        async with aiohttp.ClientSession(
-                            timeout=aiohttp.ClientTimeout(total=4)
-                        ) as _sess:
+                        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4)) as _sess:
                             svc = RoomService(
-                                _sess, node["livekit_url"],
-                                settings.livekit_api_key, settings.livekit_api_secret,
+                                _sess,
+                                node["livekit_url"],
+                                settings.livekit_api_key,
+                                settings.livekit_api_secret,
                             )
-                            part_res = await svc.list_participants(
-                                ListParticipantsRequest(room=stream.room_name)
-                            )
+                            part_res = await svc.list_participants(ListParticipantsRequest(room=stream.room_name))
                         host_identity = str(stream.host_id)
                         host_present = any(p.identity == host_identity for p in part_res.participants)
                         should_close = not host_present
@@ -2566,13 +2764,16 @@ async def cleanup_stale_streams_task(ctx: dict) -> None:
 
                 if should_close:
                     elapsed = int(
-                        (datetime.now(timezone.utc) - stream.started_at.replace(tzinfo=timezone.utc)).total_seconds() // 60
+                        (datetime.now(UTC) - stream.started_at.replace(tzinfo=UTC)).total_seconds() // 60
                         if stream.started_at.tzinfo is None
-                        else (datetime.now(timezone.utc) - stream.started_at).total_seconds() // 60
+                        else (datetime.now(UTC) - stream.started_at).total_seconds() // 60
                     )
                     logger.warning(
                         "[Worker] Hayalet yayın kapatılıyor | stream_id=%s room=%s participants=%s elapsed=%d dk",
-                        stream.id, stream.room_name, num_participants, elapsed,
+                        stream.id,
+                        stream.room_name,
+                        num_participants,
+                        elapsed,
                     )
                     await _close_stream(db, stream.room_name)
 
@@ -2594,9 +2795,9 @@ async def auto_close_stream_if_host_absent_task(
     Restart-safe: ARQ job Redis'te saklandığı için VPS yeniden başlasa bile çalışır.
     """
     try:
-        from app.utils.redis_client import get_redis
         from app.database import AsyncSessionLocal
         from app.use_cases.streams.commands.force_close_stream import force_close_stream
+        from app.utils.redis_client import get_redis
 
         redis = await get_redis()
         reconnect_raw = await redis.get(f"live:host_reconnect:{stream_id}")
@@ -2609,11 +2810,13 @@ async def auto_close_stream_if_host_absent_task(
 
         async with AsyncSessionLocal() as db:
             from sqlalchemy import select
+
             from app.models.stream import LiveStream
+
             result = await db.execute(
                 select(LiveStream).where(
                     LiveStream.id == stream_id,
-                    LiveStream.is_live == True,  # noqa: E712
+                    LiveStream.is_live == True,
                 )
             )
             if not result.scalar_one_or_none():
@@ -2627,7 +2830,9 @@ async def auto_close_stream_if_host_absent_task(
     except Exception as exc:
         logger.error(
             "[Worker] auto_close_stream_if_host_absent hatası | stream_id=%s | %s",
-            stream_id, exc, exc_info=True,
+            stream_id,
+            exc,
+            exc_info=True,
         )
         capture_exception(exc)
         raise
@@ -2639,18 +2844,22 @@ async def invite_timeout_task(ctx: dict, call_id: int, invitee_id: int, particip
     ve daveti başlatana WS call_participant_timeout mesajı gönderir.
     """
     try:
+        from datetime import datetime, timezone
+
+        from sqlalchemy import select
+
+        from app.constants import ws_types
         from app.database import AsyncSessionLocal
         from app.models.call import CallParticipant
         from app.models.user import User
-        from sqlalchemy import select
-        from app.utils.call_redis import release_invite_lock
         from app.services.call_ws import send_to_user
-        from app.constants import ws_types
-        from datetime import datetime, timezone
+        from app.utils.call_redis import release_invite_lock
 
         logger.info(
             "[CALL_GROUP][TIMEOUT] invite_timeout_task ENTER | call_id=%d invitee=%d cp_id=%d",
-            call_id, invitee_id, participant_id,
+            call_id,
+            invitee_id,
+            participant_id,
         )
 
         async with AsyncSessionLocal() as db:
@@ -2671,7 +2880,7 @@ async def invite_timeout_task(ctx: dict, call_id: int, invitee_id: int, particip
 
             invited_by = cp.invited_by
             cp.status = "timeout"
-            cp.left_at = datetime.now(timezone.utc)
+            cp.left_at = datetime.now(UTC)
             await db.commit()
 
             await release_invite_lock(call_id, invitee_id)
@@ -2680,22 +2889,30 @@ async def invite_timeout_task(ctx: dict, call_id: int, invitee_id: int, particip
             username = invitee.username if invitee else str(invitee_id)
 
             if invited_by:
-                await send_to_user(invited_by, {
-                    "type": ws_types.CALL_PARTICIPANT_TIMEOUT,
-                    "call_id": call_id,
-                    "user_id": invitee_id,
-                    "username": username,
-                })
+                await send_to_user(
+                    invited_by,
+                    {
+                        "type": ws_types.CALL_PARTICIPANT_TIMEOUT,
+                        "call_id": call_id,
+                        "user_id": invitee_id,
+                        "username": username,
+                    },
+                )
 
             logger.info(
                 "[CALL_GROUP][TIMEOUT] invite_timeout_task DONE | call_id=%d invitee=%d invited_by=%s",
-                call_id, invitee_id, invited_by,
+                call_id,
+                invitee_id,
+                invited_by,
             )
 
     except Exception as exc:
         logger.error(
             "[CALL_GROUP][TIMEOUT] invite_timeout_task ERROR | call_id=%d invitee=%d | %s",
-            call_id, invitee_id, exc, exc_info=True,
+            call_id,
+            invitee_id,
+            exc,
+            exc_info=True,
         )
         capture_exception(exc)
         raise
@@ -2703,20 +2920,22 @@ async def invite_timeout_task(ctx: dict, call_id: int, invitee_id: int, particip
 
 async def delayed_call_timeout_task(ctx: dict, call_id: int, caller_id: int, callee_id: int) -> None:
     """
-    POST /start ile başlayan ancak 35-40sn içinde 'accept', 'reject', 'end' 
+    POST /start ile başlayan ancak 35-40sn içinde 'accept', 'reject', 'end'
     olmayan aramaları (calling) timeout edip missed'e çeker.
     Localized bildirim gönderir.
     """
     try:
+        from datetime import datetime, timezone
+
+        from sqlalchemy import select
+
+        from app.core.ws_manager import ws_manager
         from app.database import AsyncSessionLocal
         from app.models.call import Call
-        from app.models.user import User
         from app.models.notification import Notification
-        from sqlalchemy import select
-        from app.core.ws_manager import ws_manager
-        from datetime import datetime, timezone
-        from app.utils.i18n import _get_t, get_locale
+        from app.models.user import User
         from app.services.firebase_service import send_push
+        from app.utils.i18n import _get_t, get_locale
 
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(Call).where(Call.id == call_id))
@@ -2725,7 +2944,8 @@ async def delayed_call_timeout_task(ctx: dict, call_id: int, caller_id: int, cal
             if not call or call.status != "calling":
                 logger.info(
                     "[CALL_PROCESS][END] delayed_call_timeout_task SKIPPED | call_id=%d status=%s (already resolved)",
-                    call_id, call.status if call else "NOT_FOUND"
+                    call_id,
+                    call.status if call else "NOT_FOUND",
                 )
                 return  # Zaten kabul edilmiş veya sonlanmış
 
@@ -2733,10 +2953,13 @@ async def delayed_call_timeout_task(ctx: dict, call_id: int, caller_id: int, cal
             room_lk_url = call.livekit_url
             logger.info(
                 "[CALL_PROCESS][END] delayed_call_timeout_task FIRING | call_id=%d caller_id=%d callee_id=%d room=%s",
-                call_id, caller_id, callee_id, room_name
+                call_id,
+                caller_id,
+                callee_id,
+                room_name,
             )
             call.status = "missed"
-            call.ended_at = datetime.now(timezone.utc)
+            call.ended_at = datetime.now(UTC)
 
             # Kullanıcıları getir
             caller = await db.get(User, caller_id)
@@ -2761,34 +2984,41 @@ async def delayed_call_timeout_task(ctx: dict, call_id: int, caller_id: int, cal
                     body = body_raw
 
                 # DB'ye bildirim kaydet
-                n = Notification(
-                    user_id=callee.id,
-                    type="call_missed",
-                    title=title,
-                    body=body,
-                    related_id=caller.id
-                )
+                n = Notification(user_id=callee.id, type="call_missed", title=title, body=body, related_id=caller.id)
                 db.add(n)
 
             await db.commit()
 
             try:
                 from app.utils.call_redis import clear_call_redis as _clear_redis
+
                 await _clear_redis(call_id)
             except Exception as _re:
-                logger.warning("[CALL_PROCESS][ARQ] delayed_call_timeout_task: clear_call_redis FAILED | call_id=%d %s", call_id, _re)
+                logger.warning(
+                    "[CALL_PROCESS][ARQ] delayed_call_timeout_task: clear_call_redis FAILED | call_id=%d %s",
+                    call_id,
+                    _re,
+                )
 
             try:
                 from app.services.call_presence import clear_presence as _clear_presence
+
                 await _clear_presence(caller_id)
                 await _clear_presence(callee_id)
             except Exception as _pe:
-                logger.warning("[CALL_PROCESS][ARQ] delayed_call_timeout_task: clear_presence FAILED | call_id=%d %s", call_id, _pe)
+                logger.warning(
+                    "[CALL_PROCESS][ARQ] delayed_call_timeout_task: clear_presence FAILED | call_id=%d %s", call_id, _pe
+                )
 
             # İki tarafa da missed event'i at
             await ws_manager.publish("dm_broadcast", f"dm:{caller_id}", {"type": "call_missed", "call_id": call_id})
             await ws_manager.publish("dm_broadcast", f"dm:{callee_id}", {"type": "call_missed", "call_id": call_id})
-            logger.info("[CALL_PROCESS][ARQ] delayed_call_timeout_task: WS call_missed sent | caller=%d callee=%d call_id=%d", caller_id, callee_id, call_id)
+            logger.info(
+                "[CALL_PROCESS][ARQ] delayed_call_timeout_task: WS call_missed sent | caller=%d callee=%d call_id=%d",
+                caller_id,
+                callee_id,
+                call_id,
+            )
 
             # Push bildirimi — title/body her zaman tanımlı, güvenli
             if caller and callee and callee.fcm_token:
@@ -2797,24 +3027,37 @@ async def delayed_call_timeout_task(ctx: dict, call_id: int, caller_id: int, cal
                     title=title,
                     body=body,
                     notif_type="call_missed",
-                    extra_data={"caller_username": caller.username, "related_id": str(caller.id), "call_id": str(call_id)}
+                    extra_data={
+                        "caller_username": caller.username,
+                        "related_id": str(caller.id),
+                        "call_id": str(call_id),
+                    },
                 )
 
             # LK oda sil — timeout-missed çağrılar cleanup_ghost_calls'a düşmez
             # (o task status=calling/active arar; biz zaten missed'e çektik).
             # Room silinmezse LK'da ghost oda birikir.
-            logger.info("[CALL_PROCESS][END] delayed_call_timeout_task: deleting LK room | room=%s call_id=%d", room_name, call_id)
+            logger.info(
+                "[CALL_PROCESS][END] delayed_call_timeout_task: deleting LK room | room=%s call_id=%d",
+                room_name,
+                call_id,
+            )
             from app.services.livekit_service import lk_broadcast_delete as _lk_del
+
             await _lk_del(room_name, livekit_url=room_lk_url)
 
             logger.info(
                 "[CALL_PROCESS][END] delayed_call_timeout_task DONE | call_id=%d status=missed room=%s",
-                call_id, room_name
+                call_id,
+                room_name,
             )
 
     except Exception as exc:
-        logger.error(f"[CALL_PROCESS][END] delayed_call_timeout_task ERROR | call_id={call_id} err={exc}", exc_info=True)
+        logger.error(
+            f"[CALL_PROCESS][END] delayed_call_timeout_task ERROR | call_id={call_id} err={exc}", exc_info=True
+        )
         from sentry_sdk import capture_exception
+
         capture_exception(exc)
         raise
 
@@ -2826,16 +3069,18 @@ async def cleanup_ghost_calls_task(ctx: dict) -> None:
     """
     logger.info("[CALL_PROCESS][END] cleanup_ghost_calls_task START")
     try:
-        from app.database import AsyncSessionLocal
-        from app.core.ws_manager import ws_manager
-        from app.models.call import Call
-        from sqlalchemy import select, or_
-        from datetime import datetime, timezone, timedelta
-        import aiohttp
-        from livekit.api.room_service import RoomService, ListRoomsRequest
-        from app.config import settings
+        from datetime import datetime, timedelta, timezone
 
-        now = datetime.now(timezone.utc)
+        import aiohttp
+        from livekit.api.room_service import ListRoomsRequest, RoomService
+        from sqlalchemy import or_, select
+
+        from app.config import settings
+        from app.core.ws_manager import ws_manager
+        from app.database import AsyncSessionLocal
+        from app.models.call import Call
+
+        now = datetime.now(UTC)
         calling_threshold = now - timedelta(minutes=5)
         active_threshold = now - timedelta(hours=1)
 
@@ -2844,7 +3089,7 @@ async def cleanup_ghost_calls_task(ctx: dict) -> None:
                 select(Call).where(
                     or_(
                         (Call.status == "calling") & (Call.started_at < calling_threshold),
-                        (Call.status == "active") & (Call.started_at < active_threshold)
+                        (Call.status == "active") & (Call.started_at < active_threshold),
                     )
                 )
             )
@@ -2862,6 +3107,7 @@ async def cleanup_ghost_calls_task(ctx: dict) -> None:
             lk_rooms: set[str] | None = None
             try:
                 from app.services.livekit_service import lk_list_all_rooms as _lk_list
+
                 lk_rooms = await _lk_list()
             except Exception as e:
                 logger.error("LiveKit lk_list_all_rooms failed in cleanup_ghost_calls_task: %s", e)
@@ -2884,9 +3130,18 @@ async def cleanup_ghost_calls_task(ctx: dict) -> None:
                         logger.warning("[CALL_PROCESS][GHOST] clear_presence FAILED call_id=%d %s", call.id, _gpe)
                     # FIX: WS bildirimi — kullanıcılar ekranda takılı kalmasın
                     try:
-                        await ws_manager.publish("dm_broadcast", f"dm:{call.caller_id}", {"type": "call_missed", "call_id": call.id})
-                        await ws_manager.publish("dm_broadcast", f"dm:{call.callee_id}", {"type": "call_missed", "call_id": call.id})
-                        logger.info("[CALL_PROCESS][GHOST] WS call_missed sent | caller=%d callee=%d call_id=%d", call.caller_id, call.callee_id, call.id)
+                        await ws_manager.publish(
+                            "dm_broadcast", f"dm:{call.caller_id}", {"type": "call_missed", "call_id": call.id}
+                        )
+                        await ws_manager.publish(
+                            "dm_broadcast", f"dm:{call.callee_id}", {"type": "call_missed", "call_id": call.id}
+                        )
+                        logger.info(
+                            "[CALL_PROCESS][GHOST] WS call_missed sent | caller=%d callee=%d call_id=%d",
+                            call.caller_id,
+                            call.callee_id,
+                            call.id,
+                        )
                     except Exception as ws_err:
                         logger.warning("Ghost call WS notify failed for %d: %s", call.id, ws_err)
 
@@ -2907,9 +3162,18 @@ async def cleanup_ghost_calls_task(ctx: dict) -> None:
                             logger.warning("[CALL_PROCESS][GHOST] clear_presence FAILED call_id=%d %s", call.id, _gpe)
                         # FIX: WS bildirimi
                         try:
-                            await ws_manager.publish("dm_broadcast", f"dm:{call.caller_id}", {"type": "call_ended", "call_id": call.id})
-                            await ws_manager.publish("dm_broadcast", f"dm:{call.callee_id}", {"type": "call_ended", "call_id": call.id})
-                            logger.info("[CALL_PROCESS][GHOST] WS call_ended sent | caller=%d callee=%d call_id=%d", call.caller_id, call.callee_id, call.id)
+                            await ws_manager.publish(
+                                "dm_broadcast", f"dm:{call.caller_id}", {"type": "call_ended", "call_id": call.id}
+                            )
+                            await ws_manager.publish(
+                                "dm_broadcast", f"dm:{call.callee_id}", {"type": "call_ended", "call_id": call.id}
+                            )
+                            logger.info(
+                                "[CALL_PROCESS][GHOST] WS call_ended sent | caller=%d callee=%d call_id=%d",
+                                call.caller_id,
+                                call.callee_id,
+                                call.id,
+                            )
                         except Exception as ws_err:
                             logger.warning("Ghost call WS notify failed for %d: %s", call.id, ws_err)
 
@@ -2917,6 +3181,7 @@ async def cleanup_ghost_calls_task(ctx: dict) -> None:
 
             # Ghost call room'larını tüm LK node'larından sil
             from app.services.livekit_service import lk_broadcast_delete as _lk_del_ghost
+
             for room_name in rooms_to_delete:
                 await _lk_del_ghost(room_name)
 
@@ -2925,8 +3190,10 @@ async def cleanup_ghost_calls_task(ctx: dict) -> None:
     except Exception as exc:
         logger.error("[CALL_PROCESS][END] cleanup_ghost_calls_task ERROR | %s", exc, exc_info=True)
         from sentry_sdk import capture_exception
+
         capture_exception(exc)
         raise
+
 
 # apns_feedback_cleanup_task silindi.
 # Apple legacy binary APNs Feedback Service (feedback.push.apple.com:2196) Kasım 2020'de kapatıldı.
@@ -2940,10 +3207,11 @@ async def delayed_close_stream_task(ctx: dict, room_name: str) -> None:
     Restart-safe: ARQ job Redis'te saklandığı için VPS yeniden başlasa bile çalışır.
     """
     try:
-        from app.database import AsyncSessionLocal
-        from app.use_cases.streams.commands.force_close_stream import force_close_stream
-        from app.models.stream import LiveStream
         from sqlalchemy import select
+
+        from app.database import AsyncSessionLocal
+        from app.models.stream import LiveStream
+        from app.use_cases.streams.commands.force_close_stream import force_close_stream
 
         # 1. DB-first: yetkili kayıt yoksa zaten kapatılmış
         try:
@@ -2951,7 +3219,7 @@ async def delayed_close_stream_task(ctx: dict, room_name: str) -> None:
                 result = await db.execute(
                     select(LiveStream).where(
                         LiveStream.room_name == room_name,
-                        LiveStream.is_live == True,  # noqa: E712
+                        LiveStream.is_live == True,
                     )
                 )
                 stream = result.scalar_one_or_none()
@@ -2971,17 +3239,23 @@ async def delayed_close_stream_task(ctx: dict, room_name: str) -> None:
         # 2. Yalnızca yetkili node'a hedefli sorgu — Redis/edge:metrics bağımlılığı yok
         try:
             import aiohttp
-            from livekit.api.room_service import RoomService, ListRoomsRequest as _LRR
+            from livekit.api.room_service import ListRoomsRequest as _LRR
+            from livekit.api.room_service import RoomService
+
             _timeout = aiohttp.ClientTimeout(total=5.0)
             async with aiohttp.ClientSession(timeout=_timeout) as session:
                 svc = RoomService(session, auth_url, settings.livekit_api_key, settings.livekit_api_secret)
                 res = await svc.list_rooms(_LRR(names=[room_name]))
                 if any(r.name == room_name for r in res.rooms):
-                    logger.info("[Worker] LiveKit odası hâlâ aktif, kapatma iptal | room=%s url=%s", room_name, auth_url)
+                    logger.info(
+                        "[Worker] LiveKit odası hâlâ aktif, kapatma iptal | room=%s url=%s", room_name, auth_url
+                    )
                     return
         except Exception as exc:
             # Fail-safe: yetkili node'a erişilemedi → aktif yayını kapatma
-            logger.warning("[Worker] Yetkili node erişilemedi, fail-safe → kapatma iptal | room=%s | %s", room_name, exc)
+            logger.warning(
+                "[Worker] Yetkili node erişilemedi, fail-safe → kapatma iptal | room=%s | %s", room_name, exc
+            )
             return
 
         # 3. Yetkili node'da oda yok → kapat
@@ -2991,7 +3265,9 @@ async def delayed_close_stream_task(ctx: dict, room_name: str) -> None:
     except Exception as exc:
         logger.error(
             "[Worker] delayed_close_stream_task hatası | room=%s | %s",
-            room_name, exc, exc_info=True,
+            room_name,
+            exc,
+            exc_info=True,
         )
         capture_exception(exc)
         raise
@@ -3011,11 +3287,13 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
       5. pref_key="stream_started" kontrolü push_notification içinde yapılır
     """
     import asyncio as _asyncio
+
     from sqlalchemy import text as sa_text
+
     from app.database import AsyncSessionLocal
-    from app.models.stream import LiveStream
     from app.models.auction import Auction
     from app.models.listing import Listing
+    from app.models.stream import LiveStream
     from app.routers.notifications import push_notification
 
     COSINE_THRESHOLD = 0.40
@@ -3026,6 +3304,7 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
         async with AsyncSessionLocal() as db:
             # ── 1. Yayını getir ───────────────────────────────────────────────
             from sqlalchemy import select
+
             stream = await db.scalar(select(LiveStream).where(LiveStream.id == stream_id))
             if stream is None:
                 logger.warning("[SmartAlert] stream_id=%s bulunamadı, atlanıyor.", stream_id)
@@ -3038,10 +3317,12 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
 
             # ── 2. Aktif auction + listing çek (opsiyonel) ───────────────────
             auction = await db.scalar(
-                select(Auction).where(
+                select(Auction)
+                .where(
                     Auction.stream_id == stream_id,
                     Auction.status == "active",
-                ).order_by(Auction.id.desc())
+                )
+                .order_by(Auction.id.desc())
             )
 
             listing_embedding: list | None = None
@@ -3051,17 +3332,14 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
             if auction:
                 start_price = auction.start_price
                 if auction.listing_id:
-                    listing = await db.scalar(
-                        select(Listing).where(Listing.id == auction.listing_id)
-                    )
+                    listing = await db.scalar(select(Listing).where(Listing.id == auction.listing_id))
                     if listing:
                         listing_embedding = listing.embedding
                         listing_title = listing.title
 
             # ── 3. Kullanıcıları çek ─────────────────────────────────────────
             budget_clause = (
-                "AND (u.max_budget IS NULL OR u.max_budget * 1.2 >= :start_price)"
-                if start_price is not None else ""
+                "AND (u.max_budget IS NULL OR u.max_budget * 1.2 >= :start_price)" if start_price is not None else ""
             )
             params: dict = {"host_id": host_id, "lim": MAX_USERS}
 
@@ -3072,7 +3350,8 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
                 params["threshold"] = COSINE_THRESHOLD
                 if start_price is not None:
                     params["start_price"] = start_price
-                rows = await db.execute(sa_text(f"""
+                rows = await db.execute(
+                    sa_text(f"""
                     SELECT u.id, u.fcm_token, u.notification_prefs, u.username
                     FROM users u
                     WHERE u.status = 'active'
@@ -3087,13 +3366,16 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
                       {budget_clause}
                     ORDER BY u.preference_embedding <=> CAST(:vec AS vector) ASC
                     LIMIT :lim
-                """), params)
+                """),
+                    params,
+                )
             else:
                 # Fallback: kategori ilgisine göre kullanıcılar
                 if start_price is not None:
                     params["start_price"] = start_price
                 params["category"] = stream_category
-                rows = await db.execute(sa_text(f"""
+                rows = await db.execute(
+                    sa_text(f"""
                     SELECT u.id, u.fcm_token, u.notification_prefs, u.username
                     FROM users u
                     INNER JOIN user_interests ui
@@ -3108,7 +3390,9 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
                       {budget_clause}
                     ORDER BY ui.score DESC
                     LIMIT :lim
-                """), params)
+                """),
+                    params,
+                )
 
             users = rows.fetchall()
 
@@ -3116,8 +3400,7 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
             logger.info("[SmartAlert] stream_id=%s için uygun kullanıcı bulunamadı.", stream_id)
             return
 
-        logger.info("[SmartAlert] stream_id=%s → %d kullanıcıya bildirim gönderiliyor.",
-                    stream_id, len(users))
+        logger.info("[SmartAlert] stream_id=%s → %d kullanıcıya bildirim gönderiliyor.", stream_id, len(users))
 
         # ── 4. Kişiselleştirilmiş bildirim metni ─────────────────────────────
         display_title = listing_title or stream_title
@@ -3134,7 +3417,7 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
                         "i18n": {"title_key": "notifSmartAuctionAlert"},
                         "body": notif_body,
                         "related_id": stream_id,
-                        "stream_id": stream_id,       # FCM data: deep link için
+                        "stream_id": stream_id,  # FCM data: deep link için
                         "sender_image_url": thumbnail or "",
                     },
                     pref_key="smart_alert",
@@ -3143,15 +3426,15 @@ async def send_smart_auction_alerts(ctx: dict, stream_id: int) -> None:
                 logger.warning("[SmartAlert] user_id=%s bildirim hatası: %s", user_row.id, e)
 
         for i in range(0, len(users), BATCH_SIZE):
-            batch = users[i: i + BATCH_SIZE]
+            batch = users[i : i + BATCH_SIZE]
             await _asyncio.gather(*[_notify(u) for u in batch])
 
-        logger.info("[SmartAlert] stream_id=%s bildirim tamamlandı | gönderilen=%d",
-                    stream_id, len(users))
+        logger.info("[SmartAlert] stream_id=%s bildirim tamamlandı | gönderilen=%d", stream_id, len(users))
 
     except Exception as exc:
-        logger.error("[Worker] send_smart_auction_alerts başarısız | stream_id=%s | %s",
-                     stream_id, str(exc), exc_info=True)
+        logger.error(
+            "[Worker] send_smart_auction_alerts başarısız | stream_id=%s | %s", stream_id, str(exc), exc_info=True
+        )
         capture_exception(exc)
         raise
 
@@ -3188,10 +3471,10 @@ async def compute_seller_badges_task(ctx: dict) -> None:
         # Dinamik eşikler: p75 conv_rate + p50 total — Python'da hesapla (tek CH sorgusu)
         rows = result.result_rows
         if rows:
-            convs  = sorted(r[1] / r[2] for r in rows if r[2] > 0)
+            convs = sorted(r[1] / r[2] for r in rows if r[2] > 0)
             totals = sorted(int(r[2]) for r in rows)
             trusted_threshold = max(convs[int(len(convs) * 0.75)], 0.50)
-            active_threshold  = max(totals[len(totals) // 2], 3)
+            active_threshold = max(totals[len(totals) // 2], 3)
         else:
             trusted_threshold, active_threshold = 0.65, 5
 
@@ -3232,11 +3515,13 @@ async def compute_trending_categories_task(ctx: dict) -> None:
         # user_events'te item_type='listing' olan auction_won event'lerini kategoriye göre say
         # listing kategorisini bilmediğimiz için feed_analytics'teki stream_category alanını kullanıyoruz
         # Alternatif: PostgreSQL'den son 7/14 günün auction kazanma sayısını kategori bazlı çekelim
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text as sql_text
 
+        from app.database import AsyncSessionLocal
+
         async with AsyncSessionLocal() as db:
-            rows = await db.execute(sql_text("""
+            rows = await db.execute(
+                sql_text("""
                 WITH
                     recent AS (
                         SELECT s.category, COUNT(*) AS cnt
@@ -3262,19 +3547,22 @@ async def compute_trending_categories_task(ctx: dict) -> None:
                 LEFT JOIN prev p ON p.category = r.category
                 WHERE r.cnt >= 1
                   AND (p.cnt IS NULL OR r.cnt > p.cnt * 1.1)
-            """))
+            """)
+            )
             trending = [row[0] for row in rows.fetchall()]
 
             # Fallback: auction verisi yoksa en çok active listing'e sahip top-3 kategoriyi al
             if not trending:
-                fallback_rows = await db.execute(sql_text("""
+                fallback_rows = await db.execute(
+                    sql_text("""
                     SELECT category, COUNT(*) AS cnt
                     FROM listings
                     WHERE status = 'active' AND category IS NOT NULL
                     GROUP BY category
                     ORDER BY cnt DESC
                     LIMIT 3
-                """))
+                """)
+                )
                 trending = [row[0] for row in fallback_rows.fetchall()]
 
         # Per-listing trending: ağırlıklı engagement skoru + zaman çürümesi
@@ -3309,17 +3597,23 @@ async def compute_trending_categories_task(ctx: dict) -> None:
 
                 if ch_signals:
                     import math
+
+                    from sqlalchemy import text as sql_text
+
                     # PostgreSQL'den son 48s like sayılarını çek
                     from app.database import AsyncSessionLocal
-                    from sqlalchemy import text as sql_text
+
                     async with AsyncSessionLocal() as db:
-                        like_rows = await db.execute(sql_text("""
+                        like_rows = await db.execute(
+                            sql_text("""
                             SELECT listing_id, COUNT(*) AS cnt
                             FROM listing_likes
                             WHERE created_at >= NOW() - INTERVAL '48 hours'
                               AND listing_id = ANY(:ids)
                             GROUP BY listing_id
-                        """), {"ids": list(ch_signals.keys())})
+                        """),
+                            {"ids": list(ch_signals.keys())},
+                        )
                         like_map: dict[int, int] = {row[0]: row[1] for row in like_rows.fetchall()}
 
                     scores: dict[int, float] = {}
@@ -3355,7 +3649,9 @@ async def compute_trending_categories_task(ctx: dict) -> None:
         pipe.expire(lkey, 21_600)  # 6 saat
 
         await pipe.execute()
-        logger.info("[Worker] compute_trending_categories_task | cats=%s listings=%d", trending, len(trending_listing_ids))
+        logger.info(
+            "[Worker] compute_trending_categories_task | cats=%s listings=%d", trending, len(trending_listing_ids)
+        )
         await _agent_ok(ctx, "compute_trending_categories_task")
     except Exception as exc:
         logger.error("[Worker] compute_trending_categories_task başarısız | %s", exc, exc_info=True)
@@ -3370,8 +3666,10 @@ async def send_budget_match_notifications_task(ctx: dict, listing_id: int) -> No
     (embedding worker'ının çalışması için yeterli süre tanınır).
     """
     try:
+        from sqlalchemy import select
+        from sqlalchemy import text as sql_text
+
         from app.database import AsyncSessionLocal
-        from sqlalchemy import select, text as sql_text
         from app.models.listing import Listing
 
         async with AsyncSessionLocal() as db:
@@ -3414,8 +3712,9 @@ async def send_budget_match_notifications_task(ctx: dict, listing_id: int) -> No
         if not recipient_ids:
             return
 
-        from app.routers.notifications import push_notification
         import asyncio as _asyncio
+
+        from app.routers.notifications import push_notification
 
         async def _notify(uid: int) -> None:
             try:
@@ -3436,7 +3735,7 @@ async def send_budget_match_notifications_task(ctx: dict, listing_id: int) -> No
                 pass
 
         for i in range(0, len(recipient_ids), 20):
-            await _asyncio.gather(*[_notify(uid) for uid in recipient_ids[i:i + 20]])
+            await _asyncio.gather(*[_notify(uid) for uid in recipient_ids[i : i + 20]])
 
         logger.info("[BudgetMatch] listing_id=%s → %d kullanıcıya bildirim", listing_id, len(recipient_ids))
     except Exception as exc:
@@ -3453,6 +3752,7 @@ async def calculate_user_budgets_task(ctx: dict) -> None:
     """
     try:
         from app.services.analytics_processor import calculate_user_budgets
+
         updated = await calculate_user_budgets()
         logger.info("[Worker] calculate_user_budgets_task tamamlandı | güncellenen=%d", updated)
         await _agent_ok(ctx, "calculate_user_budgets_task")
@@ -3470,6 +3770,7 @@ async def sync_ad_campaigns_task(ctx: dict) -> None:
     """
     try:
         from app.services.ad_service import load_active_campaigns_to_redis
+
         count = await load_active_campaigns_to_redis()
         logger.info("[Worker] sync_ad_campaigns_task tamamlandı | kampanya=%d", count)
         await _agent_ok(ctx, "sync_ad_campaigns_task")
@@ -3485,6 +3786,7 @@ async def train_swipe_live_als_task(ctx: dict) -> None:
     """
     try:
         from app.services.ml.swipe_live_ml import train_swipe_live_als
+
         await train_swipe_live_als()
         logger.info("[Worker] train_swipe_live_als_task tamamlandı")
         await _agent_ok(ctx, "train_swipe_live_als_task")
@@ -3503,6 +3805,7 @@ async def train_feed_als_task(ctx: dict) -> None:
     """
     try:
         from app.services.ml.feed_als_ml import train_feed_als
+
         await train_feed_als()
         logger.info("[Worker] train_feed_als_task tamamlandı")
         await _agent_ok(ctx, "train_feed_als_task")
@@ -3522,15 +3825,16 @@ async def _catchup_ml_pipeline_if_missed(ctx: dict) -> None:
     _THRESHOLD_DAYS = 7
     _PIPELINE_JOB_KEY = "run_ml_training_pipeline_task"
     try:
-        from datetime import datetime, timezone, timedelta
-        from app.utils.redis_client import get_redis
+        from datetime import datetime, timedelta, timezone
+
         from app.core.task_queue import get_pool
+        from app.utils.redis_client import get_redis
 
         redis = await get_redis()
         raw = await redis.hget("teqlif:agent:job_ok", _PIPELINE_JOB_KEY)
         if raw:
             last_ok = datetime.fromisoformat(raw if isinstance(raw, str) else raw.decode())
-            age = datetime.now(timezone.utc) - last_ok
+            age = datetime.now(UTC) - last_ok
             if age <= timedelta(days=_THRESHOLD_DAYS):
                 return  # Son çalışma taze, catch-up gerekmez
 
@@ -3543,9 +3847,9 @@ async def _catchup_ml_pipeline_if_missed(ctx: dict) -> None:
         await pool.enqueue_job("run_ml_training_pipeline_task")
         logger.warning(
             "[Catchup] ML pipeline %s gündür çalışmamış — catch-up kuyruğa eklendi",
-            raw and (datetime.now(timezone.utc) - datetime.fromisoformat(
-                raw if isinstance(raw, str) else raw.decode()
-            )).days or "?",
+            raw
+            and (datetime.now(UTC) - datetime.fromisoformat(raw if isinstance(raw, str) else raw.decode())).days
+            or "?",
         )
     except Exception as exc:
         logger.warning("[Catchup] ML pipeline catch-up kontrolü başarısız: %s", exc)
@@ -3561,6 +3865,7 @@ async def run_ml_training_pipeline_task(ctx: dict) -> None:
     Dağıtık kilit (lock:ml:run_ml_training_pipeline) ile aynı anda tek örnek çalışır.
     """
     from app.utils.redis_client import get_redis
+
     _pipeline_lock = "lock:ml:run_ml_training_pipeline"
     _pipeline_lock_ttl = 21_600  # 6 saat — tam pipeline süresi
     _redis = await get_redis()
@@ -3581,6 +3886,7 @@ async def _do_ml_training_pipeline(ctx: dict) -> None:
     # ── 1. SwipeLive ALS ──────────────────────────────────────────────────────
     try:
         from app.services.ml.swipe_live_ml import train_swipe_live_als
+
         await train_swipe_live_als()
         steps_ok.append("swipe_live_als")
         await _agent_ok(ctx, "train_swipe_live_als_task")
@@ -3594,6 +3900,7 @@ async def _do_ml_training_pipeline(ctx: dict) -> None:
     try:
         from app.database import AsyncSessionLocal
         from app.services.ml.item2vec_service import train_item2vec
+
         async with AsyncSessionLocal() as db:
             n = await train_item2vec(db)
         steps_ok.append("item2vec")
@@ -3608,6 +3915,7 @@ async def _do_ml_training_pipeline(ctx: dict) -> None:
     try:
         from app.database import AsyncSessionLocal
         from app.services.ml.feed_als_ml import train_feed_als
+
         async with AsyncSessionLocal() as db:
             await train_feed_als(db)
         steps_ok.append("feed_als")
@@ -3622,6 +3930,7 @@ async def _do_ml_training_pipeline(ctx: dict) -> None:
     try:
         from app.database import AsyncSessionLocal
         from app.services.ml.kmeans_service import train_kmeans
+
         async with AsyncSessionLocal() as db:
             n = await train_kmeans(db)
         steps_ok.append("kmeans")
@@ -3645,6 +3954,7 @@ async def _do_ml_training_pipeline(ctx: dict) -> None:
     # ── 6. Influence scores (PageRank) ─────────────────────────────────────────
     try:
         from app.services.influence_service import compute_influence_scores
+
         count = await compute_influence_scores()
         steps_ok.append("influence_scores")
         await _agent_ok(ctx, "compute_influence_scores_task")
@@ -3660,12 +3970,14 @@ async def _do_ml_training_pipeline(ctx: dict) -> None:
 
     logger.info(
         "[MLPipeline] Haftalık ML pipeline tamamlandı | başarılı=%s başarısız=%s",
-        steps_ok, steps_fail,
+        steps_ok,
+        steps_fail,
     )
     await _agent_ok(ctx, "run_ml_training_pipeline_task")
 
 
 # ── Task: Bildirim Zaman Optimizasyonu ────────────────────────────────────────
+
 
 async def optimize_notification_timing_task(ctx: dict) -> None:
     """
@@ -3680,6 +3992,7 @@ async def optimize_notification_timing_task(ctx: dict) -> None:
     """
     try:
         import json
+
         from app.database_clickhouse import get_clickhouse_client
         from app.utils.redis_client import get_redis
 
@@ -3709,6 +4022,7 @@ async def optimize_notification_timing_task(ctx: dict) -> None:
             return
 
         from collections import defaultdict
+
         user_hours: dict[int, list[tuple[int, int]]] = defaultdict(list)
         for uid_s, hour, cnt in rows:
             try:
@@ -3736,12 +4050,11 @@ async def optimize_notification_timing_task(ctx: dict) -> None:
         capture_exception(exc)
 
 
-
-
 async def nsfw_check_task(ctx: dict, listing_id: int) -> None:
     """Tek ilanın tüm görsellerini NSFW için kontrol et."""
     try:
         from app.services.ml.nsfw_service import check_listing_nsfw
+
         await check_listing_nsfw(listing_id)
     except Exception as exc:
         logger.error("[Worker] nsfw_check_task başarısız | listing_id=%s | %s", listing_id, exc, exc_info=True)
@@ -3752,6 +4065,7 @@ async def nsfw_backfill_task(ctx: dict) -> None:
     """nsfw_checked_at NULL olan ilanlar için toplu NSFW kontrolü (20 ilan/çalıştırma)."""
     try:
         from app.services.ml.nsfw_service import nsfw_backfill
+
         count = await nsfw_backfill(batch_size=20)
         logger.info("[Worker] nsfw_backfill_task tamamlandı | işlenen=%d", count)
         await _agent_ok(ctx, "nsfw_backfill_task")
@@ -3764,6 +4078,7 @@ async def rebuild_faiss_index_task(ctx: dict) -> None:
     """Tüm aktif listing embedding'lerinden FAISS IVFFlat index yeniden kur."""
     try:
         from app.services.ml.faiss_service import rebuild_index
+
         await rebuild_index()
         await _agent_ok(ctx, "rebuild_faiss_index_task")
     except Exception as exc:
@@ -3807,6 +4122,7 @@ async def invalidate_swipe_live_configs_task(ctx: dict) -> None:
 
 # ── A3b: Sıcak İlan Anlık Satıcı Bildirimi ───────────────────────────────────
 
+
 async def notify_hot_listing_task(ctx: dict, listing_id: int, hesitation_count: int) -> None:
     """
     24 saat içinde 3. bid_hesitation event'i geldiğinde tetiklenir.
@@ -3814,16 +4130,20 @@ async def notify_hot_listing_task(ctx: dict, listing_id: int, hesitation_count: 
     _job_id deduplication sayesinde 24h içinde yalnızca bir kez çalışır.
     """
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text as sql_text
 
+        from app.database import AsyncSessionLocal
+
         async with AsyncSessionLocal() as db:
-            row = await db.execute(sql_text("""
+            row = await db.execute(
+                sql_text("""
                 SELECT l.title, u.fcm_token, u.id AS owner_id
                 FROM listings l
                 JOIN users u ON u.id = l.user_id
                 WHERE l.id = :lid AND l.status = 'active'
-            """), {"lid": listing_id})
+            """),
+                {"lid": listing_id},
+            )
             r = row.fetchone()
 
         if r is None or not r.fcm_token:
@@ -3831,6 +4151,7 @@ async def notify_hot_listing_task(ctx: dict, listing_id: int, hesitation_count: 
 
         title = r.title or "İlanın"
         from app.services.firebase_service import send_push
+
         await send_push(
             r.fcm_token,
             title="🔥 İlanın ilgi görüyor!",
@@ -3845,6 +4166,7 @@ async def notify_hot_listing_task(ctx: dict, listing_id: int, hesitation_count: 
 
 # ── A4: Fiyat Esnekliği Retargeting ──────────────────────────────────────────
 
+
 async def hesitation_retarget_task(ctx: dict) -> None:
     """
     Her gün 06:00'da çalışır.
@@ -3853,10 +4175,11 @@ async def hesitation_retarget_task(ctx: dict) -> None:
     Redis dedup: retarget:hes:{user_id}:{listing_id} — 7 gün TTL.
     """
     try:
-        from app.database_clickhouse import get_clickhouse_client
-        from app.database import AsyncSessionLocal
-        from app.utils.redis_client import get_redis
         from sqlalchemy import text as sql_text
+
+        from app.database import AsyncSessionLocal
+        from app.database_clickhouse import get_clickhouse_client
+        from app.utils.redis_client import get_redis
 
         ch = await get_clickhouse_client()
         if ch is None:
@@ -3887,6 +4210,7 @@ async def hesitation_retarget_task(ctx: dict) -> None:
 
         # listing_id → (user_id, hesitation_price) haritası
         from collections import defaultdict
+
         listing_user_map: dict[int, list[tuple[int, float]]] = defaultdict(list)
         for uid, lid, avg_price, _ in result.result_rows:
             if uid and lid and avg_price:
@@ -3901,11 +4225,14 @@ async def hesitation_retarget_task(ctx: dict) -> None:
         from app.routers.notifications import push_notification
 
         async with AsyncSessionLocal() as db:
-            rows = await db.execute(sql_text("""
+            rows = await db.execute(
+                sql_text("""
                 SELECT id, title, price, status
                 FROM listings
                 WHERE id = ANY(:ids) AND status = 'active'
-            """), {"ids": listing_ids})
+            """),
+                {"ids": listing_ids},
+            )
             listings = {row[0]: {"title": row[1], "price": row[2]} for row in rows.fetchall()}
 
         sent = 0
@@ -3954,6 +4281,7 @@ async def hesitation_retarget_task(ctx: dict) -> None:
 
 # ── A7: Güven Skoru ───────────────────────────────────────────────────────────
 
+
 async def compute_trust_scores_task(ctx: dict) -> None:
     """
     Her gün 02:15'te çalışır.
@@ -3968,10 +4296,11 @@ async def compute_trust_scores_task(ctx: dict) -> None:
       - Düşük hesitation/bid oranı (max +10)
     """
     try:
-        from app.database_clickhouse import get_clickhouse_client
-        from app.database import AsyncSessionLocal
-        from app.utils.redis_client import get_redis
         from sqlalchemy import text as sql_text
+
+        from app.database import AsyncSessionLocal
+        from app.database_clickhouse import get_clickhouse_client
+        from app.utils.redis_client import get_redis
 
         ch = await get_clickhouse_client()
         redis = await get_redis()
@@ -4016,7 +4345,8 @@ async def compute_trust_scores_task(ctx: dict) -> None:
             ch_result = ch_result
 
         async with AsyncSessionLocal() as db:
-            pg_rows = await db.execute(sql_text("""
+            pg_rows = await db.execute(
+                sql_text("""
                 SELECT
                     u.id,
                     EXTRACT(DAY FROM (NOW() - u.created_at))::int  AS account_age_days,
@@ -4026,7 +4356,8 @@ async def compute_trust_scores_task(ctx: dict) -> None:
                 FROM users u
                 LEFT JOIN listings l ON l.user_id = u.id
                 GROUP BY u.id
-            """))
+            """)
+            )
             pg_data = {
                 row[0]: {
                     "age_days": row[1] or 0,
@@ -4055,6 +4386,7 @@ async def compute_trust_scores_task(ctx: dict) -> None:
         _TTL = 90_000  # 25 saat
 
         import math
+
         def _safe(v: float) -> float:
             """NaN/Inf değerleri 0.0'a dönüştür."""
             return 0.0 if (math.isnan(v) or math.isinf(v)) else v
@@ -4085,7 +4417,14 @@ async def compute_trust_scores_task(ctx: dict) -> None:
             fraud_penalty = min(max(0, ch["fraud_mutes"] - 2) * 5, 15)
 
             # NaN/Inf koruma — herhangi bir sinyal bozuksa 0 yap
-            total = _safe(auction_score) + _safe(win_score) + _safe(listing_score) + _safe(age_score) + _safe(hes_score) - _safe(fraud_penalty)
+            total = (
+                _safe(auction_score)
+                + _safe(win_score)
+                + _safe(listing_score)
+                + _safe(age_score)
+                + _safe(hes_score)
+                - _safe(fraud_penalty)
+            )
             trust = round(total)
             trust = max(0, min(100, trust))
             pipe.setex(f"trust_score:{uid}", _TTL, str(trust))
@@ -4100,6 +4439,7 @@ async def compute_trust_scores_task(ctx: dict) -> None:
 
 # ── B1: ML Churn Eğitimi ─────────────────────────────────────────────────────
 
+
 async def train_churn_model_task(ctx: dict) -> None:
     """
     Her Pazartesi 05:00'de çalışır.
@@ -4109,6 +4449,7 @@ async def train_churn_model_task(ctx: dict) -> None:
     """
     try:
         from app.services.ml.churn_ml_service import train_churn_model
+
         trained = await train_churn_model()
         if trained:
             logger.info("[ChurnML] Model başarıyla eğitildi")
@@ -4124,6 +4465,7 @@ async def train_churn_model_task(ctx: dict) -> None:
 
 # ── B3: Sosyal Graf Influence Scoring ────────────────────────────────────────
 
+
 async def compute_influence_scores_task(ctx: dict) -> None:
     """
     Her Pazar 05:30'da çalışır.
@@ -4132,6 +4474,7 @@ async def compute_influence_scores_task(ctx: dict) -> None:
     """
     try:
         from app.services.influence_service import compute_influence_scores
+
         count = await compute_influence_scores()
         logger.info("[Influence] PageRank tamamlandı | kullanıcı=%d", count)
         await _agent_ok(ctx, "compute_influence_scores_task")
@@ -4143,6 +4486,7 @@ async def compute_influence_scores_task(ctx: dict) -> None:
 
 
 # ── Task: Outbid Bildirimi (ARQ — durable) ───────────────────────────────────
+
 
 async def notify_outbid_task(
     ctx: dict,
@@ -4158,6 +4502,7 @@ async def notify_outbid_task(
     """
     try:
         from app.routers.notifications import push_notification
+
         _price_str = f"₺{new_amount:,.0f}".replace(",", ".")
         await push_notification(
             user_id=prev_bidder_id,
@@ -4166,8 +4511,7 @@ async def notify_outbid_task(
                 "i18n": {
                     "title_key": "notifOutbid",
                     "body_key": "notifOutbidBody" if item_name else "notifOutbidBodyNoItem",
-                    "body_params": ({"item": item_name, "price": _price_str}
-                                    if item_name else {"price": _price_str}),
+                    "body_params": ({"item": item_name, "price": _price_str} if item_name else {"price": _price_str}),
                 },
                 "related_id": stream_id,
                 "stream_id": stream_id,
@@ -4177,13 +4521,17 @@ async def notify_outbid_task(
     except Exception as exc:
         logger.error(
             "[Worker] notify_outbid_task başarısız | prev_bidder_id=%s stream_id=%s | %s",
-            prev_bidder_id, stream_id, exc, exc_info=True,
+            prev_bidder_id,
+            stream_id,
+            exc,
+            exc_info=True,
         )
         capture_exception(exc)
         raise
 
 
 # ── Task: Artırma Kaybedenleri Bildirimi ─────────────────────────────────────
+
 
 async def notify_auction_losers_task(
     ctx: dict,
@@ -4206,12 +4554,12 @@ async def notify_auction_losers_task(
 
         if bidder_ids is None:
             from sqlalchemy import select
+
             from app.database import AsyncSessionLocal
             from app.models.bid import Bid
+
             async with AsyncSessionLocal() as db:
-                rows = await db.execute(
-                    select(Bid.bidder_id).where(Bid.stream_id == stream_id).distinct()
-                )
+                rows = await db.execute(select(Bid.bidder_id).where(Bid.stream_id == stream_id).distinct())
                 bidder_ids = [r[0] for r in rows.fetchall()]
 
         losers = [bid for bid in bidder_ids if bid != winner_id]
@@ -4223,8 +4571,7 @@ async def notify_auction_losers_task(
             _i18n = {
                 "title_key": "notifAuctionEnded",
                 "body_key": "notifAuctionEndedBody" if item_name else "notifAuctionEndedBodyNoItem",
-                "body_params": ({"item": item_name, "price": _price_str}
-                                if item_name else {"price": _price_str}),
+                "body_params": ({"item": item_name, "price": _price_str} if item_name else {"price": _price_str}),
             }
         else:
             _i18n = {
@@ -4248,18 +4595,22 @@ async def notify_auction_losers_task(
             except Exception as exc:
                 logger.warning(
                     "[Worker] notify_auction_losers: user_id=%s bildirimi başarısız | %s",
-                    loser_id, exc,
+                    loser_id,
+                    exc,
                 )
 
         logger.info(
             "[Worker] notify_auction_losers_task tamamlandı | stream_id=%s loser_count=%s",
-            stream_id, len(losers),
+            stream_id,
+            len(losers),
         )
 
     except Exception as exc:
         logger.error(
             "[Worker] notify_auction_losers_task başarısız | stream_id=%s | %s",
-            stream_id, exc, exc_info=True,
+            stream_id,
+            exc,
+            exc_info=True,
         )
         capture_exception(exc)
         raise
@@ -4267,29 +4618,39 @@ async def notify_auction_losers_task(
 
 async def check_search_alerts_task(ctx: dict) -> None:
     """Son 15 dakikada eklenen ilanları aktif search_alert'larla eşleştirir ve bildirim gönderir."""
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timedelta, timezone
+
     from sqlalchemy import select
+
     from app.database import AsyncSessionLocal
+    from app.models.enums import SearchAlertStatus
     from app.models.listing import Listing
     from app.models.search_alert import SearchAlert
-    from app.models.enums import SearchAlertStatus
     from app.routers.notifications import push_notification
 
     async with AsyncSessionLocal() as db:
-        since = datetime.now(timezone.utc) - timedelta(minutes=15)
-        listings = (await db.execute(
-            select(Listing).where(
-                Listing.status == ListingStatus.ACTIVE,
-                Listing.created_at >= since,
+        since = datetime.now(UTC) - timedelta(minutes=15)
+        listings = (
+            (
+                await db.execute(
+                    select(Listing).where(
+                        Listing.status == ListingStatus.ACTIVE,
+                        Listing.created_at >= since,
+                    )
+                )
             )
-        )).scalars().all()
+            .scalars()
+            .all()
+        )
         if not listings:
             await _agent_ok(ctx, "check_search_alerts_task")
             return
 
-        alerts = (await db.execute(
-            select(SearchAlert).where(SearchAlert.status == SearchAlertStatus.ACTIVE)
-        )).scalars().all()
+        alerts = (
+            (await db.execute(select(SearchAlert).where(SearchAlert.status == SearchAlertStatus.ACTIVE)))
+            .scalars()
+            .all()
+        )
 
         sent = 0
         for listing in listings:
@@ -4316,11 +4677,17 @@ async def check_search_alerts_task(ctx: dict) -> None:
                 sent += 1
 
         if sent:
-            logger.info("[SearchAlert] %d bildirim gönderildi | ilan_sayısı=%d alert_sayısı=%d", sent, len(listings), len(alerts))
+            logger.info(
+                "[SearchAlert] %d bildirim gönderildi | ilan_sayısı=%d alert_sayısı=%d",
+                sent,
+                len(listings),
+                len(alerts),
+            )
         await _agent_ok(ctx, "check_search_alerts_task")
 
 
 # ── Task: Gece Analitik Cache Ön-Hesaplama ────────────────────────────────────
+
 
 async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
     """
@@ -4336,14 +4703,16 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
     kayıt kaybolmaz. ch:last_sync_at yalnız tüm sayfalar başarıyla işlendikten sonra
     güncellenir. Buffer cleanup 5000'lik batch + 48h güvence şartıyla çalışır.
     """
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import text as _sql_text
+
     from app.database import AsyncSessionLocal
     from app.database_clickhouse import get_clickhouse_client
     from app.utils.redis_client import get_redis
-    from sqlalchemy import text as _sql_text
 
-    _PAGE = 10_000       # sayfa başına kayıt
-    _DEL_BATCH = 5_000   # batch silme boyutu
+    _PAGE = 10_000  # sayfa başına kayıt
+    _DEL_BATCH = 5_000  # batch silme boyutu
 
     try:
         redis = await get_redis()
@@ -4355,10 +4724,12 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
         # Son sync zamanını al — ilk çalışmada 25 saat öncesini al
         last_sync_str = await redis.get("ch:last_sync_at")
         if last_sync_str:
-            last_sync = datetime.fromisoformat(last_sync_str.decode() if isinstance(last_sync_str, bytes) else last_sync_str)
+            last_sync = datetime.fromisoformat(
+                last_sync_str.decode() if isinstance(last_sync_str, bytes) else last_sync_str
+            )
         else:
-            last_sync = datetime.now(timezone.utc) - timedelta(hours=25)
-        now = datetime.now(timezone.utc)
+            last_sync = datetime.now(UTC) - timedelta(hours=25)
+        now = datetime.now(UTC)
 
         total_inserted = 0
 
@@ -4367,7 +4738,8 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
         ui_total = 0
         while True:
             async with AsyncSessionLocal() as db:
-                ui_result = await db.execute(_sql_text("""
+                ui_result = await db.execute(
+                    _sql_text("""
                     SELECT id, user_id, item_id, item_type, interaction_type,
                            duration_seconds, created_at
                     FROM user_interactions
@@ -4375,7 +4747,9 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
                       AND created_at <= :now
                     ORDER BY created_at, id
                     LIMIT :page
-                """), {"lts": cur_ts, "lid": cur_id, "now": now, "page": _PAGE})
+                """),
+                    {"lts": cur_ts, "lid": cur_id, "now": now, "page": _PAGE},
+                )
                 ui_rows = ui_result.all()
 
             if not ui_rows:
@@ -4398,8 +4772,17 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
             await ch.insert(
                 "user_events",
                 ch_data,
-                column_names=["user_id", "item_id", "item_type", "event_type",
-                               "price_point", "duration_seconds", "metadata", "subcategory", "timestamp"],
+                column_names=[
+                    "user_id",
+                    "item_id",
+                    "item_type",
+                    "event_type",
+                    "price_point",
+                    "duration_seconds",
+                    "metadata",
+                    "subcategory",
+                    "timestamp",
+                ],
             )
             ui_total += len(ch_data)
             cur_ts = ui_rows[-1].created_at
@@ -4414,7 +4797,8 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
         ae_total_feed = ae_total_swipe = 0
         while True:
             async with AsyncSessionLocal() as db:
-                ae_result = await db.execute(_sql_text("""
+                ae_result = await db.execute(
+                    _sql_text("""
                     SELECT id, user_id, event_type, event_metadata, created_at
                     FROM analytics_events
                     WHERE event_type IN ('feed_impression', 'feed_click', 'feed_skip', 'swipelive_raw')
@@ -4422,7 +4806,9 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
                       AND created_at <= :now
                     ORDER BY created_at, id
                     LIMIT :page
-                """), {"lts": cur_ts, "lid": cur_id, "now": now, "page": _PAGE})
+                """),
+                    {"lts": cur_ts, "lid": cur_id, "now": now, "page": _PAGE},
+                )
                 ae_rows = ae_result.all()
 
             if not ae_rows:
@@ -4432,44 +4818,57 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
             swipe_rows = []
             for row in ae_rows:
                 m = row.event_metadata or {}
-                if row.event_type in ('feed_impression', 'feed_click', 'feed_skip'):
-                    feed_rows.append([
-                        row.created_at.replace(tzinfo=None),
-                        row.user_id or 0,
-                        int(m.get("listing_id") or 0),
-                        row.event_type.replace("feed_", ""),  # 'impression', 'click', 'skip'
-                        int(m.get("dwell_time_ms") or 0),
-                        str(m.get("content_type") or ""),
-                        int(m.get("slot_index") or 0),
-                        str(m.get("stream_category") or ""),
-                        str(m.get("listing_condition") or ""),
-                        str(m.get("listing_subcategory") or ""),
-                    ])
-                elif row.event_type == 'swipelive_raw':
-                    swipe_rows.append([
-                        row.user_id or 0,
-                        int(m.get("stream_id") or 0),
-                        int(m.get("listing_id") or 0),
-                        str(m.get("swipe_event_type") or ""),
-                        int(m.get("dwell_ms") or 0),
-                        str(m.get("stream_category") or ""),
-                        str(m.get("listing_category") or ""),
-                        str(m.get("listing_condition") or ""),
-                        int(m.get("listings_seen") or 0),
-                        int(m.get("slot_index") or 0),
-                        str(m.get("session_id") or ""),
-                        str(m.get("stream_subcategory") or ""),
-                        str(m.get("listing_subcategory") or ""),
-                        row.created_at.replace(tzinfo=None),
-                    ])
+                if row.event_type in ("feed_impression", "feed_click", "feed_skip"):
+                    feed_rows.append(
+                        [
+                            row.created_at.replace(tzinfo=None),
+                            row.user_id or 0,
+                            int(m.get("listing_id") or 0),
+                            row.event_type.replace("feed_", ""),  # 'impression', 'click', 'skip'
+                            int(m.get("dwell_time_ms") or 0),
+                            str(m.get("content_type") or ""),
+                            int(m.get("slot_index") or 0),
+                            str(m.get("stream_category") or ""),
+                            str(m.get("listing_condition") or ""),
+                            str(m.get("listing_subcategory") or ""),
+                        ]
+                    )
+                elif row.event_type == "swipelive_raw":
+                    swipe_rows.append(
+                        [
+                            row.user_id or 0,
+                            int(m.get("stream_id") or 0),
+                            int(m.get("listing_id") or 0),
+                            str(m.get("swipe_event_type") or ""),
+                            int(m.get("dwell_ms") or 0),
+                            str(m.get("stream_category") or ""),
+                            str(m.get("listing_category") or ""),
+                            str(m.get("listing_condition") or ""),
+                            int(m.get("listings_seen") or 0),
+                            int(m.get("slot_index") or 0),
+                            str(m.get("session_id") or ""),
+                            str(m.get("stream_subcategory") or ""),
+                            str(m.get("listing_subcategory") or ""),
+                            row.created_at.replace(tzinfo=None),
+                        ]
+                    )
 
             if feed_rows:
                 await ch.insert(
                     "feed_analytics",
                     feed_rows,
-                    column_names=["timestamp", "user_id", "listing_id", "event_type", "dwell_time_ms",
-                                   "content_type", "slot_index", "stream_category", "listing_condition",
-                                   "listing_subcategory"],
+                    column_names=[
+                        "timestamp",
+                        "user_id",
+                        "listing_id",
+                        "event_type",
+                        "dwell_time_ms",
+                        "content_type",
+                        "slot_index",
+                        "stream_category",
+                        "listing_condition",
+                        "listing_subcategory",
+                    ],
                 )
                 ae_total_feed += len(feed_rows)
 
@@ -4477,10 +4876,22 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
                 await ch.insert(
                     "swipe_live_events",
                     swipe_rows,
-                    column_names=["user_id", "stream_id", "listing_id", "event_type", "dwell_ms",
-                                   "stream_category", "listing_category", "listing_condition",
-                                   "listings_seen", "slot_index", "session_id",
-                                   "stream_subcategory", "listing_subcategory", "timestamp"],
+                    column_names=[
+                        "user_id",
+                        "stream_id",
+                        "listing_id",
+                        "event_type",
+                        "dwell_ms",
+                        "stream_category",
+                        "listing_category",
+                        "listing_condition",
+                        "listings_seen",
+                        "slot_index",
+                        "session_id",
+                        "stream_subcategory",
+                        "listing_subcategory",
+                        "timestamp",
+                    ],
                 )
                 ae_total_swipe += len(swipe_rows)
 
@@ -4502,7 +4913,8 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
         deleted_total = 0
         while True:
             async with AsyncSessionLocal() as db:
-                del_result = await db.execute(_sql_text("""
+                del_result = await db.execute(
+                    _sql_text("""
                     DELETE FROM analytics_events
                     WHERE id IN (
                         SELECT id FROM analytics_events
@@ -4510,7 +4922,9 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
                           AND created_at < :safe_before
                         LIMIT :batch
                     )
-                """), {"safe_before": safe_before, "batch": _DEL_BATCH})
+                """),
+                    {"safe_before": safe_before, "batch": _DEL_BATCH},
+                )
                 await db.commit()
             if del_result.rowcount == 0:
                 break
@@ -4541,13 +4955,15 @@ async def compute_analytics_cache_task(ctx: dict) -> None:
     Bu sayede gün boyunca kullanıcı istekleri doğrudan Redis'ten döner,
     CH sorgularına yük bindirmez.
     """
+    import decimal as _decimal
+    import json as _json
+
+    from sqlalchemy import text as _sql_text
+
     from app.database import AsyncSessionLocal
     from app.database_clickhouse import get_clickhouse_client
-    from app.utils.redis_client import get_redis
     from app.utils.i18n import _get_t
-    from sqlalchemy import text as _sql_text
-    import json as _json
-    import decimal as _decimal
+    from app.utils.redis_client import get_redis
 
     def _json_dumps_safe(obj: object) -> str:
         return _json.dumps(obj, default=lambda o: float(o) if isinstance(o, _decimal.Decimal) else str(o))
@@ -4604,11 +5020,13 @@ async def compute_analytics_cache_task(ctx: dict) -> None:
                 """)
                 rows = (await db.execute(cat_q)).all()
                 for row in rows:
-                    trending_categories.append({
-                        "category": row.category,
-                        "recent_count": row.recent_cnt,
-                        "growth_pct": float(row.growth_pct),
-                    })
+                    trending_categories.append(
+                        {
+                            "category": row.category,
+                            "recent_count": row.recent_cnt,
+                            "growth_pct": float(row.growth_pct),
+                        }
+                    )
                 spend_q = _sql_text("""
                     SELECT
                         AVG(price) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days') AS recent_avg,
@@ -4618,7 +5036,9 @@ async def compute_analytics_cache_task(ctx: dict) -> None:
                 """)
                 spend_row = (await db.execute(spend_q)).one_or_none()
                 if spend_row and spend_row.recent_avg and spend_row.prev_avg and spend_row.prev_avg > 0:
-                    avg_spend_growth = float(round((spend_row.recent_avg - spend_row.prev_avg) / spend_row.prev_avg * 100, 1))
+                    avg_spend_growth = float(
+                        round((spend_row.recent_avg - spend_row.prev_avg) / spend_row.prev_avg * 100, 1)
+                    )
                 elif spend_row and spend_row.recent_avg:
                     avg_spend_growth = 0.0
         except Exception as e:
@@ -4675,14 +5095,17 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
       Döngü sonunda artık PRO olmayan kullanıcıların key'leri Redis SCAN ile bulunur
       ve silinir — hafıza kirliliği önlenir.
     """
+    import json as _json
+
+    from sqlalchemy import select as _select
+    from sqlalchemy import text as _sql_text
+
     from app.database import AsyncSessionLocal
-    from app.utils.redis_client import get_redis
-    from app.utils.i18n import _get_t
     from app.models.user import User as _User
     from app.use_cases.analytics.sub_insights_use_case import SubInsightsUseCase
     from app.use_cases.analytics.sub_metrics_use_case import SubMetricsUseCase
-    from sqlalchemy import select as _select, text as _sql_text
-    import json as _json
+    from app.utils.i18n import _get_t
+    from app.utils.redis_client import get_redis
 
     TTL = 90000
     _LOCALES = ("tr", "en", "ru", "ar", "de")
@@ -4693,9 +5116,10 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
 
         async with AsyncSessionLocal() as db:
             from app.services.subscription.tier import SUBSCRIPTION_TIERS
-            premium_rows = (await db.execute(
-                _select(_User.id, _User.locale).where(_User.user_type.in_(SUBSCRIPTION_TIERS))
-            )).all()
+
+            premium_rows = (
+                await db.execute(_select(_User.id, _User.locale).where(_User.user_type.in_(SUBSCRIPTION_TIERS)))
+            ).all()
 
         if not premium_rows:
             logger.info("[AnalyticsCache] premium kullanıcı yok, atlıyor")
@@ -4735,7 +5159,8 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
                     t_bst = _get_t(loc)
                     days_labels = [t_bst.get(f"day{i}", _DAYS_TR[i]) for i in range(7)]
                     async with AsyncSessionLocal() as db:
-                        result = await db.execute(_sql_text("""
+                        result = await db.execute(
+                            _sql_text("""
                             WITH stream_auctions AS (
                                 SELECT
                                     EXTRACT(DOW FROM ls.started_at AT TIME ZONE 'UTC')::int         AS utc_dow,
@@ -4758,7 +5183,9 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
                             HAVING COUNT(*) >= 2
                             ORDER BY conv_rate DESC, total_wins DESC
                             LIMIT 5
-                        """), {"uid": uid})
+                        """),
+                            {"uid": uid},
+                        )
                         rows_bst = result.fetchall()
 
                     slots = []
@@ -4767,23 +5194,32 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
                         utc_hour = int(r.utc_hour)
                         tr_hour = (utc_hour + 3) % 24
                         tr_dow = (utc_dow + 1) % 7 if utc_hour + 3 >= 24 else utc_dow
-                        slots.append({
-                            "day": days_labels[tr_dow],
-                            "hour_range": f"{tr_hour:02d}:00 - {tr_hour+3:02d}:00",
-                            "utc_day_of_week": utc_dow,
-                            "utc_hour_start": utc_hour,
-                            "stream_count": int(r.stream_count),
-                            "conversion_rate": round(float(r.conv_rate) * 100, 1),
-                            "total_wins": int(r.total_wins),
-                            "confidence": "high" if int(r.stream_count) >= 5 else ("medium" if int(r.stream_count) >= 3 else "low"),
-                        })
+                        slots.append(
+                            {
+                                "day": days_labels[tr_dow],
+                                "hour_range": f"{tr_hour:02d}:00 - {tr_hour + 3:02d}:00",
+                                "utc_day_of_week": utc_dow,
+                                "utc_hour_start": utc_hour,
+                                "stream_count": int(r.stream_count),
+                                "conversion_rate": round(float(r.conv_rate) * 100, 1),
+                                "total_wins": int(r.total_wins),
+                                "confidence": "high"
+                                if int(r.stream_count) >= 5
+                                else ("medium" if int(r.stream_count) >= 3 else "low"),
+                            }
+                        )
 
                     if slots:
                         best = slots[0]
-                        rec = t_bst.get(
-                            "proBestStreamRec",
-                            "{day} {hours} saatlerinde %{rate} dönüşüm oranıyla en iyi performansı gösteriyorsunuz.",
-                        ).replace("{day}", best["day"]).replace("{hours}", best["hour_range"]).replace("{rate}", f"{best['conversion_rate']:.1f}")
+                        rec = (
+                            t_bst.get(
+                                "proBestStreamRec",
+                                "{day} {hours} saatlerinde %{rate} dönüşüm oranıyla en iyi performansı gösteriyorsunuz.",
+                            )
+                            .replace("{day}", best["day"])
+                            .replace("{hours}", best["hour_range"])
+                            .replace("{rate}", f"{best['conversion_rate']:.1f}")
+                        )
                         bst_data = {"slots": slots, "recommendation": rec}
                     else:
                         bst_data = {"slots": [], "recommendation": t_bst.get("proNotEnoughStreamData", "")}
@@ -4795,7 +5231,10 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
 
         logger.info(
             "[AnalyticsCache] precompute tamamlandı | kullanıcı=%d insights=%d metrics=%d bst=%d",
-            len(premium_rows), insights_ok, metrics_ok, bst_ok,
+            len(premium_rows),
+            insights_ok,
+            metrics_ok,
+            bst_ok,
         )
 
         # ── Stale key cleanup — PRO olmayan kullanıcıların key'lerini sil ─────
@@ -4838,64 +5277,64 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
 # schedule.yaml'daki batch job isimleri → fonksiyon eşlemesi
 # Sürekli görevler (flush_interactions, cleanup_stale_streams, vb.) buraya girmez
 _SCHEDULE_FUNCTIONS = {
-    "cleanup_old_notifications_task":        cleanup_old_notifications_task,
-    "cleanup_old_stream_likes_task":         cleanup_old_stream_likes_task,
-    "compute_seller_badges_task":            compute_seller_badges_task,
-    "calculate_user_budgets_task":           calculate_user_budgets_task,
-    "compute_trust_scores_task":             compute_trust_scores_task,
-    "compute_user_interests_task":           compute_user_interests_task,
-    "compute_trending_categories_task":      compute_trending_categories_task,
+    "cleanup_old_notifications_task": cleanup_old_notifications_task,
+    "cleanup_old_stream_likes_task": cleanup_old_stream_likes_task,
+    "compute_seller_badges_task": compute_seller_badges_task,
+    "calculate_user_budgets_task": calculate_user_budgets_task,
+    "compute_trust_scores_task": compute_trust_scores_task,
+    "compute_user_interests_task": compute_user_interests_task,
+    "compute_trending_categories_task": compute_trending_categories_task,
     "compute_user_condition_preferences_task": compute_user_condition_preferences_task,
-    "sync_pg_to_clickhouse_task":            sync_pg_to_clickhouse_task,
-    "compute_analytics_cache_task":          compute_analytics_cache_task,
+    "sync_pg_to_clickhouse_task": sync_pg_to_clickhouse_task,
+    "compute_analytics_cache_task": compute_analytics_cache_task,
     "precompute_premium_user_analytics_task": precompute_premium_user_analytics_task,
-    "populate_foryou_feed_task":             populate_foryou_feed_task,
-    "compute_trending_listings_task":        compute_trending_listings_task,
-    "process_churn_and_airdrop":             process_churn_and_airdrop,
-    "optimize_notification_timing_task":     optimize_notification_timing_task,
-    "deactivate_expired_listings_task":      deactivate_expired_listings_task,
+    "populate_foryou_feed_task": populate_foryou_feed_task,
+    "compute_trending_listings_task": compute_trending_listings_task,
+    "process_churn_and_airdrop": process_churn_and_airdrop,
+    "optimize_notification_timing_task": optimize_notification_timing_task,
+    "deactivate_expired_listings_task": deactivate_expired_listings_task,
     "delete_expired_inactive_listings_task": delete_expired_inactive_listings_task,
-    "cleanup_old_impressions_task":          cleanup_old_impressions_task,
-    "rebuild_faiss_index_task":              rebuild_faiss_index_task,
-    "nsfw_backfill_task":                    nsfw_backfill_task,
-
-    "backfill_listing_embeddings_task":      backfill_listing_embeddings_task,
-    "hesitation_retarget_task":              hesitation_retarget_task,
-    "cleanup_old_media_messages_task":       cleanup_old_media_messages_task,
-    "cleanup_hidden_messages_task":          cleanup_hidden_messages_task,
-    "cleanup_old_analytics_task":            cleanup_old_analytics_task,
-    "cleanup_old_user_interactions_task":    cleanup_old_user_interactions_task,
-    "cleanup_old_stream_viewers_task":       cleanup_old_stream_viewers_task,
-    "cleanup_old_calls_task":               cleanup_old_calls_task,
-    "cleanup_old_listing_offers_task":       cleanup_old_listing_offers_task,
-    "cleanup_empty_message_threads_task":    cleanup_empty_message_threads_task,
-    "cleanup_inactive_search_alerts_task":   cleanup_inactive_search_alerts_task,
-    "train_bpr_task":                        train_bpr_task,
-    "train_swipe_live_als_task":             train_swipe_live_als_task,
-    "train_item2vec_task":                   train_item2vec_task,
-    "train_kmeans_cold_start_task":          train_kmeans_cold_start_task,
-    "train_churn_model_task":               train_churn_model_task,
-    "train_feed_als_task":                   train_feed_als_task,
-    "train_listing_quality_model_task":      train_listing_quality_model_task,
-    "compute_influence_scores_task":               compute_influence_scores_task,
-    "run_ml_training_pipeline_task":               run_ml_training_pipeline_task,
-    "cleanup_old_exchange_rates_task":             cleanup_old_exchange_rates_task,
-    "cleanup_old_streams_task":                   cleanup_old_streams_task,
-    "archive_old_dm_task":                        archive_old_dm_task,
+    "cleanup_old_impressions_task": cleanup_old_impressions_task,
+    "rebuild_faiss_index_task": rebuild_faiss_index_task,
+    "nsfw_backfill_task": nsfw_backfill_task,
+    "backfill_listing_embeddings_task": backfill_listing_embeddings_task,
+    "hesitation_retarget_task": hesitation_retarget_task,
+    "cleanup_old_media_messages_task": cleanup_old_media_messages_task,
+    "cleanup_hidden_messages_task": cleanup_hidden_messages_task,
+    "cleanup_old_analytics_task": cleanup_old_analytics_task,
+    "cleanup_old_user_interactions_task": cleanup_old_user_interactions_task,
+    "cleanup_old_stream_viewers_task": cleanup_old_stream_viewers_task,
+    "cleanup_old_calls_task": cleanup_old_calls_task,
+    "cleanup_old_listing_offers_task": cleanup_old_listing_offers_task,
+    "cleanup_empty_message_threads_task": cleanup_empty_message_threads_task,
+    "cleanup_inactive_search_alerts_task": cleanup_inactive_search_alerts_task,
+    "train_bpr_task": train_bpr_task,
+    "train_swipe_live_als_task": train_swipe_live_als_task,
+    "train_item2vec_task": train_item2vec_task,
+    "train_kmeans_cold_start_task": train_kmeans_cold_start_task,
+    "train_churn_model_task": train_churn_model_task,
+    "train_feed_als_task": train_feed_als_task,
+    "train_listing_quality_model_task": train_listing_quality_model_task,
+    "compute_influence_scores_task": compute_influence_scores_task,
+    "run_ml_training_pipeline_task": run_ml_training_pipeline_task,
+    "cleanup_old_exchange_rates_task": cleanup_old_exchange_rates_task,
+    "cleanup_old_streams_task": cleanup_old_streams_task,
+    "archive_old_dm_task": archive_old_dm_task,
     # ── Wallet görevleri ─────────────────────────────────────────────────────
-    "daily_financial_reconciliation_task":        daily_financial_reconciliation_task,
-    "reset_monthly_withdrawal_quota_task":        reset_monthly_withdrawal_quota_task,
-    "release_pending_earnings_task":              release_pending_earnings_task,
-    "check_expired_pro_users_task":               check_expired_pro_users_task,
-    "notify_subscription_expiry_task":            notify_subscription_expiry_task,
-    "notify_pending_referral_bonuses_task":       notify_pending_referral_bonuses_task,
-    "cleanup_old_stream_chat_messages_task":      cleanup_old_stream_chat_messages_task,
+    "daily_financial_reconciliation_task": daily_financial_reconciliation_task,
+    "reset_monthly_withdrawal_quota_task": reset_monthly_withdrawal_quota_task,
+    "release_pending_earnings_task": release_pending_earnings_task,
+    "check_expired_pro_users_task": check_expired_pro_users_task,
+    "notify_subscription_expiry_task": notify_subscription_expiry_task,
+    "notify_pending_referral_bonuses_task": notify_pending_referral_bonuses_task,
+    "cleanup_old_stream_chat_messages_task": cleanup_old_stream_chat_messages_task,
 }
 
 
 async def refresh_i18n_cache_task(ctx: dict) -> None:
     """Periyodik i18n bellek önbelleği yenileme — WorkerSettings cron'u tarafından her 4 dakikada çağrılır."""
     from app.utils.i18n import preload_i18n_cache
+
     await preload_i18n_cache()
     await _agent_ok(ctx, "refresh_i18n_cache_task")
 
@@ -4903,6 +5342,7 @@ async def refresh_i18n_cache_task(ctx: dict) -> None:
 async def flush_clickhouse_buffers_task(ctx: dict) -> None:
     """ClickHouse Redis buffer'larını diske yazar — her 30sn'de bir, tek worker (SRE-12)."""
     from app.database_clickhouse import flush_all_buffers
+
     await flush_all_buffers()
     await _agent_ok(ctx, "flush_clickhouse_buffers_task")
 
@@ -4910,11 +5350,13 @@ async def flush_clickhouse_buffers_task(ctx: dict) -> None:
 async def direct_sale_overdue_check_task(ctx: dict) -> None:
     """Süresi dolmuş sold_out satışları ended'a geçirir — her 10sn'de bir, tek worker (SRE-12)."""
     from app.use_cases.direct_sales.direct_sale_scheduler import _process_overdue_sales
+
     await _process_overdue_sales()
     await _agent_ok(ctx, "direct_sale_overdue_check_task")
 
 
 # ── Task: Admin Toplu Push Bildirimi (SRE-77) ────────────────────────────────
+
 
 async def admin_broadcast_push_task(
     ctx: dict,
@@ -4929,11 +5371,12 @@ async def admin_broadcast_push_task(
     yerine ~3-5 saniyede tamamlanır.
     """
     from sqlalchemy import select as _select
-    from app.database import AsyncSessionLocal
-    from app.models.user import User
-    from app.models.enums import UserStatus
+
     from app.core.di import container
     from app.core.ports.push_notification_port import PushNotificationPort
+    from app.database import AsyncSessionLocal
+    from app.models.enums import UserStatus
+    from app.models.user import User
 
     try:
         async with AsyncSessionLocal() as db:
@@ -4967,7 +5410,9 @@ async def admin_broadcast_push_task(
 
         logger.info(
             "[AdminBroadcast] Toplu push tamamlandı | total=%d success=%d failure=%d",
-            len(tokens), total_success, total_failure,
+            len(tokens),
+            total_success,
+            total_failure,
         )
     except Exception as exc:
         logger.error("[AdminBroadcast] Toplu push başarısız | %s", exc, exc_info=True)
@@ -5028,7 +5473,6 @@ class WorkerSettings:
         backfill_listing_quality_scores_task,
         train_listing_quality_model_task,
         optimize_notification_timing_task,
-
         nsfw_check_task,
         nsfw_backfill_task,
         rebuild_faiss_index_task,
@@ -5039,7 +5483,6 @@ class WorkerSettings:
         delayed_call_timeout_task,
         invite_timeout_task,
         cleanup_ghost_calls_task,
-
         send_telegram_notification_task,
         hesitation_retarget_task,
         notify_hot_listing_task,
@@ -5056,7 +5499,6 @@ class WorkerSettings:
         compute_analytics_cache_task,
         precompute_premium_user_analytics_task,
         sync_pg_to_clickhouse_task,
-
         # ── Wallet görevleri ─────────────────────────────────────────────
         release_pending_earnings_task,
         daily_financial_reconciliation_task,
@@ -5064,14 +5506,11 @@ class WorkerSettings:
         check_expired_pro_users_task,
         process_store_notification_task,
         notify_pending_referral_bonuses_task,
-
         # ── i18n bellek yenileme ──────────────────────────────────────
         refresh_i18n_cache_task,
-
         # ── Scheduler görevleri (main.py'dan taşındı — SRE-12) ───────────────
         flush_clickhouse_buffers_task,
         direct_sale_overdue_check_task,
-
         # ── Toplu bildirim (critical değil — SRE-93) ─────────────────────────
         send_stream_started_notifications,
         admin_broadcast_push_task,
@@ -5103,13 +5542,12 @@ class WorkerSettings:
         # Her 2 dakikada
         cron(cleanup_stale_streams_task, minute=set(range(0, 60, 2))),
         # Her 30 dakikada — stream kayıt yaşam döngüsü
-        cron(expire_recordings_task,        minute={0, 30}),
-        cron(archive_recordings_task,       minute={15, 45}),
+        cron(expire_recordings_task, minute={0, 30}),
+        cron(archive_recordings_task, minute={15, 45}),
         # minio_backup (05:30) biter, 05:45'te bildirim gönder — günde 1 kez
         cron(notify_new_recordings_task, hour=5, minute=45),
         # Her 30 dakikada — finalize sırasında başarısız olan chat dump'larını yeniden dene
         cron(retry_failed_chat_dumps_task, minute={0, 30}),
-
         # ── Batch görevler — schedule.yaml'dan okunur ─────────────────────────
         *build_cron_jobs(_SCHEDULE_FUNCTIONS),
     ]
@@ -5118,17 +5556,19 @@ class WorkerSettings:
     queue_name = "default"
 
     max_jobs = 20
-    job_timeout = 300     # 5 dakika — bulk delete sorguları için artırıldı
-    keep_result = 3600    # 1 saat — hata ayıklama için sonuçlar saklı tutulur
-    max_tries = 3         # başarısız task'lar 3 kez yeniden denenir
+    job_timeout = 300  # 5 dakika — bulk delete sorguları için artırıldı
+    keep_result = 3600  # 1 saat — hata ayıklama için sonuçlar saklı tutulur
+    max_tries = 3  # başarısız task'lar 3 kez yeniden denenir
 
     @staticmethod
     async def on_startup(ctx: dict) -> None:
-        from app.logging_config import setup_logging
-        from app.core.task_queue import set_pool
-        from app.core.di import init_di
-        from app.utils.i18n import preload_i18n_cache
         import asyncio
+
+        from app.core.di import init_di
+        from app.core.task_queue import set_pool
+        from app.logging_config import setup_logging
+        from app.utils.i18n import preload_i18n_cache
+
         setup_logging()
         init_di()
         set_pool(ctx["redis"])
@@ -5137,8 +5577,9 @@ class WorkerSettings:
 
     @staticmethod
     async def on_shutdown(_ctx: dict) -> None:
-        from app.database_clickhouse import close_clickhouse
         from app.database import engine
+        from app.database_clickhouse import close_clickhouse
+
         await close_clickhouse()
         await engine.dispose()
 
@@ -5169,17 +5610,18 @@ class WorkerSettingsCritical:
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     queue_name = "critical"
 
-    max_jobs = 50          # Push notification'lar I/O bound — 50 concurrent güvenli
-    job_timeout = 30       # 30sn — push gönderimi uzun sürmez
+    max_jobs = 50  # Push notification'lar I/O bound — 50 concurrent güvenli
+    job_timeout = 30  # 30sn — push gönderimi uzun sürmez
     keep_result = 600
-    max_tries = 5          # Kritik task'lar daha fazla retry
+    max_tries = 5  # Kritik task'lar daha fazla retry
 
     @staticmethod
     async def on_startup(ctx: dict) -> None:
-        from app.logging_config import setup_logging
-        from app.core.task_queue import set_pool
         from app.core.di import init_di
+        from app.core.task_queue import set_pool
+        from app.logging_config import setup_logging
         from app.utils.i18n import preload_i18n_cache
+
         setup_logging()
         init_di()
         set_pool(ctx["redis"])
@@ -5188,6 +5630,7 @@ class WorkerSettingsCritical:
     @staticmethod
     async def on_shutdown(_ctx: dict) -> None:
         from app.database import engine
+
         await engine.dispose()
 
 
@@ -5220,17 +5663,18 @@ class WorkerSettingsVideo:
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     queue_name = "video"
 
-    max_jobs = 2           # FFmpeg CPU'yu boğmasın — aynı anda maks 2 concat
-    job_timeout = 1800     # 30 dakika — uzun yayın concat için yeterli
+    max_jobs = 2  # FFmpeg CPU'yu boğmasın — aynı anda maks 2 concat
+    job_timeout = 1800  # 30 dakika — uzun yayın concat için yeterli
     keep_result = 3600
-    max_tries = 2          # 1 retry yeterli; pahalı işlemi üçüncü kez denemek anlamsız
+    max_tries = 2  # 1 retry yeterli; pahalı işlemi üçüncü kez denemek anlamsız
 
     @staticmethod
     async def on_startup(ctx: dict) -> None:
-        from app.logging_config import setup_logging
-        from app.core.task_queue import set_pool
         from app.core.di import init_di
+        from app.core.task_queue import set_pool
+        from app.logging_config import setup_logging
         from app.utils.i18n import preload_i18n_cache
+
         setup_logging()
         init_di()
         set_pool(ctx["redis"])
@@ -5239,4 +5683,5 @@ class WorkerSettingsVideo:
     @staticmethod
     async def on_shutdown(_ctx: dict) -> None:
         from app.database import engine
+
         await engine.dispose()

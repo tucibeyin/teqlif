@@ -1,9 +1,11 @@
 import logging
 import traceback
 import uuid
-from fastapi import Request, FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
 from app.core.exceptions import AppException
 from app.core.i18n import I18nService
 from app.core.idempotency import _IdempotencyReplay
@@ -11,15 +13,16 @@ from app.core.logger import capture_exception
 
 logger = logging.getLogger(__name__)
 
+
 def setup_exception_handlers(app: FastAPI):
     """
     Tüm global hata yakalayıcılarını FastAPI uygulamasına kaydeder.
     """
-    
+
     @app.exception_handler(_IdempotencyReplay)
     async def idempotency_replay_handler(request: Request, exc: _IdempotencyReplay):
         return exc.response
-        
+
     @app.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):
         user = getattr(request.state, "user", None)
@@ -33,7 +36,11 @@ def setup_exception_handlers(app: FastAPI):
         logger.log(
             log_level,
             "[DomainError] %s | code=%s user=%s path=%s req_id=%s",
-            exc.message, exc.error_code, user_label, request.url.path, req_id,
+            exc.message,
+            exc.error_code,
+            user_label,
+            request.url.path,
+            req_id,
         )
 
         headers = {}
@@ -42,9 +49,7 @@ def setup_exception_handlers(app: FastAPI):
             headers["Retry-After"] = str(retry_after)
 
         # ── i18n ─────────────────────────────────────────────────────────────
-        lang = I18nService.parse_accept_language(
-            request.headers.get("Accept-Language")
-        )
+        lang = I18nService.parse_accept_language(request.headers.get("Accept-Language"))
         seconds_remaining = getattr(exc, "seconds_remaining", None)
         resolve_kwargs: dict = {}
         if seconds_remaining is not None:
@@ -96,12 +101,12 @@ def setup_exception_handlers(app: FastAPI):
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError):
         req_id = getattr(request.state, "request_id", str(uuid.uuid4()))
-        
+
         try:
             errors = exc.errors()
         except Exception:
             errors = str(exc)
-            
+
         def _safe(obj):
             if isinstance(obj, dict):
                 return {k: _safe(v) for k, v in obj.items()}
@@ -110,15 +115,10 @@ def setup_exception_handlers(app: FastAPI):
             if isinstance(obj, (str, int, float, bool, type(None))):
                 return obj
             return str(obj)
-            
+
         safe_errors = _safe(errors)
-        logger.warning(
-            "[ValidationError] path=%s req_id=%s errors=%s", 
-            request.url.path, req_id, safe_errors
-        )
-        lang = I18nService.parse_accept_language(
-            request.headers.get("Accept-Language")
-        )
+        logger.warning("[ValidationError] path=%s req_id=%s errors=%s", request.url.path, req_id, safe_errors)
+        lang = I18nService.parse_accept_language(request.headers.get("Accept-Language"))
         val_msg = I18nService.resolve("VALIDATION_ERROR", lang) or "Invalid request data"
         return JSONResponse(
             status_code=422,
@@ -137,24 +137,30 @@ def setup_exception_handlers(app: FastAPI):
     async def unhandled_exception_handler(request: Request, exc: Exception):
         if isinstance(exc, HTTPException):
             return await http_exception_handler(request, exc)
-            
+
         user = getattr(request.state, "user", None)
         try:
             user_label = f"@{user.username}#{user.id}" if user else "guest"
         except Exception:
-            user_id = user.__dict__.get('id', '?') if user else '?'
+            user_id = user.__dict__.get("id", "?") if user else "?"
             user_label = f"User#{user_id}" if user else "guest"
         req_id = getattr(request.state, "request_id", str(uuid.uuid4()))
 
         logger.error(
             "[UnhandledError] %s | user=%s path=%s req_id=%s\n%s",
-            str(exc), user_label, request.url.path, req_id, traceback.format_exc()
+            str(exc),
+            user_label,
+            request.url.path,
+            req_id,
+            traceback.format_exc(),
         )
         capture_exception(exc)
 
         try:
             import asyncio
+
             from app.utils.telegram import send_telegram_alert
+
             tg_msg = (
                 f"🔴 Kritik Hata — <code>{request.method} {request.url.path}</code>\n"
                 f"<code>{type(exc).__name__}: {str(exc)[:300]}</code>\n"
@@ -164,13 +170,8 @@ def setup_exception_handlers(app: FastAPI):
         except Exception:
             pass
 
-        lang = I18nService.parse_accept_language(
-            request.headers.get("Accept-Language")
-        )
-        srv_msg = (
-            I18nService.resolve("INTERNAL_SERVER_ERROR", lang)
-            or "An unexpected server error occurred."
-        )
+        lang = I18nService.parse_accept_language(request.headers.get("Accept-Language"))
+        srv_msg = I18nService.resolve("INTERNAL_SERVER_ERROR", lang) or "An unexpected server error occurred."
         return JSONResponse(
             status_code=500,
             content={

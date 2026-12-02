@@ -1,0 +1,65 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",        # pycodestyle errors
+    "F",        # pyflakes (unused imports, undefined names)
+    "I",        # isort
+    "UP",       # pyupgrade (modern Python syntax)
+    "B",        # flake8-bugbear
+    "ASYNC",    # flake8-async (blocking calls in async)
+    "RUF",      # ruff-specific
+    "G",        # flake8-logging-format
+    "PIE",      # flake8-pie
+    "SIM",      # flake8-simplify
+    "DTZ",      # flake8-datetimez (naive datetime)
+    "FURB",     # refurb
+]
+ignore = [
+    # FastAPI: Depends()/Query()/Body() default argument — kasıtlı pattern
+    "B008",
+    # Kasıtlı geniş except: watchdog, worker resilience
+    "BLE001",
+    # try/except: pass — watchdog opsiyonel blokları
+    "S110", "S112",
+    # SQL sorguları uzun satır gerektiriyor
+    "E501",
+    # logging.error(..., exc_info=True) tercih ediyoruz logger.exception yerine
+    "G201",
+    # TRY401: verbose log, kasıtlı
+    "TRY401",
+    # Türkçe yorum/string karakterleri (ğ, ş, ı, ü, ö, ç) — false positive
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Migration dosyalarında import sırası ve tip sözdizimi önemli değil
+"alembic/versions/*.py" = ["I001", "UP", "F401", "E302"]
+# Test dosyalarında bazı pattern'ler farklı
+"tests/**/*.py" = ["S101", "BLE001"]
+# SQLAlchemy model'lerde forward reference string'leri F821 false-positive
+"app/models/*.py" = ["F821"]
+# upload.py: temp dosya I/O, asyncio ile geçici çözüm
+"app/routers/upload.py" = ["ASYNC230"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.pyright]
+pythonVersion = "3.13"
+pythonPlatform = "Linux"
+typeCheckingMode = "basic"
+venvPath = ".."
+venv = ".venv"
+# Worker/router'lardaki kasıtlı geniş except'ler için
+reportUnusedImport = "warning"
+reportMissingImports = "error"
+reportMissingModuleSource = "none"
+# SQLAlchemy Mapped[] kolonları pyright ile tam uyumlu
+reportAttributeAccessIssue = "warning"
+reportReturnType = "warning"
+reportArgumentType = "warning"
+include = ["app", "tests"]
+exclude = ["alembic/versions", "**/__pycache__"]

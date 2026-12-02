@@ -2,36 +2,43 @@ from typing import Any, Dict, Type, TypeVar
 
 T = TypeVar("T")
 
+
 class Container:
     """
     Uygulama geneli basit bir Dependency Injection (DI) Container.
-    
+
     FastAPI (Depends) haricinde çalışan ARQ worker'ları ve
     servis katmanları için global bağımlılık (Service Locator) sağlar.
     """
-    def __init__(self):
-        self._services: Dict[Type, Any] = {}
 
-    def register(self, interface: Type[T], implementation: T):
+    def __init__(self):
+        self._services: dict[type, Any] = {}
+
+    def register(self, interface: type[T], implementation: T):
         self._services[interface] = implementation
 
-    def resolve(self, interface: Type[T]) -> T:
+    def resolve(self, interface: type[T]) -> T:
         if interface not in self._services:
             raise KeyError(f"Service {interface.__name__} not registered in DI container.")
         return self._services[interface]
 
+
 container = Container()
 
-def inject(interface: Type[T]):
+
+def inject(interface: type[T]):
     """
     FastAPI endpoint'lerinde kullanılmak üzere bağımlılık sağlayıcı (Provider).
     Örnek kullanım:
         def my_route(my_service: MyService = Depends(inject(MyService))):
             ...
     """
+
     def _dependency() -> T:
         return container.resolve(interface)
+
     return _dependency
+
 
 def init_di():
     """
@@ -39,11 +46,13 @@ def init_di():
     FirebaseAdapter, firebase_admin.messaging yerine google-auth + requests ile
     FCM V1 REST API'yi doğrudan çağırır.
     """
+    import json
+    import logging
+
+    from app.config import settings
     from app.core.ports.push_notification_port import PushNotificationPort
     from app.infrastructure.adapters.firebase_adapter import FirebaseAdapter
-    from app.config import settings
-    import logging
-    import json
+
     _log = logging.getLogger(__name__)
 
     project_id = None
@@ -68,4 +77,3 @@ def init_di():
         PushNotificationPort,
         FirebaseAdapter(project_id=project_id, sa_path=sa_path if project_id else None),
     )
-

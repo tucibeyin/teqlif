@@ -1,7 +1,9 @@
-from sqlalchemy import select, update as sa_update, true
-from app.core.uow import AbstractUnitOfWork
+from sqlalchemy import select, true
+from sqlalchemy import update as sa_update
+
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.logger import get_logger
-from app.core.exceptions import NotFoundException, ForbiddenException
+from app.core.uow import AbstractUnitOfWork
 from app.database import AsyncSessionLocal
 from app.models.follow import Follow
 from app.models.message_thread import MessageThread
@@ -13,6 +15,7 @@ logger = get_logger(__name__)
 
 class FollowUserCommand:
     """CQRS Command: Bir kullanıcıyı takip eder veya takipten çıkar (Toggle)."""
+
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
@@ -37,7 +40,9 @@ class FollowUserCommand:
             if follow:
                 await self.uow.session.delete(follow)
                 action = "unfollowed"
-                logger.info("[FollowUserCommand] Takipten çıkarıldı | follower=%s followed=%s", follower_id, followed_id)
+                logger.info(
+                    "[FollowUserCommand] Takipten çıkarıldı | follower=%s followed=%s", follower_id, followed_id
+                )
 
                 await self.uow.session.execute(
                     sa_update(User)
@@ -61,9 +66,7 @@ class FollowUserCommand:
                 new_follow = Follow(follower_id=follower_id, followed_id=followed_id)
                 self.uow.session.add(new_follow)
                 await self.uow.session.execute(
-                    sa_update(User)
-                    .where(User.id == followed_id)
-                    .values(follower_count=User.follower_count + 1)
+                    sa_update(User).where(User.id == followed_id).values(follower_count=User.follower_count + 1)
                 )
                 logger.info("[FollowUserCommand] Takip edildi | follower=%s followed=%s", follower_id, followed_id)
 

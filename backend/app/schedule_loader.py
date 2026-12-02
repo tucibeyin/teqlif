@@ -5,6 +5,7 @@ deploy/scale/V2.1/schedule.yaml — tek kaynak.
 worker.py: build_cron_jobs() ile ARQ cron listesi oluşturur.
 teqlif-agent/watchdog.py: load_watchdog_registry() ile interval'ları okur.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

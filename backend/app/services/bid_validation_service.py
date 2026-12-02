@@ -6,25 +6,25 @@ Clean Architecture gereği auction_commands içinden izole edilmiştir.
 import asyncio
 import math
 
-from app.models.user import User
 from app.core.exceptions import BadRequestException, ForbiddenException
-from app.services.fraud_detection_service import _log_fraud_attempt
 from app.database_clickhouse import track_user_event
+from app.models.user import User
+from app.services.fraud_detection_service import _log_fraud_attempt
 
 # ── Mutlak tavan (doğrulanmış/doğrulanmamış ayrımı olmaksızın her kullanıcı için) ──
-_ABSOLUTE_MAX_BID_TL  = 500_000.0   # platform teklif tavanı (TL)
-_MAX_MULTIPLIER_HARD  = 15.0        # mevcut teklifin 15× üzeri → troll
+_ABSOLUTE_MAX_BID_TL = 500_000.0  # platform teklif tavanı (TL)
+_MAX_MULTIPLIER_HARD = 15.0  # mevcut teklifin 15× üzeri → troll
 
 # ── Telefon doğrulaması gerektiren eşikler ──
-_HIGH_BID_THRESHOLD_TL          = 10_000
-_HIGH_BID_THRESHOLD_UNVERIFIED  = 5_000
+_HIGH_BID_THRESHOLD_TL = 10_000
+_HIGH_BID_THRESHOLD_UNVERIFIED = 5_000
 
 # Katlama kontrolü: mevcut teklif bu değerin üzerindeyken geçerli
 _MULTIPLIER_MIN_BASE_TL = 500
 
 # Mevcut fiyatın kaç katını aşarsa yüksek teklif sayılır
-_HIGH_BID_MULTIPLIER            = 10   # verified
-_HIGH_BID_MULTIPLIER_UNVERIFIED = 7    # unverified
+_HIGH_BID_MULTIPLIER = 10  # verified
+_HIGH_BID_MULTIPLIER_UNVERIFIED = 7  # unverified
 
 
 class BidValidationService:
@@ -66,20 +66,22 @@ class BidValidationService:
                 stream_id=stream_id,
                 user_id=user.id,
                 username=user.username,
-                extra={"amount": data_amount, "current_bid": current_bid, "effective_base": effective_base, "multiplier": _MAX_MULTIPLIER_HARD, "is_verified": user.is_verified},
+                extra={
+                    "amount": data_amount,
+                    "current_bid": current_bid,
+                    "effective_base": effective_base,
+                    "multiplier": _MAX_MULTIPLIER_HARD,
+                    "is_verified": user.is_verified,
+                },
             )
             raise BadRequestException(code="BID_MULTIPLIER_EXCEEDED")
 
         # ── Katman 2: Telefon doğrulaması gerektiren yumuşak eşik ──
-        bid_threshold  = _HIGH_BID_THRESHOLD_TL if user.is_verified else _HIGH_BID_THRESHOLD_UNVERIFIED
-        bid_multiplier = _HIGH_BID_MULTIPLIER   if user.is_verified else _HIGH_BID_MULTIPLIER_UNVERIFIED
+        bid_threshold = _HIGH_BID_THRESHOLD_TL if user.is_verified else _HIGH_BID_THRESHOLD_UNVERIFIED
+        bid_multiplier = _HIGH_BID_MULTIPLIER if user.is_verified else _HIGH_BID_MULTIPLIER_UNVERIFIED
 
-        is_high_bid = (
-            data_amount > bid_threshold
-            or (
-                current_bid >= _MULTIPLIER_MIN_BASE_TL
-                and data_amount > current_bid * bid_multiplier
-            )
+        is_high_bid = data_amount > bid_threshold or (
+            current_bid >= _MULTIPLIER_MIN_BASE_TL and data_amount > current_bid * bid_multiplier
         )
 
         if is_high_bid and (not user.phone or not user.phone_verified):
@@ -91,13 +93,15 @@ class BidValidationService:
                 extra={"amount": data_amount, "current_bid": current_bid, "is_verified": user.is_verified},
             )
 
-            asyncio.create_task(track_user_event(
-                event_type="bid_blocked_verify",
-                item_id=stream_id,
-                item_type="stream",
-                user_id=user.id,
-                price_point=data_amount,
-            ))
+            asyncio.create_task(
+                track_user_event(
+                    event_type="bid_blocked_verify",
+                    item_id=stream_id,
+                    item_type="stream",
+                    user_id=user.id,
+                    price_point=data_amount,
+                )
+            )
 
             _verify_code = "BID_BLOCKED_NO_PHONE" if not user.phone else "BID_BLOCKED_PHONE_UNVERIFIED"
             raise ForbiddenException(code=_verify_code)

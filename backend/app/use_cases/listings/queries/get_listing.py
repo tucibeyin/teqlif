@@ -1,23 +1,26 @@
 from typing import Optional
+
 from sqlalchemy import select, text
-from app.core.uow import AbstractUnitOfWork
+
 from app.core.exceptions import NotFoundException
-from app.models.listing import Listing
-from app.models.enums import ListingStatus
-from app.models.user import User
+from app.core.logger import get_logger
+from app.core.uow import AbstractUnitOfWork
 from app.models.ad_campaign import AdCampaign
 from app.models.direct_sale import DirectSale
+from app.models.enums import ListingStatus
+from app.models.listing import Listing
+from app.models.user import User
 from app.services.like_service import LikeService
 from app.use_cases.listings.queries.listing_utils import _fetch_seller_meta, _fetch_unique_reach, _row_dict
-from app.core.logger import get_logger
 
 logger = get_logger(__name__)
+
 
 class GetListingQuery:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def execute(self, listing_id: int, current_user_id: Optional[int], ip_address: Optional[str] = None) -> dict:
+    async def execute(self, listing_id: int, current_user_id: int | None, ip_address: str | None = None) -> dict:
         query = (
             select(Listing, User)
             .join(User, User.id == Listing.user_id)
@@ -46,9 +49,7 @@ class GetListingQuery:
                 logger.warning("[GetListingQuery] İzlenme kaydedilemedi: %s", exc)
                 await self.uow.session.rollback()  # session'ı temiz bırak
 
-        counts, liked_set = await LikeService.batch_listing_likes(
-            self.uow.session, [listing.id], current_user_id
-        )
+        counts, liked_set = await LikeService.batch_listing_likes(self.uow.session, [listing.id], current_user_id)
 
         camp_result = await self.uow.session.execute(
             select(AdCampaign.id)
@@ -64,19 +65,18 @@ class GetListingQuery:
         impression_map: dict[int, int] = {}
         await _fetch_unique_reach(self.uow.session, impression_map, [listing.id])
 
-        sale_id: Optional[int] = None
+        sale_id: int | None = None
         if listing.status == ListingStatus.SOLD:
             sale_row = await self.uow.session.execute(
-                select(DirectSale.id)
-                .where(DirectSale.listing_id == listing.id)
-                .order_by(DirectSale.id.desc())
-                .limit(1)
+                select(DirectSale.id).where(DirectSale.listing_id == listing.id).order_by(DirectSale.id.desc()).limit(1)
             )
             sale_id = sale_row.scalar_one_or_none()
 
         result = _row_dict(
-            listing, seller,
-            counts.get(listing.id, 0), listing.id in liked_set,
+            listing,
+            seller,
+            counts.get(listing.id, 0),
+            listing.id in liked_set,
             is_sponsored=bool(cid),
             campaign_id=cid,
             seller_badge=badge_map.get(seller.id),

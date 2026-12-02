@@ -7,9 +7,11 @@ stream_like_batch WS sinyali olarak iletir.
 
 Böylece her kalp için ayrı WS paketi (C10K) yerine saniyede 1 paket gönderilir.
 """
+
 from __future__ import annotations
 
 import asyncio
+
 from app.core.logger import get_logger
 
 logger = get_logger(__name__)
@@ -19,9 +21,9 @@ _SCAN_PATTERN = "stream:likes:pending:*"
 
 
 async def stream_like_ticker() -> None:
-    from app.utils.redis_client import get_redis
-    from app.use_cases.chat.chat_utils import publish_chat
     from app.constants import ws_types as WS
+    from app.use_cases.chat.chat_utils import publish_chat
+    from app.utils.redis_client import get_redis
 
     while True:
         try:
@@ -58,14 +60,15 @@ async def stream_like_ticker() -> None:
                 except ValueError:
                     continue
                 try:
-                    await publish_chat(stream_id, {
-                        "type": WS.STREAM_LIKE_BATCH,
-                        "count": count,
-                    })
-                except Exception as exc:
-                    logger.warning(
-                        "[LikeTicker] broadcast hatası | stream_id=%s | %s", stream_id, exc
+                    await publish_chat(
+                        stream_id,
+                        {
+                            "type": WS.STREAM_LIKE_BATCH,
+                            "count": count,
+                        },
                     )
+                except Exception as exc:
+                    logger.warning("[LikeTicker] broadcast hatası | stream_id=%s | %s", stream_id, exc)
 
         except asyncio.CancelledError:
             raise

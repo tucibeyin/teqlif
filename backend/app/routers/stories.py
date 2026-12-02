@@ -8,25 +8,26 @@ Her endpoint sadece:
 
 İş mantığı tamamen app.services.story_service.StoryService'e taşınmıştır.
 """
+
 from typing import List
 
-from fastapi import APIRouter, Depends, Query, Request, UploadFile, File, status
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logger import get_logger
 from app.database import get_db
 from app.models.user import User
-from app.schemas.story import UserStoryGroupResponse, StoryItemOut, MyStoriesResponse, StoryViewersResponse  # noqa: F401
-from app.utils.auth import get_current_user
-from app.services.story_service import StoryService
+from app.schemas.story import MyStoriesResponse, StoryItemOut, StoryViewersResponse, UserStoryGroupResponse
 from app.services.like_service import LikeService
-from app.core.logger import get_logger
+from app.services.story_service import StoryService
+from app.utils.auth import get_current_user
 
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/stories", tags=["stories"])
 
 
-@router.get("/following", response_model=List[UserStoryGroupResponse])
+@router.get("/following", response_model=list[UserStoryGroupResponse])
 async def get_following_stories(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -80,12 +81,14 @@ async def upload_story(
             )
             logger.info(
                 "[STORY UPLOAD] ARQ kuyruğa alındı | story_id=%d | key=%s",
-                story.id, story.video_path,
+                story.id,
+                story.video_path,
             )
         except Exception as exc:
             logger.warning(
                 "[STORY UPLOAD] ARQ enqueue başarısız, story işlenmeyecek | story_id=%d | %s",
-                story.id, exc,
+                story.id,
+                exc,
             )
 
     return {
@@ -161,6 +164,7 @@ async def cleanup_expired_stories(
     """
     if current_user.email != (await _get_admin_email()):
         from app.core.exceptions import ForbiddenException
+
         raise ForbiddenException()
 
     deleted = await StoryService.cleanup_expired_stories(db)
@@ -174,4 +178,5 @@ async def cleanup_expired_stories(
 
 async def _get_admin_email() -> str:
     from app.config import settings
+
     return settings.admin_email

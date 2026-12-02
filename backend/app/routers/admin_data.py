@@ -1,36 +1,37 @@
 import asyncio
 import json as _json
+from datetime import UTC, datetime, timedelta, timezone
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, func, cast, Date, text
-from typing import List, Optional
 from pydantic import BaseModel, Field
-from datetime import datetime, timezone, timedelta
+from sqlalchemy import Date, cast, desc, func, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import ListingStatus, UserStatus
-from app.database import get_db, AsyncSessionLocal
-from app.models.user import User
-from app.models.stream import LiveStream
-from app.models.listing import Listing
-from app.models.report import Report
-from app.models.teqlik_transaction import TeqlikTransaction
+from app.config import settings
+from app.constants import ws_types as WS
+from app.core.exceptions import BadRequestException, ConflictException, ForbiddenException, NotFoundException
+from app.core.logger import capture_exception, get_logger
+from app.database import AsyncSessionLocal, get_db
 from app.models.ad_campaign import AdCampaign
 from app.models.analytics import AnalyticsEvent
-from app.schemas.user import UserOut
-from app.utils.auth import get_current_user, hash_password, invalidate_user_session_cache
-from app.config import settings
-from app.utils.redis_client import get_redis
+from app.models.enums import ListingStatus, UserStatus
+from app.models.listing import Listing
+from app.models.report import Report
+from app.models.stream import LiveStream
+from app.models.teqlik_transaction import TeqlikTransaction
+from app.models.user import User
 from app.routers.chat import _publish_chat
-from sqlalchemy.exc import IntegrityError
-from app.core.exceptions import ForbiddenException, NotFoundException, BadRequestException, ConflictException
-from app.core.logger import get_logger, capture_exception
-from app.constants import ws_types as WS
-from app.services.subscription.tier import TIER_1, TIER_2, TIER_3, TIER_4, TIER_STANDARD, SUBSCRIPTION_TIERS
+from app.schemas.user import UserOut
+from app.services.subscription.tier import SUBSCRIPTION_TIERS, TIER_1, TIER_2, TIER_3, TIER_4, TIER_STANDARD
+from app.utils.auth import get_current_user, hash_password, invalidate_user_session_cache
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/admin-data", tags=["admin-data"])
+
 
 # --- GÜVENLİK DUVARI ---
 async def check_admin_access(current_user: User = Depends(get_current_user)):
@@ -38,20 +39,24 @@ async def check_admin_access(current_user: User = Depends(get_current_user)):
         raise ForbiddenException(code="ADMIN_FORBIDDEN")
     return current_user
 
+
 # --- VERİ MODELLERİ (SCHEMAS) ---
 class AdminUserUpdate(BaseModel):
-    full_name: Optional[str] = None
-    email: Optional[str] = None
-    status: Optional[str] = None
+    full_name: str | None = None
+    email: str | None = None
+    status: str | None = None
+
 
 class AdminPasswordReset(BaseModel):
     new_password: str
+
 
 class AdminUserCreate(BaseModel):
     username: str
     email: str
     password: str
-    full_name: Optional[str] = None
+    full_name: str | None = None
+
 
 # ==========================================
 # 0. DASHBOARD
@@ -66,12 +71,14 @@ async def get_dashboard(admin: User = Depends(check_admin_access)):
     if cached:
         return _json.loads(cached)
 
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     since_7d = today - timedelta(days=6)
 
     async def _user_stats():
         async with AsyncSessionLocal() as s:
-            row = (await s.execute(text("""
+            row = (
+                await s.execute(
+                    text("""
                 SELECT
                     count(*)                                            AS total,
                     count(*) FILTER (WHERE status = 'active')         AS active,
@@ -79,20 +86,19 @@ async def get_dashboard(admin: User = Depends(check_admin_access)):
                     count(*) FILTER (WHERE created_at::date = :today) AS today_new,
                     coalesce(sum(teqlik_balance), 0)                  AS total_teqlik
                 FROM users
-            """), {"today": today})).fetchone()
+            """),
+                    {"today": today},
+                )
+            ).fetchone()
         return row
 
     async def _listing_count():
         async with AsyncSessionLocal() as s:
-            return (await s.execute(
-                text("SELECT count(*) FROM listings WHERE status = 'active'")
-            )).scalar() or 0
+            return (await s.execute(text("SELECT count(*) FROM listings WHERE status = 'active'"))).scalar() or 0
 
     async def _stream_count():
         async with AsyncSessionLocal() as s:
-            return (await s.execute(
-                text("SELECT count(*) FROM live_streams WHERE is_live = TRUE")
-            )).scalar() or 0
+            return (await s.execute(text("SELECT count(*) FROM live_streams WHERE is_live = TRUE"))).scalar() or 0
 
     async def _report_count():
         async with AsyncSessionLocal() as s:
@@ -100,31 +106,44 @@ async def get_dashboard(admin: User = Depends(check_admin_access)):
 
     async def _teqlik_spent():
         async with AsyncSessionLocal() as s:
-            return (await s.execute(text("""
+            return (
+                await s.execute(
+                    text("""
                 SELECT coalesce(sum(amount), 0)
                 FROM teqlik_transactions
                 WHERE amount < 0 AND created_at::date = :today
-            """), {"today": today})).scalar() or 0
+            """),
+                    {"today": today},
+                )
+            ).scalar() or 0
 
     async def _growth():
         async with AsyncSessionLocal() as s:
-            rows = (await s.execute(text("""
+            rows = (
+                await s.execute(
+                    text("""
                 SELECT created_at::date AS d, count(*) AS cnt
                 FROM users
                 WHERE created_at >= :since
                 GROUP BY 1 ORDER BY 1
-            """), {"since": since_7d})).fetchall()
+            """),
+                    {"since": since_7d},
+                )
+            ).fetchall()
         counts = {str(r.d): int(r.cnt) for r in rows}
         return [
             {"date": str(today - timedelta(days=i)), "count": counts.get(str(today - timedelta(days=i)), 0)}
             for i in range(6, -1, -1)
         ]
 
-    u, active_listings, active_streams, pending_reports, today_teqlik_spent, growth = \
-        await asyncio.gather(
-            _user_stats(), _listing_count(), _stream_count(),
-            _report_count(), _teqlik_spent(), _growth(),
-        )
+    u, active_listings, active_streams, pending_reports, today_teqlik_spent, growth = await asyncio.gather(
+        _user_stats(),
+        _listing_count(),
+        _stream_count(),
+        _report_count(),
+        _teqlik_spent(),
+        _growth(),
+    )
 
     result = {
         "total_users": int(u.total),
@@ -156,9 +175,7 @@ async def get_recent_users(
     base_q = select(User).where(User.status != UserStatus.DELETED)
     if search:
         term = f"%{search}%"
-        base_q = base_q.where(
-            User.username.ilike(term) | User.email.ilike(term) | User.full_name.ilike(term)
-        )
+        base_q = base_q.where(User.username.ilike(term) | User.email.ilike(term) | User.full_name.ilike(term))
 
     total_res = await db.execute(select(func.count()).select_from(base_q.subquery()))
     total = total_res.scalar() or 0
@@ -172,7 +189,7 @@ async def get_recent_users(
     if user_ids:
         listing_counts_res = await db.execute(
             select(Listing.user_id, func.count(Listing.id))
-            .where(Listing.user_id.in_(user_ids), Listing.status != ListingStatus.DELETED)  # noqa: E712
+            .where(Listing.user_id.in_(user_ids), Listing.status != ListingStatus.DELETED)
             .group_by(Listing.user_id)
         )
         listing_counts = dict(listing_counts_res.all())
@@ -192,7 +209,7 @@ async def get_recent_users(
                 "username": u.username,
                 "email": u.email,
                 "full_name": u.full_name,
-                "status": u.status.value if hasattr(u.status, 'value') else (u.status if u.status else "active"),
+                "status": u.status.value if hasattr(u.status, "value") else (u.status if u.status else "active"),
                 "is_active": u.status == UserStatus.ACTIVE,
                 "is_verified": u.is_verified,
                 "user_type": u.user_type,
@@ -209,13 +226,18 @@ async def get_recent_users(
         ],
     }
 
+
 @router.patch("/users/{user_id}")
-async def update_user_info(user_id: int, data: AdminUserUpdate, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def update_user_info(
+    user_id: int, data: AdminUserUpdate, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     user = await db.get(User, user_id)
     if not user:
         raise NotFoundException(code="USER_NOT_FOUND")
-    if data.full_name is not None: user.full_name = data.full_name
-    if data.email is not None: user.email = data.email
+    if data.full_name is not None:
+        user.full_name = data.full_name
+    if data.email is not None:
+        user.email = data.email
     if data.status is not None:
         new_status = UserStatus(data.status)
         user.status = new_status
@@ -229,9 +251,10 @@ async def update_user_info(user_id: int, data: AdminUserUpdate, db: AsyncSession
         pass
     return {"message": "Updated successfully."}
 
+
 _PLAN_DURATIONS: dict[str, timedelta | None] = {
-    "monthly":  timedelta(days=30),
-    "yearly":   timedelta(days=365),
+    "monthly": timedelta(days=30),
+    "yearly": timedelta(days=365),
     "lifetime": None,
 }
 
@@ -242,9 +265,11 @@ _TIER_LABELS: dict[str, str] = {
     TIER_4: "PREMIUM+",
 }
 
+
 class GrantSubscriptionRequest(BaseModel):
-    user_type: str   # tier1 | tier2 | tier3 | tier4
-    plan_type: str   # monthly | yearly | lifetime
+    user_type: str  # tier1 | tier2 | tier3 | tier4
+    plan_type: str  # monthly | yearly | lifetime
+
 
 @router.post("/users/{user_id}/grant-subscription")
 async def grant_subscription(
@@ -263,22 +288,23 @@ async def grant_subscription(
         raise NotFoundException(code="USER_NOT_FOUND")
 
     duration = _PLAN_DURATIONS[req.plan_type]
-    user.user_type     = req.user_type
-    user.plan_type     = req.plan_type
-    user.sub_expires_at   = datetime.now(timezone.utc) + duration if duration else None
-    user.sub_grace_until  = None
+    user.user_type = req.user_type
+    user.plan_type = req.plan_type
+    user.sub_expires_at = datetime.now(UTC) + duration if duration else None
+    user.sub_grace_until = None
 
     await db.commit()
     await invalidate_user_session_cache(user_id)
     tier_label = _TIER_LABELS.get(req.user_type, req.user_type)
     logger.info("[ADMIN] %s → %s (%s) granted | admin=%s", user.username, tier_label, req.plan_type, admin.email)
     return {
-        "user_id":        user_id,
-        "username":       user.username,
-        "user_type":      user.user_type,
-        "plan_type":      user.plan_type,
+        "user_id": user_id,
+        "username": user.username,
+        "user_type": user.user_type,
+        "plan_type": user.plan_type,
         "sub_expires_at": user.sub_expires_at.isoformat() if user.sub_expires_at else None,
     }
+
 
 @router.post("/users/{user_id}/revoke-subscription")
 async def revoke_subscription(
@@ -291,15 +317,16 @@ async def revoke_subscription(
         raise NotFoundException(code="USER_NOT_FOUND")
 
     prev_tier = _TIER_LABELS.get(user.user_type, user.user_type)
-    user.user_type      = TIER_STANDARD
-    user.plan_type      = None
-    user.sub_expires_at  = None
+    user.user_type = TIER_STANDARD
+    user.plan_type = None
+    user.sub_expires_at = None
     user.sub_grace_until = None
 
     await db.commit()
     await invalidate_user_session_cache(user_id)
     logger.info("[ADMIN] %s → subscription revoked (was %s) | admin=%s", user.username, prev_tier, admin.email)
     return {"user_id": user_id, "username": user.username, "user_type": user.user_type}
+
 
 @router.post("/users/{user_id}/shadowban")
 async def toggle_shadowban(
@@ -324,8 +351,14 @@ async def toggle_shadowban(
     logger.info("[ADMIN] %s → %s | admin=%s", user.username, status, admin.email)
     return {"user_id": user_id, "username": user.username, "is_shadowbanned": user.is_shadowbanned}
 
+
 @router.patch("/users/{user_id}/password")
-async def reset_user_password(user_id: int, data: AdminPasswordReset, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def reset_user_password(
+    user_id: int,
+    data: AdminPasswordReset,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(check_admin_access),
+):
     user = await db.get(User, user_id)
     if not user:
         raise NotFoundException(code="USER_NOT_FOUND")
@@ -333,12 +366,15 @@ async def reset_user_password(user_id: int, data: AdminPasswordReset, db: AsyncS
     await db.commit()
     return {"message": "Password changed."}
 
+
 # ==========================================
 # 2. CANLI YAYIN YÖNETİMİ
 # ==========================================
 @router.get("/streams/active")
 async def get_admin_active_streams(db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
-    result = await db.execute(select(LiveStream).where(LiveStream.is_live == True).order_by(desc(LiveStream.started_at)))
+    result = await db.execute(
+        select(LiveStream).where(LiveStream.is_live == True).order_by(desc(LiveStream.started_at))
+    )
     streams = result.scalars().all()
     stream_list = []
     try:
@@ -354,119 +390,152 @@ async def get_admin_active_streams(db: AsyncSession = Depends(get_db), admin: Us
             count = await redis.get(f"live:viewers:{s.id}")
             viewer_count = int(count) if count else 0
 
-        stream_list.append({
-            "id": s.id, "room_name": s.room_name, "title": s.title,
-            "host_username": host.username if host else "Bilinmiyor",
-            "started_at": s.started_at, "viewer_count": viewer_count
-        })
+        stream_list.append(
+            {
+                "id": s.id,
+                "room_name": s.room_name,
+                "title": s.title,
+                "host_username": host.username if host else "Bilinmiyor",
+                "started_at": s.started_at,
+                "viewer_count": viewer_count,
+            }
+        )
     return stream_list
 
+
 @router.post("/streams/{stream_id}/end")
-async def admin_end_stream(stream_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def admin_end_stream(
+    stream_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     result = await db.execute(select(LiveStream).where(LiveStream.id == stream_id))
     stream = result.scalar_one_or_none()
     if not stream or not stream.is_live:
         raise BadRequestException(code="STREAM_ALREADY_CLOSED")
 
     from app.use_cases.streams.stream_finalizer import finalize_stream
+
     await finalize_stream(stream, db)
     return {"message": "Stream closed."}
+
 
 # ==========================================
 # 3. İLAN YÖNETİMİ
 # ==========================================
 @router.get("/listings")
-async def get_admin_listings(limit: int = 50, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def get_admin_listings(
+    limit: int = 50, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     result = await db.execute(select(Listing).order_by(desc(Listing.created_at)).limit(limit))
     listings = result.scalars().all()
-    
+
     data = []
     for l in listings:
         user = await db.get(User, l.user_id)
-        data.append({
-            "id": l.id, "title": l.title, "price": l.price,
-            "status": l.status.value if hasattr(l.status, 'value') else str(l.status),
-            "username": user.username if user else "Bilinmiyor", "created_at": l.created_at
-        })
+        data.append(
+            {
+                "id": l.id,
+                "title": l.title,
+                "price": l.price,
+                "status": l.status.value if hasattr(l.status, "value") else str(l.status),
+                "username": user.username if user else "Bilinmiyor",
+                "created_at": l.created_at,
+            }
+        )
     return data
 
+
 @router.post("/listings/{listing_id}/toggle")
-async def admin_toggle_listing(listing_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def admin_toggle_listing(
+    listing_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     listing = await db.get(Listing, listing_id)
-    if not listing: raise NotFoundException(code="LISTING_NOT_FOUND")
+    if not listing:
+        raise NotFoundException(code="LISTING_NOT_FOUND")
     listing.status = ListingStatus.PASSIVE if listing.status == ListingStatus.ACTIVE else ListingStatus.ACTIVE
     await db.commit()
-    from app.services.feed.listing_cache_service import remove_from_recent_feed_cache, invalidate_listing
+    from app.services.feed.listing_cache_service import invalidate_listing, remove_from_recent_feed_cache
+
     await remove_from_recent_feed_cache(listing_id)
     await invalidate_listing(listing_id)
     return {"message": "Listing status updated."}
 
+
 @router.delete("/listings/{listing_id}")
-async def admin_delete_listing(listing_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def admin_delete_listing(
+    listing_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     listing = await db.get(Listing, listing_id)
-    if not listing: raise NotFoundException(code="LISTING_NOT_FOUND")
+    if not listing:
+        raise NotFoundException(code="LISTING_NOT_FOUND")
     listing.status = ListingStatus.DELETED
     await db.commit()
-    from app.services.feed.listing_cache_service import remove_from_recent_feed_cache, invalidate_listing
+    from app.services.feed.listing_cache_service import invalidate_listing, remove_from_recent_feed_cache
+
     await remove_from_recent_feed_cache(listing_id)
     await invalidate_listing(listing_id)
     return {"message": "Listing deleted."}
+
 
 # ==========================================
 # 4. ŞİKAYET (REPORT) YÖNETİMİ
 # ==========================================
 @router.get("/reports")
-async def get_admin_reports(limit: int = 50, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def get_admin_reports(
+    limit: int = 50, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     result = await db.execute(select(Report).order_by(desc(Report.created_at)).limit(limit))
     reports = result.scalars().all()
-    
+
     data = []
     for r in reports:
-        reporter = await db.get(User, r.reporter_id) if getattr(r, 'reporter_id', None) else None
-        
+        reporter = await db.get(User, r.reporter_id) if getattr(r, "reporter_id", None) else None
+
         target_text = "Bilinmiyor"
         target_url = "#"
 
-        if getattr(r, 'reported_id', None):
+        if getattr(r, "reported_id", None):
             u = await db.get(User, r.reported_id)
             target_text = f"@{u.username}" if u else "User"
             target_url = f"/profil/{u.username}" if u else "#"
-        elif getattr(r, 'listing_id', None):
+        elif getattr(r, "listing_id", None):
             target_text = f"Listing ID: {r.listing_id}"
             target_url = f"/ilan/{r.listing_id}"
 
-        data.append({
-            "id": r.id,
-            "reporter": reporter.username if reporter else "Sistem",
-            "reporter_url": f"/profil/{reporter.username}" if reporter else "#",
-            "target": target_text,
-            "target_url": target_url,
-            "reason": r.reason,
-            "status": getattr(r, 'status', 'pending'),
-            "created_at": r.created_at
-        })
+        data.append(
+            {
+                "id": r.id,
+                "reporter": reporter.username if reporter else "Sistem",
+                "reporter_url": f"/profil/{reporter.username}" if reporter else "#",
+                "target": target_text,
+                "target_url": target_url,
+                "reason": r.reason,
+                "status": getattr(r, "status", "pending"),
+                "created_at": r.created_at,
+            }
+        )
     return data
 
+
 @router.post("/reports/{report_id}/resolve")
-async def admin_resolve_report(report_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def admin_resolve_report(
+    report_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     report = await db.get(Report, report_id)
-    if not report: raise NotFoundException(code="REPORT_NOT_FOUND")
-    
-    if hasattr(report, 'status'):
-        report.status = 'resolved'
+    if not report:
+        raise NotFoundException(code="REPORT_NOT_FOUND")
+
+    if hasattr(report, "status"):
+        report.status = "resolved"
         await db.commit()
     return {"message": "Report resolved."}
 
+
 @router.post("/users")
 async def create_user(
-    data: AdminUserCreate, 
-    db: AsyncSession = Depends(get_db), 
-    admin: User = Depends(check_admin_access)
+    data: AdminUserCreate, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
 ):
     # E-posta veya kullanıcı adı kullanımda mı kontrolü
-    existing_user = await db.execute(
-        select(User).where((User.email == data.email) | (User.username == data.username))
-    )
+    existing_user = await db.execute(select(User).where((User.email == data.email) | (User.username == data.username)))
     if existing_user.scalar_one_or_none():
         raise ConflictException(code="EMAIL_OR_USERNAME_TAKEN")
 
@@ -476,7 +545,7 @@ async def create_user(
         email=data.email,
         full_name=data.full_name,
         hashed_password=hash_password(data.password),
-        status='active',
+        status="active",
         email_verified=True,
     )
     db.add(new_user)
@@ -501,19 +570,15 @@ async def delete_user(
     if user.status == UserStatus.DELETED:
         raise ConflictException(code="USER_ALREADY_DELETED")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # Soft delete: hesabı kapat, token geçersiz kıl
     user.status = UserStatus.DELETED
     user.token_version = (user.token_version or 0) + 1
-    user.fcm_token  = None   # push bildirimlerini durdur
+    user.fcm_token = None  # push bildirimlerini durdur
 
     # Kullanıcının tüm aktif ilanlarını pasife çek
-    await db.execute(
-        Listing.__table__.update()
-        .where(Listing.user_id == user_id)
-        .values(status = 'passive')
-    )
+    await db.execute(Listing.__table__.update().where(Listing.user_id == user_id).values(status="passive"))
 
     await db.commit()
 
@@ -552,35 +617,32 @@ async def purge_user(
         raise ForbiddenException(code="ADMIN_DELETE_FORBIDDEN")
 
     old_username = user.username
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # Kimlik bilgilerini temizle — FK satırları korunur
-    user.email        = f"purged_{user_id}@deleted.invalid"
-    user.username     = f"deleted_{user_id}"
-    user.full_name    = "Deleted Account"
-    user.phone        = None
+    user.email = f"purged_{user_id}@deleted.invalid"
+    user.username = f"deleted_{user_id}"
+    user.full_name = "Deleted Account"
+    user.phone = None
     user.phone_verified = False
     user.hashed_password = ""
-    user.avatar_url   = None
-    user.bio          = None
-    user.website_url  = None
-    user.fcm_token    = None
+    user.avatar_url = None
+    user.bio = None
+    user.website_url = None
+    user.fcm_token = None
     user.status = UserStatus.DELETED
     user.email_verified = False
     user.token_version = (user.token_version or 0) + 1
 
     # İlanları pasife çek
-    await db.execute(
-        Listing.__table__.update()
-        .where(Listing.user_id == user_id)
-        .values(status='passive')
-    )
+    await db.execute(Listing.__table__.update().where(Listing.user_id == user_id).values(status="passive"))
 
     # Aktif canlı yayını varsa zorla sonlandır
     from app.use_cases.streams.commands.force_close_stream import force_close_stream
-    active_stream = (await db.execute(
-        select(LiveStream).where(LiveStream.host_id == user_id, LiveStream.is_live == True)
-    )).scalar_one_or_none()
+
+    active_stream = (
+        await db.execute(select(LiveStream).where(LiveStream.host_id == user_id, LiveStream.is_live == True))
+    ).scalar_one_or_none()
     if active_stream:
         await force_close_stream(db, active_stream.room_name)
 
@@ -603,6 +665,7 @@ async def purge_user(
 
     return {"message": f"User @{old_username} permanently purged."}
 
+
 # ==========================================
 # 5. TEQlik EKONOMİSİ
 # ==========================================
@@ -611,27 +674,31 @@ class TeqlikAirdropRequest(BaseModel):
     amount: int = Field(gt=0)
     note: str = ""
 
+
 @router.get("/teqlik/summary")
-async def get_teqlik_summary(limit: int = 100, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
-    total_circulation = (await db.execute(
-        select(func.coalesce(func.sum(User.teqlik_balance), 0))
-    )).scalar() or 0
+async def get_teqlik_summary(
+    limit: int = 100, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
+    total_circulation = (await db.execute(select(func.coalesce(func.sum(User.teqlik_balance), 0)))).scalar() or 0
 
-    total_spent = abs((await db.execute(
-        select(func.coalesce(func.sum(TeqlikTransaction.amount), 0))
-        .where(TeqlikTransaction.amount < 0)
-    )).scalar() or 0)
+    total_spent = abs(
+        (
+            await db.execute(
+                select(func.coalesce(func.sum(TeqlikTransaction.amount), 0)).where(TeqlikTransaction.amount < 0)
+            )
+        ).scalar()
+        or 0
+    )
 
-    total_earned = (await db.execute(
-        select(func.coalesce(func.sum(TeqlikTransaction.amount), 0))
-        .where(TeqlikTransaction.amount > 0)
-    )).scalar() or 0
+    total_earned = (
+        await db.execute(
+            select(func.coalesce(func.sum(TeqlikTransaction.amount), 0)).where(TeqlikTransaction.amount > 0)
+        )
+    ).scalar() or 0
 
     # Top 10 balance
     top_res = await db.execute(
-        select(User.id, User.username, User.teqlik_balance)
-        .order_by(desc(User.teqlik_balance))
-        .limit(10)
+        select(User.id, User.username, User.teqlik_balance).order_by(desc(User.teqlik_balance)).limit(10)
     )
     top_holders = [{"user_id": r[0], "username": r[1], "balance": r[2]} for r in top_res.all()]
 
@@ -662,8 +729,11 @@ async def get_teqlik_summary(limit: int = 100, db: AsyncSession = Depends(get_db
         "transactions": transactions,
     }
 
+
 @router.post("/teqlik/airdrop")
-async def admin_teqlik_airdrop(data: TeqlikAirdropRequest, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def admin_teqlik_airdrop(
+    data: TeqlikAirdropRequest, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     result = await db.execute(select(User).where(User.username == data.username))
     user = result.scalar_one_or_none()
     if not user:
@@ -678,8 +748,18 @@ async def admin_teqlik_airdrop(data: TeqlikAirdropRequest, db: AsyncSession = De
     db.add(TeqlikTransaction(user_id=user.id, amount=data.amount, transaction_type="airdrop"))
     await db.commit()
     await db.refresh(user)
-    logger.info("[ADMIN] TEQlik airdrop | user=%s | amount=%s | new_balance=%s | admin=%s", user.username, data.amount, user.teqlik_balance, admin.email)
-    return {"message": f"Airdropped {data.amount} TEQlik to @{user.username}.", "new_balance": user.teqlik_balance, "username": user.username}
+    logger.info(
+        "[ADMIN] TEQlik airdrop | user=%s | amount=%s | new_balance=%s | admin=%s",
+        user.username,
+        data.amount,
+        user.teqlik_balance,
+        admin.email,
+    )
+    return {
+        "message": f"Airdropped {data.amount} TEQlik to @{user.username}.",
+        "new_balance": user.teqlik_balance,
+        "username": user.username,
+    }
 
 
 # ==========================================
@@ -710,17 +790,22 @@ async def get_ad_campaigns(db: AsyncSession = Depends(get_db), admin: User = Dep
         for c, username, listing_title in res.all()
     ]
 
+
 @router.post("/ad-campaigns/{campaign_id}/pause")
-async def admin_pause_campaign(campaign_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def admin_pause_campaign(
+    campaign_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     campaign = await db.get(AdCampaign, campaign_id)
     if not campaign:
         raise NotFoundException(code="CAMPAIGN_NOT_FOUND")
     campaign.status = "paused" if campaign.status == "active" else "active"
     new_status = campaign.status
     await db.commit()
+    import logging as _logging
+
     from app.services.ad_service import _BUDGET_KEY, _CPC_KEY, _reload_campaign_to_redis
     from app.utils.redis_client import get_redis
-    import logging as _logging
+
     try:
         if new_status == "paused":
             redis = await get_redis()
@@ -734,7 +819,8 @@ async def admin_pause_campaign(campaign_id: int, db: AsyncSession = Depends(get_
     except Exception as exc:
         _logging.getLogger(__name__).warning(
             "[AdminPauseCampaign] Redis cache sync başarısız (DB commit edildi): campaign_id=%s err=%s",
-            campaign_id, exc,
+            campaign_id,
+            exc,
         )
     return {"message": f"Kampanya durumu → {new_status}", "status": new_status}
 
@@ -743,11 +829,13 @@ async def admin_pause_campaign(campaign_id: int, db: AsyncSession = Depends(get_
 # 7. YAYIN GEÇMİŞİ
 # ==========================================
 @router.get("/streams/history")
-async def get_stream_history(limit: int = 50, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def get_stream_history(
+    limit: int = 50, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     res = await db.execute(
         select(LiveStream, User.username)
         .join(User, User.id == LiveStream.host_id)
-        .where(LiveStream.is_live == False)  # noqa: E712
+        .where(LiveStream.is_live == False)
         .order_by(desc(LiveStream.started_at))
         .limit(limit)
     )
@@ -757,16 +845,18 @@ async def get_stream_history(limit: int = 50, db: AsyncSession = Depends(get_db)
         if stream.started_at and stream.ended_at:
             diff = stream.ended_at - stream.started_at
             duration_min = int(diff.total_seconds() / 60)
-        rows.append({
-            "id": stream.id,
-            "title": stream.title,
-            "category": stream.category,
-            "host_username": username,
-            "started_at": stream.started_at,
-            "ended_at": stream.ended_at,
-            "duration_min": duration_min,
-            "viewer_count": stream.viewer_count,
-        })
+        rows.append(
+            {
+                "id": stream.id,
+                "title": stream.title,
+                "category": stream.category,
+                "host_username": username,
+                "started_at": stream.started_at,
+                "ended_at": stream.ended_at,
+                "duration_min": duration_min,
+                "viewer_count": stream.viewer_count,
+            }
+        )
     return rows
 
 
@@ -776,13 +866,17 @@ async def get_stream_history(limit: int = 50, db: AsyncSession = Depends(get_db)
 class PushRequest(BaseModel):
     title: str
     body: str
-    user_id: Optional[int] = None  # None = tüm kullanıcılar
+    user_id: int | None = None  # None = tüm kullanıcılar
+
 
 @router.post("/push/send")
-async def admin_send_push(data: PushRequest, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
+async def admin_send_push(
+    data: PushRequest, db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)
+):
     if data.user_id:
         # Tekil kullanıcı — hızlı, endpoint içinde gönder
         from app.services.firebase_service import send_push
+
         user = await db.get(User, data.user_id)
         if not user or not user.fcm_token:
             raise BadRequestException(code="USER_FCM_NOT_FOUND")
@@ -792,10 +886,9 @@ async def admin_send_push(data: PushRequest, db: AsyncSession = Depends(get_db),
     else:
         # Toplu yayın — ARQ worker'a devret (SRE-77: senkron döngü Uvicorn'ı 25 dk blokluyordu)
         from app.core.task_queue import get_pool
+
         estimated = await db.scalar(
-            select(func.count()).select_from(User).where(
-                User.fcm_token.isnot(None), User.status == UserStatus.ACTIVE
-            )
+            select(func.count()).select_from(User).where(User.fcm_token.isnot(None), User.status == UserStatus.ACTIVE)
         )
         pool = get_pool()
         if not pool:
@@ -803,7 +896,8 @@ async def admin_send_push(data: PushRequest, db: AsyncSession = Depends(get_db),
         await pool.enqueue_job("admin_broadcast_push_task", title=data.title, body=data.body)
         logger.info(
             "[ADMIN] Toplu push kuyruğa alındı | estimated_tokens=%s | admin=%s",
-            estimated, admin.email,
+            estimated,
+            admin.email,
         )
         return {"status": "queued", "estimated_tokens": estimated}
 
@@ -811,6 +905,7 @@ async def admin_send_push(data: PushRequest, db: AsyncSession = Depends(get_db),
 # ==========================================
 # 9. ANALİTİK VE ZİYARETÇİ VERİLERİ
 # ==========================================
+
 
 @router.get("/analytics/summary")
 async def get_admin_analytics_summary(admin: User = Depends(check_admin_access)):
@@ -822,31 +917,37 @@ async def get_admin_analytics_summary(admin: User = Depends(check_admin_access))
     if cached:
         return _json.loads(cached)
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    cutoff = datetime.now(UTC) - timedelta(days=30)
 
     async with AsyncSessionLocal() as db:
         # total + unique sessions tek sorguda, 30 gün zaman sınırı
-        stats = (await db.execute(text("""
+        stats = (
+            await db.execute(
+                text("""
             SELECT
                 count(*)                    AS total_events,
                 count(DISTINCT session_id)  AS unique_sessions
             FROM analytics_events
             WHERE created_at >= :cutoff
-        """), {"cutoff": cutoff})).fetchone()
+        """),
+                {"cutoff": cutoff},
+            )
+        ).fetchone()
 
-        device_rows = (await db.execute(text("""
+        device_rows = (
+            await db.execute(
+                text("""
             SELECT device_type, count(*) AS cnt
             FROM analytics_events
             WHERE created_at >= :cutoff
             GROUP BY device_type
-        """), {"cutoff": cutoff})).fetchall()
+        """),
+                {"cutoff": cutoff},
+            )
+        ).fetchall()
 
         # ORM nesnesi ile JSONB alanını güvenli deserialize et (limit 500→100)
-        recent_res = await db.execute(
-            select(AnalyticsEvent)
-            .order_by(desc(AnalyticsEvent.created_at))
-            .limit(100)
-        )
+        recent_res = await db.execute(select(AnalyticsEvent).order_by(desc(AnalyticsEvent.created_at)).limit(100))
         recent_events = recent_res.scalars().all()
 
     device_stats = [{"device": r.device_type, "count": int(r.cnt)} for r in device_rows]
@@ -878,6 +979,7 @@ async def get_admin_analytics_summary(admin: User = Depends(check_admin_access))
 # 10. FRAUD & MUTE YÖNETİMİ
 # ==========================================
 
+
 @router.get("/fraud-log")
 async def get_fraud_log(
     limit: int = Query(default=50, le=200),
@@ -885,6 +987,7 @@ async def get_fraud_log(
 ):
     """Redis fraud_stream'den son N kaydı döndür (en yeniden eskiye)."""
     import json as _json
+
     redis = await get_redis()
     raw_entries = await redis.xrevrange("fraud_stream", count=limit)
     result = []
@@ -907,6 +1010,7 @@ async def get_stream_mutes(
 ):
     """Bir stream'deki muted kullanıcıları ve shill_mute meta bilgisini döndür."""
     from app.services.moderation_service import mute_key
+
     redis = await get_redis()
     muted_ids = await redis.smembers(mute_key(stream_id))
     shill_meta = await redis.hgetall(f"shill_mute:{stream_id}")
@@ -916,11 +1020,13 @@ async def get_stream_mutes(
     for uid_bytes in muted_ids:
         uid = int(uid_bytes)
         user = await db.get(User, uid)
-        users.append({
-            "user_id": uid,
-            "username": user.username if user else None,
-            "shill_reason": shill_meta.get(str(uid)),
-        })
+        users.append(
+            {
+                "user_id": uid,
+                "username": user.username if user else None,
+                "shill_reason": shill_meta.get(str(uid)),
+            }
+        )
 
     return {
         "stream_id": stream_id,
@@ -938,6 +1044,7 @@ async def admin_force_unmute(
 ):
     """Admin force unmute — hem muted set'ten hem shill_mute hash'ten siler, WS event yayınlar."""
     from app.services.moderation_service import mute_key, publish_mod_event
+
     redis = await get_redis()
     await redis.srem(mute_key(stream_id), str(user_id))
     await redis.hdel(f"shill_mute:{stream_id}", str(user_id))
@@ -955,8 +1062,11 @@ async def reset_shill_counter(
     """Belirli bir kullanıcının shill sayacını sıfırla (false positive düzeltme)."""
     redis = await get_redis()
     deleted = await redis.delete(f"shill_cnt:{stream_id}:{user_id}")
-    logger.info("[ADMIN] Shill counter reset | stream_id=%s user_id=%s deleted=%s admin=%s",
-                stream_id, user_id, deleted, admin.email)
+    logger.info(
+        "[ADMIN] Shill counter reset | stream_id=%s user_id=%s deleted=%s admin=%s",
+        stream_id,
+        user_id,
+        deleted,
+        admin.email,
+    )
     return {"ok": True, "deleted": bool(deleted)}
-
-

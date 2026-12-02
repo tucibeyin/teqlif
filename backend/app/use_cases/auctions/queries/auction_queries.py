@@ -1,10 +1,11 @@
+from sqlalchemy import select
 
 from app.core.uow import AbstractUnitOfWork
-from app.use_cases.auctions.auction_utils import auction_key
-from app.utils.redis_client import get_redis
 from app.models.bid import Bid
 from app.models.user import User
-from sqlalchemy import select
+from app.use_cases.auctions.auction_utils import auction_key
+from app.utils.redis_client import get_redis
+
 
 class GetBidsQuery:
     def __init__(self, uow: AbstractUnitOfWork):
@@ -21,14 +22,17 @@ class GetBidsQuery:
         res = await self.uow.session.execute(query)
         out = []
         for bid, u in res.all():
-            out.append({
-                "id": bid.id,
-                "bidder_id": u.id,
-                "bidder_username": u.username,
-                "bid_amount": bid.amount,
-                "created_at": bid.created_at.isoformat() if bid.created_at else None,
-            })
+            out.append(
+                {
+                    "id": bid.id,
+                    "bidder_id": u.id,
+                    "bidder_username": u.username,
+                    "bid_amount": bid.amount,
+                    "created_at": bid.created_at.isoformat() if bid.created_at else None,
+                }
+            )
         return out
+
 
 class GetAuctionStateQuery:
     """Redis-only query — DB session gerekmez."""
@@ -46,7 +50,7 @@ class GetAuctionStateQuery:
                 "current_bidder": None,
                 "current_bidder_name": None,
                 "bid_count": 0,
-                "buy_it_now_price": None
+                "buy_it_now_price": None,
             }
 
         return {

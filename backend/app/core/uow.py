@@ -1,11 +1,12 @@
 import abc
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.exc import SQLAlchemyError
 
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import AppException, DatabaseException
+from app.core.logger import capture_exception, get_logger
 from app.database import AsyncSessionLocal
 from app.repositories.user_repository import UserRepository
-from app.core.exceptions import DatabaseException, AppException
-from app.core.logger import get_logger, capture_exception
 
 logger = get_logger(__name__)
 
@@ -50,19 +51,19 @@ class SqlAlchemyUnitOfWork(AbstractUnitOfWork):
 
     def _bind_repos(self):
         """Mevcut session'a tüm repository'leri bağlar."""
-        from app.repositories.listing_repository import ListingRepository
-        from app.repositories.stream_repository import StreamRepository
-        from app.repositories.message_repository import MessageRepository
-        from app.repositories.favorite_repository import FavoriteRepository
-        from app.repositories.category_repository import CategoryRepository
+        from app.repositories.ad_campaign_repository import AdCampaignRepository
         from app.repositories.auction_repository import AuctionRepository
         from app.repositories.bid_repository import BidRepository
+        from app.repositories.block_repository import BlockRepository
+        from app.repositories.category_repository import CategoryRepository
+        from app.repositories.favorite_repository import FavoriteRepository
+        from app.repositories.follow_repository import FollowRepository
+        from app.repositories.listing_repository import ListingRepository
+        from app.repositories.message_repository import MessageRepository
+        from app.repositories.story_repository import StoryRepository
+        from app.repositories.stream_repository import StreamRepository
         from app.repositories.teqlik_transaction_repository import TeqlikTransactionRepository
         from app.repositories.user_repository import UserRepository
-        from app.repositories.follow_repository import FollowRepository
-        from app.repositories.block_repository import BlockRepository
-        from app.repositories.story_repository import StoryRepository
-        from app.repositories.ad_campaign_repository import AdCampaignRepository
 
         self.listings = ListingRepository(self.session)
         self.streams = StreamRepository(self.session)

@@ -39,6 +39,7 @@ Usage:
             asyncio.create_task(ws_manager.broadcast_local(topic, data))
         await stream_listener("my_stream", _handle)
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -46,10 +47,10 @@ import json
 import os
 import random
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
-from app.utils.redis_client import get_redis_stream
 from app.core.logger import get_logger
+from app.utils.redis_client import get_redis_stream
 
 logger = get_logger(__name__)
 
@@ -59,10 +60,10 @@ STREAM_MAXLEN = 500
 # DLQ retains the last N failed entries per stream so the key never grows
 # unboundedly, but there is always a recent window to inspect.
 _DLQ_MAXLEN = 1_000
-_DLQ_TTL    = 7 * 86_400   # 7 days — long enough for on-call to investigate
+_DLQ_TTL = 7 * 86_400  # 7 days — long enough for on-call to investigate
 
-_BLOCK_MS  = 5_000   # XREAD block timeout — implicit keepalive
-_MAX_DELAY = 30.0    # exponential backoff ceiling
+_BLOCK_MS = 5_000  # XREAD block timeout — implicit keepalive
+_MAX_DELAY = 30.0  # exponential backoff ceiling
 
 
 async def _write_dlq(
@@ -82,12 +83,12 @@ async def _write_dlq(
         await r.xadd(
             dlq_key,
             {
-                "original_id":  msg_id,
-                "stream":        stream_name,
-                "data":          raw_data,
-                "error":         str(exc)[:1000],
-                "worker_pid":    str(os.getpid()),
-                "failed_at":     str(int(time.time())),
+                "original_id": msg_id,
+                "stream": stream_name,
+                "data": raw_data,
+                "error": str(exc)[:1000],
+                "worker_pid": str(os.getpid()),
+                "failed_at": str(int(time.time())),
             },
             maxlen=_DLQ_MAXLEN,
             approximate=True,
@@ -95,13 +96,18 @@ async def _write_dlq(
         await r.expire(dlq_key, _DLQ_TTL)
         logger.warning(
             "[DLQ:%s] Başarısız mesaj kaydedildi | original_id=%s | hata=%s",
-            stream_name, msg_id, exc,
+            stream_name,
+            msg_id,
+            exc,
         )
     except Exception as dlq_exc:
         # DLQ itself failed — escalate to Sentry so on-call knows
         logger.error(
             "[DLQ:%s] DLQ yazılamadı | original_id=%s | dlq_hata=%s | asıl_hata=%s",
-            stream_name, msg_id, dlq_exc, exc,
+            stream_name,
+            msg_id,
+            dlq_exc,
+            exc,
         )
 
 
@@ -145,7 +151,9 @@ async def stream_listener(
 
             logger.info(
                 "[STREAM:%s] Dinleyici başladı | pid=%s pos=%s",
-                stream_name, worker_id, last_id,
+                stream_name,
+                worker_id,
+                last_id,
             )
             delay = 1.0
             consecutive_failures = 0
@@ -182,12 +190,16 @@ async def stream_listener(
             if consecutive_failures >= 5:
                 logger.error(
                     "[STREAM:%s] %d ardışık bağlantı hatası: %s",
-                    stream_name, consecutive_failures, exc,
+                    stream_name,
+                    consecutive_failures,
+                    exc,
                 )
             else:
                 logger.warning(
                     "[STREAM:%s] Bağlantı hatası, %.1fs sonra yeniden denenecek: %s",
-                    stream_name, delay, exc,
+                    stream_name,
+                    delay,
+                    exc,
                 )
 
         jitter = random.uniform(0, delay * 0.3)

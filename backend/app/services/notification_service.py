@@ -13,26 +13,29 @@ send_message_push(): DM-özel push
   - DB'ye Notification kaydı yazmaz
   - Yalnızca messages pref'ini kontrol eder
 """
-from datetime import datetime, timezone, timedelta
 
-from sqlalchemy import select, func
+from datetime import datetime, timedelta, timezone
 
-from app.database import AsyncSessionLocal
-from app.models.user import User
-from app.models.notification import Notification
-from app.models.message import DirectMessage
-from app.core.task_queue import get_pool
+from sqlalchemy import func, select
+
 from app.core.logger import get_logger
+from app.core.task_queue import get_pool
 from app.core.ws_manager import ws_manager
+from app.database import AsyncSessionLocal
+from app.models.message import DirectMessage
+from app.models.notification import Notification
+from app.models.user import User
 from app.services.firebase_service import send_push
 
 logger = get_logger(__name__)
 
-_PROMOTIONAL_NOTIF_TYPES = frozenset({
-    "churn_airdrop_buyer",
-    "churn_airdrop_seller",
-    "hesitation_retarget",
-})
+_PROMOTIONAL_NOTIF_TYPES = frozenset(
+    {
+        "churn_airdrop_buyer",
+        "churn_airdrop_seller",
+        "hesitation_retarget",
+    }
+)
 
 
 def _in_quiet_window(from_str: str, to_str: str) -> bool:
@@ -122,7 +125,7 @@ async def push_notification(
                 return raw
 
         title_key = i18n.get("title_key")
-        body_key  = i18n.get("body_key")
+        body_key = i18n.get("body_key")
         if title_key:
             notif["title"] = _fmt(title_key, i18n.get("title_params") or {})
         if body_key:
@@ -165,9 +168,7 @@ async def push_notification(
     async with AsyncSessionLocal() as db:
         from app.models.user_device import UserDevice
 
-        device_rows = await db.execute(
-            select(UserDevice.fcm_token).where(UserDevice.user_id == user_id)
-        )
+        device_rows = await db.execute(select(UserDevice.fcm_token).where(UserDevice.user_id == user_id))
         tokens = [row[0] for row in device_rows.fetchall()]
 
         if not tokens:
@@ -176,21 +177,28 @@ async def push_notification(
             logger.info("[PUSH] %d cihaza push | user_id=%s | type=%s", len(tokens), user_id, notif_type)
 
             # Badge — tüm cihazlar için bir kez hesaplanır
-            unread_notifs = await db.scalar(
-                select(func.count()).where(
-                    Notification.user_id == user_id,
-                    Notification.is_read == False,  # noqa: E712
-                    Notification.type != "message",
+            unread_notifs = (
+                await db.scalar(
+                    select(func.count()).where(
+                        Notification.user_id == user_id,
+                        Notification.is_read == False,
+                        Notification.type != "message",
+                    )
                 )
-            ) or 0
+                or 0
+            )
             from app.models.message import DirectMessage
-            unread_msgs = await db.scalar(
-                select(func.count()).where(
-                    DirectMessage.receiver_id == user_id,
-                    DirectMessage.is_read == False,  # noqa: E712
-                    DirectMessage.deleted_for_receiver == False,  # noqa: E712
+
+            unread_msgs = (
+                await db.scalar(
+                    select(func.count()).where(
+                        DirectMessage.receiver_id == user_id,
+                        DirectMessage.is_read == False,
+                        DirectMessage.deleted_for_receiver == False,
+                    )
                 )
-            ) or 0
+                or 0
+            )
             badge = unread_notifs + unread_msgs
 
             extra_data: dict[str, str] = {}
@@ -229,20 +237,29 @@ async def push_notification(
                     )
                     logger.info(
                         "[PUSH] ARQ kuyruğuna alındı | job_id=%s | user_id=%s | token=%s…",
-                        getattr(job, "job_id", "?"), user_id, fcm_token[:12],
+                        getattr(job, "job_id", "?"),
+                        user_id,
+                        fcm_token[:12],
                     )
                 else:
                     logger.warning("[PUSH] ARQ pool yok — direkt gönderiliyor | user_id=%s", user_id)
                     try:
                         await send_push(
-                            fcm_token, notif.get("title", ""), notif.get("body"),
-                            badge=badge, notif_type=notif.get("type"),
-                            extra_data=extra_data or None, image_url=image_url,
+                            fcm_token,
+                            notif.get("title", ""),
+                            notif.get("body"),
+                            badge=badge,
+                            notif_type=notif.get("type"),
+                            extra_data=extra_data or None,
+                            image_url=image_url,
                         )
                     except Exception as exc:
                         from app.services.firebase_service import InvalidFCMTokenError
+
                         if isinstance(exc, InvalidFCMTokenError):
-                            logger.warning("[PUSH] Geçersiz token EventBus tarafından temizlenecek | user_id=%s", user_id)
+                            logger.warning(
+                                "[PUSH] Geçersiz token EventBus tarafından temizlenecek | user_id=%s", user_id
+                            )
                         else:
                             raise
 
@@ -290,9 +307,8 @@ async def send_message_push(user_id: int, notif: dict) -> None:
 
         # 3. Aktif cihaz token'ları
         from app.models.user_device import UserDevice
-        device_rows = await db.execute(
-            select(UserDevice.fcm_token).where(UserDevice.user_id == user_id)
-        )
+
+        device_rows = await db.execute(select(UserDevice.fcm_token).where(UserDevice.user_id == user_id))
         tokens = [row[0] for row in device_rows.fetchall()]
         if not tokens:
             logger.debug("[MSG_PUSH] Aktif cihaz yok | user_id=%s", user_id)
@@ -320,20 +336,26 @@ async def send_message_push(user_id: int, notif: dict) -> None:
                 resolved["body"] = _fmt(body_key, i18n.get("body_params") or {})
 
         # 5. Badge hesapla
-        unread_notifs = await db.scalar(
-            select(func.count()).where(
-                Notification.user_id == user_id,
-                Notification.is_read == False,  # noqa: E712
-                Notification.type != "message",
+        unread_notifs = (
+            await db.scalar(
+                select(func.count()).where(
+                    Notification.user_id == user_id,
+                    Notification.is_read == False,
+                    Notification.type != "message",
+                )
             )
-        ) or 0
-        unread_msgs = await db.scalar(
-            select(func.count()).where(
-                DirectMessage.receiver_id == user_id,
-                DirectMessage.is_read == False,  # noqa: E712
-                DirectMessage.deleted_for_receiver == False,  # noqa: E712
+            or 0
+        )
+        unread_msgs = (
+            await db.scalar(
+                select(func.count()).where(
+                    DirectMessage.receiver_id == user_id,
+                    DirectMessage.is_read == False,
+                    DirectMessage.deleted_for_receiver == False,
+                )
             )
-        ) or 0
+            or 0
+        )
         badge = unread_notifs + unread_msgs
 
     # 6. FCM gönder — tüm cihazlara kuyruğa al
@@ -360,7 +382,9 @@ async def send_message_push(user_id: int, notif: dict) -> None:
             )
             logger.info(
                 "[MSG_PUSH] ARQ kuyruğuna alındı | job_id=%s | user_id=%s | token=%s…",
-                getattr(job, "job_id", "?"), user_id, fcm_token[:12],
+                getattr(job, "job_id", "?"),
+                user_id,
+                fcm_token[:12],
             )
         else:
             logger.warning("[MSG_PUSH] ARQ pool yok — direkt gönderiliyor | user_id=%s", user_id)
@@ -376,6 +400,7 @@ async def send_message_push(user_id: int, notif: dict) -> None:
                 )
             except Exception as exc:
                 from app.services.firebase_service import InvalidFCMTokenError
+
                 if isinstance(exc, InvalidFCMTokenError):
                     logger.warning("[MSG_PUSH] Geçersiz FCM token | user_id=%s | token=%s…", user_id, fcm_token[:12])
                 else:

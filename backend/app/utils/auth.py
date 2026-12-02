@@ -1,26 +1,26 @@
 import json
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Optional
 
+from fastapi import Cookie, Depends, HTTPException, Request, Response, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from fastapi import Cookie, Depends, HTTPException, Request, Response, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.ext.asyncio import AsyncSession
-from decimal import Decimal
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import UserStatus
 from app.config import settings
 from app.database import get_db
+from app.models.enums import UserStatus
 from app.schemas.user import CurrentUserDTO
 
 REFRESH_TOKEN_TTL = 60 * 60 * 24 * 30  # 30 gün (saniye)
 
 # ── Cookie sabitleri ──────────────────────────────────────────────────────────
-ACCESS_COOKIE   = "access_token"
-REFRESH_COOKIE  = "refresh_token"
+ACCESS_COOKIE = "access_token"
+REFRESH_COOKIE = "refresh_token"
 _COOKIE_MAX_AGE = REFRESH_TOKEN_TTL  # 30 gün
 
 
@@ -52,6 +52,7 @@ def clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(ACCESS_COOKIE, path="/")
     response.delete_cookie(REFRESH_COOKIE, path="/api/auth/refresh")
 
+
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -65,7 +66,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def create_access_token(user_id: int, token_version: int = 0) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
+    expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
     return jwt.encode(
         {"sub": str(user_id), "tv": token_version, "exp": expire},
         settings.secret_key,
@@ -78,7 +79,7 @@ def create_refresh_token() -> str:
     return secrets.token_urlsafe(36)
 
 
-def decode_token(token: str) -> Optional[int]:
+def decode_token(token: str) -> int | None:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
         return int(payload["sub"])
@@ -98,9 +99,10 @@ def _decode_token_version(token: str) -> int:
 _USER_SESSION_TTL = 900  # 15 dakika
 
 
-def _effective_user_type(user_type: str, sub_expires_at: Optional[datetime], sub_grace_until: Optional[datetime]) -> str:
+def _effective_user_type(user_type: str, sub_expires_at: datetime | None, sub_grace_until: datetime | None) -> str:
     """Efektif tier hesaplamayı tier.py domain katmanına delege eder (§57)."""
     from app.services.subscription.tier import effective_tier
+
     return effective_tier(user_type, sub_expires_at, sub_grace_until)
 
 
@@ -138,9 +140,9 @@ async def _fetch_and_cache_user(db: AsyncSession, user_id: int) -> "CurrentUserD
     Mutasyon gerektiren endpoint'ler taze ORM nesnesi çeker:
         user = await db.get(User, current_user.id)
     """
+    from app.core.logger import get_logger
     from app.models.user import User
     from app.utils.redis_client import get_redis
-    from app.core.logger import get_logger
 
     try:
         redis = await get_redis()
@@ -175,6 +177,7 @@ async def invalidate_user_session_cache(user_id: int) -> None:
     """Kullanıcı bilgileri güncellendiğinde 15 dakikalık session cache'ini temizler."""
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         await redis.delete(f"session:user:{user_id}")
     except Exception:
@@ -183,20 +186,22 @@ async def invalidate_user_session_cache(user_id: int) -> None:
 
 async def get_current_user(
     request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-    cookie_token: Optional[str] = Cookie(default=None, alias=ACCESS_COOKIE),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    cookie_token: str | None = Cookie(default=None, alias=ACCESS_COOKIE),
     db: AsyncSession = Depends(get_db),
 ) -> CurrentUserDTO:
     # Bearer header öncelikli (mobile), sonra cookie (web tarayıcı)
     raw_token = (credentials.credentials if credentials else None) or cookie_token
     if not raw_token:
         from app.core.logger import get_logger
+
         get_logger(__name__).error("[AUTH] get_current_user 401: Giriş yapmanız gerekiyor (raw_token is None)")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Giriş yapmanız gerekiyor")
 
     user_id = decode_token(raw_token)
     if not user_id:
         from app.core.logger import get_logger
+
         get_logger(__name__).error("[AUTH] get_current_user 401: Geçersiz token")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Geçersiz token")
 
@@ -214,8 +219,8 @@ async def get_current_user(
 
 
 async def get_current_user_optional(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-    cookie_token: Optional[str] = Cookie(default=None, alias=ACCESS_COOKIE),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    cookie_token: str | None = Cookie(default=None, alias=ACCESS_COOKIE),
     db: AsyncSession = Depends(get_db),
 ) -> CurrentUserDTO | None:
     """Token varsa kullanıcıyı döndürür, yoksa None (misafir erişimi için)."""

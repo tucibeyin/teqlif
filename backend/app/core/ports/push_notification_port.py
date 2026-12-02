@@ -1,5 +1,6 @@
 import abc
-from typing import Dict, Any
+from typing import Any, Dict
+
 
 class PushNotificationPort(abc.ABC):
     """
@@ -13,7 +14,7 @@ class PushNotificationPort(abc.ABC):
         token: str,
         title: str,
         body: str,
-        data: Dict[str, Any] = None,
+        data: dict[str, Any] = None,
         is_silent: bool = False,
         ttl: int | None = None,
         android_channel_id: str | None = None,
@@ -26,11 +27,9 @@ class PushNotificationPort(abc.ABC):
         android_channel_id → özel kanal ID'si.
         content_available=True → APNs aps["content-available"]=1; iOS background app'i uyandırır.
         """
-        pass
 
     @abc.abstractmethod
-    def send_multicast(self, tokens: list[str], title: str, body: str, data: Dict[str, Any] = None) -> dict:
+    def send_multicast(self, tokens: list[str], title: str, body: str, data: dict[str, Any] = None) -> dict:
         """
         Çoklu cihaza bildirim gönderir.
         """
-        pass

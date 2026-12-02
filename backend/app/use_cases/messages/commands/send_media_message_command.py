@@ -1,34 +1,32 @@
-from sqlalchemy import select, or_, and_
-from app.core.uow import AbstractUnitOfWork
+from sqlalchemy import and_, or_, select
+
+from app.constants.media_limits import (
+    FILE_MAX_BYTES,
+    IMAGE_MAX_BYTES,
+    VIDEO_MAX_BYTES,
+    VOICE_MAX_BYTES,
+)
+from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from app.core.logger import get_logger
-from app.core.exceptions import NotFoundException, ForbiddenException, BadRequestException
+from app.core.uow import AbstractUnitOfWork
 from app.database import AsyncSessionLocal
-from app.models.message import DirectMessage
-from app.models.message_thread import MessageThread
 from app.models.block import UserBlock
 from app.models.follow import Follow
+from app.models.message import DirectMessage
+from app.models.message_thread import MessageThread
 from app.schemas.message import MessageOut
+from app.services import storage_service as storage
 from app.services.dm_broadcast import broadcast_dm
 from app.services.notification_service import send_message_push
 from app.services.relationship_service import RelationshipStateService
-from app.services import storage_service as storage
-from app.utils.redis_client import get_redis
 from app.utils.media_processor import process_media
-from app.constants.media_limits import (
-    VOICE_MAX_BYTES,
-    IMAGE_MAX_BYTES,
-    VIDEO_MAX_BYTES,
-    FILE_MAX_BYTES,
-)
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
 
 def _msg_out(
-    msg: DirectMessage, 
-    sender_username: str, 
-    media_url: str | None = None, 
-    thumbnail_url: str | None = None
+    msg: DirectMessage, sender_username: str, media_url: str | None = None, thumbnail_url: str | None = None
 ) -> MessageOut:
     return MessageOut(
         id=msg.id,
@@ -101,7 +99,7 @@ class SendMediaMessageCommand:
             "voice": (VOICE_MAX_BYTES, "AUDIO_TOO_LARGE"),
             "video": (VIDEO_MAX_BYTES, "DM_VIDEO_TOO_LARGE"),
             "image": (IMAGE_MAX_BYTES, "FILE_TOO_LARGE"),
-            "file":  (FILE_MAX_BYTES,  "FILE_TOO_LARGE"),
+            "file": (FILE_MAX_BYTES, "FILE_TOO_LARGE"),
         }
         max_size, size_err_code = _SIZE_LIMITS.get(content_type_field, (FILE_MAX_BYTES, "FILE_TOO_LARGE"))
         if file_size > max_size:
@@ -125,12 +123,14 @@ class SendMediaMessageCommand:
                     raise NotFoundException(code="USER_NOT_FOUND")
 
                 block = await self.uow.session.scalar(
-                    select(UserBlock).where(
+                    select(UserBlock)
+                    .where(
                         or_(
                             and_(UserBlock.blocker_id == sender_id, UserBlock.blocked_id == receiver_id),
                             and_(UserBlock.blocker_id == receiver_id, UserBlock.blocked_id == sender_id),
                         )
-                    ).limit(1)
+                    )
+                    .limit(1)
                 )
                 if block:
                     raise ForbiddenException(code="MESSAGING_FORBIDDEN")
@@ -185,12 +185,14 @@ class SendMediaMessageCommand:
                         )
                         if not follow_accepted:
                             is_req = True
-                    self.uow.session.add(MessageThread(
-                        user_a_id=user_a,
-                        user_b_id=user_b,
-                        initiator_id=sender_id,
-                        status="pending" if is_req else "accepted",
-                    ))
+                    self.uow.session.add(
+                        MessageThread(
+                            user_a_id=user_a,
+                            user_b_id=user_b,
+                            initiator_id=sender_id,
+                            status="pending" if is_req else "accepted",
+                        )
+                    )
                     is_new_request = is_req
                     thread_status_changed = True
 
@@ -275,6 +277,7 @@ class SendMediaMessageCommand:
 
         if processed.pending_thumbnail:
             from app.core.task_queue import get_pool
+
             pool = get_pool()
             if pool:
                 await pool.enqueue_job(
@@ -286,6 +289,9 @@ class SendMediaMessageCommand:
 
         logger.info(
             "[SendMediaMessageCommand] Başarılı | sender=%s receiver=%s type=%s size=%d",
-            sender_id, receiver_id, content_type_field, file_size,
+            sender_id,
+            receiver_id,
+            content_type_field,
+            file_size,
         )
         return _msg_out(msg, sender_username, media_url=presigned_media, thumbnail_url=presigned_thumb)

@@ -1,7 +1,7 @@
 import asyncio
 from typing import Optional
 
-from sqlalchemy import select, or_, func
+from sqlalchemy import func, or_, select
 from sqlalchemy import text as sa_text
 
 from app.core.uow import AbstractUnitOfWork
@@ -10,10 +10,10 @@ from app.models.listing import Listing
 from app.models.user import User
 from app.services.ml.ml_service import generate_embedding
 from app.use_cases.search.queries.search_utils import (
-    listing_dict,
-    sanitize_ts_query,
     build_prefix_tsquery,
+    listing_dict,
     raw_row_to_listing_dict,
+    sanitize_ts_query,
 )
 
 
@@ -21,7 +21,7 @@ class SearchListingsQuery:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def execute(self, q: str, offset: int, current_user_id: Optional[int]) -> dict:
+    async def execute(self, q: str, offset: int, current_user_id: int | None) -> dict:
         q = q.strip()
         if not q:
             return {"listings": [], "search_type": "text"}
@@ -56,7 +56,7 @@ class SearchListingsQuery:
         result = await self.uow.session.execute(stmt)
         return {"listings": [listing_dict(l, u) for l, u in result.all()], "search_type": "text"}
 
-    async def _semantic(self, q: str, offset: int, current_user_id: Optional[int]) -> dict:
+    async def _semantic(self, q: str, offset: int, current_user_id: int | None) -> dict:
         loop = asyncio.get_running_loop()
         vector: list[float] = await loop.run_in_executor(None, generate_embedding, q)
         vec_str = "[" + ",".join(f"{v:.8f}" for v in vector) + "]"
@@ -64,15 +64,14 @@ class SearchListingsQuery:
         params: dict = {"vec": vec_str, "offset": offset}
         pref_clause = ""
         if current_user_id:
-            _pref = await self.uow.session.scalar(
-                select(User.preference_embedding).where(User.id == current_user_id)
-            )
+            _pref = await self.uow.session.scalar(select(User.preference_embedding).where(User.id == current_user_id))
             if _pref is not None:
                 pref_str = "[" + ",".join(f"{x:.8f}" for x in _pref) + "]"
                 pref_clause = "+ (1.0 - (l.embedding <=> CAST(:pref_vec AS vector))) * 0.15"
                 params["pref_vec"] = pref_str
 
         from app.services.ml.faiss_service import faiss_search
+
         candidate_ids = await faiss_search(vector, k=80)
 
         if candidate_ids:
@@ -120,7 +119,7 @@ class SearchListingsQuery:
             "search_type": "semantic",
         }
 
-    async def _hybrid(self, q: str, offset: int, current_user_id: Optional[int]) -> dict:
+    async def _hybrid(self, q: str, offset: int, current_user_id: int | None) -> dict:
         ts_q = sanitize_ts_query(q)
         term = f"%{ts_q}%"
         prefix_q = build_prefix_tsquery(ts_q)
@@ -133,9 +132,7 @@ class SearchListingsQuery:
         fts_params: dict = {"tsq_prefix": prefix_q, "term": term, "offset": offset}
         fts_pref_clause = ""
         if current_user_id:
-            _pref = await self.uow.session.scalar(
-                select(User.preference_embedding).where(User.id == current_user_id)
-            )
+            _pref = await self.uow.session.scalar(select(User.preference_embedding).where(User.id == current_user_id))
             if _pref is not None:
                 pref_str = "[" + ",".join(f"{x:.8f}" for x in _pref) + "]"
                 fts_pref_clause = "+ (1.0 - (l.embedding <=> CAST(:fts_pref_vec AS vector))) * 0.15"
@@ -146,6 +143,7 @@ class SearchListingsQuery:
         try:
             query_vec = await embed_future
             from app.services.ml.faiss_service import faiss_search
+
             faiss_ids = await faiss_search(query_vec, k=40)
         except Exception:
             pass

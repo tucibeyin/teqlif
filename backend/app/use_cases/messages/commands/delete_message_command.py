@@ -1,11 +1,13 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
+
 from sqlalchemy import select
+
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.uow import AbstractUnitOfWork
-from app.core.exceptions import NotFoundException, ForbiddenException
 from app.models.message import DirectMessage
-from app.services.dm_broadcast import broadcast_dm
 from app.services import storage_service as _storage
+from app.services.dm_broadcast import broadcast_dm
 
 _48H = 48 * 3600
 
@@ -20,9 +22,7 @@ class DeleteMessageCommand:
         media_to_delete: list[str] = []
 
         async with self.uow:
-            result = await self.uow.session.execute(
-                select(DirectMessage).where(DirectMessage.id == message_id)
-            )
+            result = await self.uow.session.execute(select(DirectMessage).where(DirectMessage.id == message_id))
             msg = result.scalar_one_or_none()
             if not msg:
                 raise NotFoundException(code="MESSAGE_NOT_FOUND")
@@ -42,8 +42,8 @@ class DeleteMessageCommand:
                 # scope == "everyone": sender only, within 48 hours
                 if not is_sender:
                     raise ForbiddenException(code="MESSAGE_DELETE_EVERYONE_FORBIDDEN")
-                now = datetime.now(timezone.utc)
-                created = msg.created_at if msg.created_at.tzinfo else msg.created_at.replace(tzinfo=timezone.utc)
+                now = datetime.now(UTC)
+                created = msg.created_at if msg.created_at.tzinfo else msg.created_at.replace(tzinfo=UTC)
                 if (now - created).total_seconds() > _48H:
                     raise ForbiddenException(code="MESSAGE_DELETE_EXPIRED")
                 other_user_id = msg.receiver_id

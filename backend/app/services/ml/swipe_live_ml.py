@@ -8,10 +8,12 @@ vektörlerden anlık benzerlik skoru hesaplar.
 ARQ worker her gece 03:00'te train_swipe_live_als_task'ı çalıştırır.
 Yeterli veri yoksa (<10 satır) sessizce çıkar — fallback affiniy skoruna düşer.
 """
+
 from __future__ import annotations
 
 import logging
 import math
+
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -19,13 +21,14 @@ logger = logging.getLogger(__name__)
 _ALS_USER_VEC_KEY = "swipelive:als:user_vec:{uid}"
 _ALS_STREAM_VEC_KEY = "swipelive:als:stream_vec:{sid}"
 _ALS_SUBCAT_VEC_KEY = "swipelive:als:subcat_vec:{key}"  # key = "category|subcategory"
-_ALS_TTL        = 90_000   # 25 saat — günlük yeniden eğitimden önce bayatlamasın
-_PIPELINE_CHUNK = 1_000    # Redis buffer bloat önleme: pipeline başına max komut
-_LOCK_KEY       = "lock:ml:train_swipe_live_als"
-_LOCK_TTL       = 10_800   # 3 saat — ALS eğitimi bu süreden uzun sürmez
+_ALS_TTL = 90_000  # 25 saat — günlük yeniden eğitimden önce bayatlamasın
+_PIPELINE_CHUNK = 1_000  # Redis buffer bloat önleme: pipeline başına max komut
+_LOCK_KEY = "lock:ml:train_swipe_live_als"
+_LOCK_TTL = 10_800  # 3 saat — ALS eğitimi bu süreden uzun sürmez
 
 
 # ── Public API ─────────────────────────────────────────────────────────────────
+
 
 async def get_als_scores(user_id: int, stream_ids: list[int]) -> dict[int, float]:
     """
@@ -36,6 +39,7 @@ async def get_als_scores(user_id: int, stream_ids: list[int]) -> dict[int, float
         return {}
 
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
 
     user_key = _ALS_USER_VEC_KEY.format(uid=user_id)
@@ -86,11 +90,7 @@ async def get_user_stream_recommendations(
     reranked = []
     for stream in candidate_streams:
         base = als.get(stream.id, 0.0)
-        subcat_key = (
-            f"{stream.category}|{stream.subcategory}"
-            if getattr(stream, "subcategory", None)
-            else ""
-        )
+        subcat_key = f"{stream.category}|{stream.subcategory}" if getattr(stream, "subcategory", None) else ""
         affinity_bonus = _subcat.get(subcat_key, 0.0) * 0.15 if subcat_key else 0.0
         reranked.append((stream.id, base + affinity_bonus))
 
@@ -111,6 +111,7 @@ async def train_swipe_live_als() -> None:
         return
 
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     if not await redis.set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL):
         logger.info("[SwipeLiveML] Kilit alınamadı — başka bir eğitim çalışıyor, atlandı")
@@ -125,6 +126,7 @@ async def _train_swipe_live_als_impl() -> None:
     """SwipeLive ALS eğitim uygulaması — kilidi alan train_swipe_live_als tarafından çağrılır."""
     import implicit
     import scipy.sparse as sp
+
     from app.database_clickhouse import get_clickhouse_client
     from app.utils.redis_client import get_redis
 
@@ -167,7 +169,6 @@ async def _train_swipe_live_als_impl() -> None:
 
     data, rows_idx, cols_idx = [], [], []
     for uid, sid, sc, dwells, skips, avg_dwell, hearts, strong in rows:
-        
         # 1. GÜVENLİK: ClickHouse'dan gelen "NaN" zehrini temizle
         if avg_dwell is None or math.isnan(float(avg_dwell)):
             safe_avg_dwell = 0.0
@@ -176,12 +177,12 @@ async def _train_swipe_live_als_impl() -> None:
 
         dwell_quality = min(safe_avg_dwell / 8000.0, 1.0)
         confidence = dwell_quality * dwells + 0.1 * skips + 0.3 * hearts + 1.0 * strong
-        
+
         # 2. GÜVENLİK: Tavan ve Taban Değerleri (Clipping)
         # Çok fazla spam (10 bin kalp vs.) modelin patlamasına neden olmasın diye 500'de kesiyoruz.
         confidence = max(confidence, 0.01)
         confidence = min(confidence, 500.0)
-        
+
         data.append(float(confidence))
         rows_idx.append(u2i[uid])
         cols_idx.append(s2i[sid])
@@ -231,7 +232,9 @@ async def _train_swipe_live_als_impl() -> None:
 
     logger.info(
         "[SwipeLiveML] ALS eğitim tamamlandı | users=%d streams=%d factors=%d",
-        n_users, n_streams, factors,
+        n_users,
+        n_streams,
+        factors,
     )
 
     # Subcategory centroid vektörleri — kişiselleştirilmiş stream önerileri için

@@ -9,6 +9,7 @@ FTS sorgularında hem kök hem orijinal kelime kullanılarak geniş eşleşme sa
   FTS query: "koşu:* & koşu:* & ayakkabı:* & ayakkabıları:*"
   (tekrarlar dedupe edilir)
 """
+
 from __future__ import annotations
 
 import re
@@ -22,6 +23,7 @@ def _get_stemmer():
         return _stemmer
     try:
         import snowballstemmer  # type: ignore
+
         _stemmer = snowballstemmer.stemmer("turkish")
         return _stemmer
     except Exception:

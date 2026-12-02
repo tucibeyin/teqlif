@@ -1,6 +1,6 @@
-from app.core.logger import get_logger
 from app.core.event_bus import event_bus
 from app.core.events import StreamStartedEvent
+from app.core.logger import get_logger
 
 logger = get_logger(__name__)
 

@@ -1,20 +1,20 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import UserStatus
-from app.database import get_db, get_uow
+from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from app.core.uow import SqlAlchemyUnitOfWork
+from app.database import get_db, get_uow
+from app.models.enums import UserStatus
 from app.models.follow import Follow
 from app.models.rating import Rating
 from app.models.rating_history import RatingHistory
 from app.models.user import User
-from app.utils.auth import get_current_user, bearer_scheme, decode_token
-from app.core.exceptions import NotFoundException, BadRequestException, ForbiddenException
-from app.use_cases.ratings.commands.upsert_rating import UpsertRatingCommand
 from app.use_cases.ratings.commands.reply_rating import ReplyRatingCommand
+from app.use_cases.ratings.commands.upsert_rating import UpsertRatingCommand
+from app.utils.auth import bearer_scheme, decode_token, get_current_user
 
 router = APIRouter(prefix="/api/ratings", tags=["ratings"])
 
@@ -22,15 +22,13 @@ router = APIRouter(prefix="/api/ratings", tags=["ratings"])
 async def _optional_user(
     credentials=Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
-) -> Optional[User]:
+) -> User | None:
     if not credentials:
         return None
     user_id = decode_token(credentials.credentials)
     if not user_id:
         return None
-    result = await db.execute(
-        select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE)
-    )
+    result = await db.execute(select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE))
     return result.scalar_one_or_none()
 
 
@@ -72,8 +70,7 @@ async def get_unread_count(
     db: AsyncSession = Depends(get_db),
 ):
     count = await db.scalar(
-        select(func.count(Rating.id))
-        .where(Rating.rated_id == current_user.id, Rating.is_read == False)
+        select(func.count(Rating.id)).where(Rating.rated_id == current_user.id, Rating.is_read == False)
     )
     return {"unread_count": count or 0}
 
@@ -84,13 +81,12 @@ async def mark_read(
     db: AsyncSession = Depends(get_db),
 ):
     await db.execute(
-        update(Rating)
-        .where(Rating.rated_id == current_user.id, Rating.is_read == False)
-        .values(is_read=True)
+        update(Rating).where(Rating.rated_id == current_user.id, Rating.is_read == False).values(is_read=True)
     )
     await db.commit()
 
     from app.utils.redis_client import get_redis
+
     _redis = await get_redis()
     await _redis.set(f"ratings:unread:{current_user.id}", 0)
     return {"ok": True}
@@ -216,21 +212,16 @@ async def reply_rating(
 @router.get("/{user_id}/summary")
 async def get_rating_summary(
     user_id: int,
-    current_user: Optional[User] = Depends(_optional_user),
+    current_user: User | None = Depends(_optional_user),
     db: AsyncSession = Depends(get_db),
 ):
-    row = await db.execute(
-        select(func.avg(Rating.score), func.count(Rating.id))
-        .where(Rating.rated_id == user_id)
-    )
+    row = await db.execute(select(func.avg(Rating.score), func.count(Rating.id)).where(Rating.rated_id == user_id))
     avg, count = row.one()
 
     my_rating = None
     if current_user and current_user.id != user_id:
         my_rating = await db.scalar(
-            select(Rating).where(
-                Rating.rater_id == current_user.id, Rating.rated_id == user_id
-            )
+            select(Rating).where(Rating.rater_id == current_user.id, Rating.rated_id == user_id)
         )
 
     return {
@@ -239,7 +230,9 @@ async def get_rating_summary(
         "my_rating": {
             "score": my_rating.score,
             "comment": my_rating.comment,
-        } if my_rating else None,
+        }
+        if my_rating
+        else None,
     }
 
 
@@ -290,11 +283,7 @@ async def delete_rating(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    rating = await db.scalar(
-        select(Rating).where(
-            Rating.rater_id == current_user.id, Rating.rated_id == user_id
-        )
-    )
+    rating = await db.scalar(select(Rating).where(Rating.rater_id == current_user.id, Rating.rated_id == user_id))
     if not rating:
         raise NotFoundException(code="RATING_NOT_FOUND")
     await db.delete(rating)

@@ -11,56 +11,68 @@ Flow:
   GET  /active       → returns current user's active/calling call (crash/reconnect recovery)
   GET  /history      → paginated call history for the current user
 """
+
 import asyncio
 import secrets
 import time
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from sqlalchemy import or_, select, text
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, text, update as sa_update
 
-from app.database import get_db, AsyncSessionLocal
-from app.models.call import Call, CallParticipant
-from app.models.user import User
-from app.models.follow import Follow
-from app.models.message_thread import MessageThread
-from app.use_cases.messages.queries.get_thread_status_query import _compute_can_call
-from app.models.notification import Notification
-from app.utils.auth import get_current_user
-from app.utils.i18n import _get_t, get_locale
-from app.utils.call_redis import (
-    add_participant_redis, remove_participant_redis,
-    get_participants_redis, is_participant_redis,
-    acquire_invite_lock, release_invite_lock,
-    clear_call_redis,
-)
-from app.services.call_ws import broadcast_to_call_participants, send_to_user
-from app.services.call_presence import set_presence, clear_presence
-from app.services.call_policy import CallPolicy
+from app.config import settings
 from app.constants import ws_types
-from app.core.ws_manager import ws_manager
+from app.core.exceptions import (
+    AppException,
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    NotFoundException,
+)
 from app.core.logger import get_logger
 from app.core.task_queue import get_pool
-from app.config import settings
-from app.core.exceptions import AppException, NotFoundException, BadRequestException, ForbiddenException, ConflictException
+from app.core.ws_manager import ws_manager
+from app.database import AsyncSessionLocal, get_db
+from app.models.call import Call, CallParticipant
+from app.models.follow import Follow
+from app.models.message_thread import MessageThread
+from app.models.notification import Notification
+from app.models.user import User
 from app.services.apns_service import send_voip_push
+from app.services.call_policy import CallPolicy
+from app.services.call_presence import clear_presence, set_presence
+from app.services.call_ws import broadcast_to_call_participants, send_to_user
+from app.services.edge_orchestrator import ServiceType, orchestrator
 from app.services.firebase_service import send_push
-from app.services.edge_orchestrator import orchestrator, ServiceType
 from app.services.livekit_service import lk_broadcast_delete
+from app.use_cases.messages.queries.get_thread_status_query import _compute_can_call
+from app.utils.auth import get_current_user
+from app.utils.call_redis import (
+    acquire_invite_lock,
+    add_participant_redis,
+    clear_call_redis,
+    get_participants_redis,
+    is_participant_redis,
+    release_invite_lock,
+    remove_participant_redis,
+)
+from app.utils.i18n import _get_t, get_locale
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/calls", tags=["calls"])
 
 _DM_CHANNEL = "dm_broadcast"
-_CALL_RING_TIMEOUT = 15   # seconds — Flutter client fires missed after this many seconds
+_CALL_RING_TIMEOUT = 15  # seconds — Flutter client fires missed after this many seconds
 _CALL_RING_TIMEOUT_BACKUP = _CALL_RING_TIMEOUT + 10  # ARQ backup fires 10s after client timeout
 
 
 def _make_livekit_token(room_name: str, user: User) -> str:
     from livekit.api import AccessToken, VideoGrants
+
     grant = VideoGrants(
         room_join=True,
         room=room_name,
@@ -75,7 +87,6 @@ def _make_livekit_token(room_name: str, user: User) -> str:
         .with_grants(grant)
         .to_jwt()
     )
-
 
 
 @router.get("/{call_id}/callee-token")
@@ -94,14 +105,17 @@ async def get_callee_token(
     if call.status not in ("calling", "active"):
         logger.warning(
             "[CALL_PROCESS][IN] callee-token rejected — call not active | call_id=%d status=%s",
-            call_id, call.status,
+            call_id,
+            call.status,
         )
         raise ConflictException()
 
     token = _make_livekit_token(call.room_name, current_user)
     logger.info(
         "[CALL_PROCESS][IN] callee-token issued | call_id=%d callee=%d room=%s",
-        call_id, current_user.id, call.room_name,
+        call_id,
+        current_user.id,
+        call.room_name,
     )
     return {
         "token": token,
@@ -133,6 +147,7 @@ async def get_call_status(
 
 # ── GET /api/calls/active ─────────────────────────────────────────────────────
 
+
 @router.get("/active")
 async def get_active_call(
     current_user: User = Depends(get_current_user),
@@ -150,10 +165,13 @@ async def get_active_call(
     logger.info("[CALL_PROCESS][RECOVERY] get_active_call ENTER | user=%d", current_user.id)
 
     result = await db.execute(
-        select(Call).where(
+        select(Call)
+        .where(
             or_(Call.caller_id == current_user.id, Call.callee_id == current_user.id),
             Call.status.in_(["calling", "active"]),
-        ).order_by(Call.started_at.desc()).limit(1)
+        )
+        .order_by(Call.started_at.desc())
+        .limit(1)
     )
     call = result.scalar_one_or_none()
 
@@ -171,8 +189,11 @@ async def get_active_call(
     logger.info(
         "[CALL_PROCESS][RECOVERY] get_active_call → found | call_id=%d status=%s role=%s "
         "caller=%d callee=%d other=%s token_len=%d",
-        call.id, call.status, role,
-        call.caller_id, call.callee_id,
+        call.id,
+        call.status,
+        role,
+        call.caller_id,
+        call.callee_id,
         other_user.username if other_user else "?",
         len(token),
     )
@@ -188,10 +209,7 @@ async def get_active_call(
             "other_user": {
                 "id": other_user_id,
                 "username": other_user.username if other_user else None,
-                "avatar": (
-                    other_user.profile_image_thumb_url
-                    or other_user.profile_image_url
-                ) if other_user else None,
+                "avatar": (other_user.profile_image_thumb_url or other_user.profile_image_url) if other_user else None,
             },
             "accepted_at": call.accepted_at.isoformat() if call.accepted_at else None,
             "started_at": call.started_at.isoformat() if call.started_at else None,
@@ -204,7 +222,12 @@ async def _ws_broadcast(user_id: int, payload: dict) -> None:
     event_type = payload.get("type", "")
     # Only replay non-terminal events — terminal events (call_ended/rejected/missed/unreachable) are
     # handled by backendStatus check on reconnect; storing them causes replay duplicates.
-    if event_type.startswith("call_") and event_type not in ("call_ended", "call_rejected", "call_missed", "call_unreachable"):
+    if event_type.startswith("call_") and event_type not in (
+        "call_ended",
+        "call_rejected",
+        "call_missed",
+        "call_unreachable",
+    ):
         await ws_manager.store_call_event(user_id, payload)
 
 
@@ -224,13 +247,15 @@ async def _push_unless_acked(
     if ack:
         logger.info(
             "[CALL_PROCESS][RING] _push_unless_acked: WS ACK → call_ringing | call_id=%d caller=%d",
-            call_id, caller_id,
+            call_id,
+            caller_id,
         )
         await _ws_broadcast(caller_id, {"type": "call_ringing", "call_id": call_id})
     else:
         logger.info(
             "[CALL_PROCESS][RING] _push_unless_acked: no ACK (WS race/background) — push fallback | call_id=%d callee=%d",
-            call_id, callee_id,
+            call_id,
+            callee_id,
         )
         await _push_await_ring(callee_id, caller_id, call_id, room_name, callee_token)
 
@@ -258,7 +283,8 @@ async def _push_await_ring(
             else:
                 logger.warning(
                     "[CALL_PROCESS][RING] _push_await_ring: user not found | callee=%d caller=%d",
-                    callee_id, caller_id,
+                    callee_id,
+                    caller_id,
                 )
                 return
     except Exception as exc:
@@ -268,13 +294,15 @@ async def _push_await_ring(
     if ack:
         logger.info(
             "[CALL_PROCESS][RING] _push_await_ring: push ACK → call_ringing | call_id=%d caller=%d",
-            call_id, caller_id,
+            call_id,
+            caller_id,
         )
         await _ws_broadcast(caller_id, {"type": "call_ringing", "call_id": call_id})
     else:
         logger.info(
             "[CALL_PROCESS][RING] _push_await_ring: 12s timeout → call_unreachable | call_id=%d caller=%d",
-            call_id, caller_id,
+            call_id,
+            caller_id,
         )
         await _ws_broadcast(caller_id, {"type": "call_unreachable", "call_id": call_id})
         await _mark_call_unreachable(call_id, caller_id, callee_id)
@@ -284,16 +312,14 @@ async def _mark_call_unreachable(call_id: int, caller_id: int, callee_id: int) -
     """Callee ulaşılamaz durumunda çağrıyı DB'de missed'a çeker, LiveKit odasını siler."""
     try:
         async with AsyncSessionLocal() as db:
-            result = await db.execute(
-                select(Call).where(Call.id == call_id).with_for_update()
-            )
+            result = await db.execute(select(Call).where(Call.id == call_id).with_for_update())
             call = result.scalar_one_or_none()
             if not call or call.status != "calling":
                 return
             room_name = call.room_name
             room_lk_url = call.livekit_url
             call.status = "missed"
-            call.ended_at = datetime.now(timezone.utc)
+            call.ended_at = datetime.now(UTC)
             caller = await db.get(User, caller_id)
             callee = await db.get(User, callee_id)
             if callee and caller:
@@ -307,13 +333,15 @@ async def _mark_call_unreachable(call_id: int, caller_id: int, callee_id: int) -
                 except (KeyError, ValueError):
                     title = title_raw
                     body = body_raw
-                db.add(Notification(
-                    user_id=callee_id,
-                    type="call_missed",
-                    title=title,
-                    body=body,
-                    related_id=caller_id,
-                ))
+                db.add(
+                    Notification(
+                        user_id=callee_id,
+                        type="call_missed",
+                        title=title,
+                        body=body,
+                        related_id=caller_id,
+                    )
+                )
             await db.commit()
             # Callee'ye call_missed bildirimi — callee IncomingCallBar'ı kapatabilsin.
             await _ws_broadcast(callee_id, {"type": "call_missed", "call_id": call_id})
@@ -358,7 +386,8 @@ async def _send_call_push_bg(
             else:
                 logger.warning(
                     "[CALL_PROCESS][PUSH] _send_call_push_bg: user not found | callee=%s caller=%s",
-                    callee_id, caller_id,
+                    callee_id,
+                    caller_id,
                 )
     except Exception as exc:
         logger.exception("[CALL_PROCESS][PUSH] _send_call_push_bg UNHANDLED | call_id=%d %s", call_id, exc)
@@ -405,13 +434,17 @@ async def _send_call_push(
     # Reuse the livekit_url stored at call creation — never re-allocate here.
     # Re-allocating independently could pick a different node and split caller/callee.
     _call_row = await db.get(Call, call_id)
-    _stored_lk_url = (_call_row.livekit_url if _call_row and _call_row.livekit_url
-                      else (await orchestrator.allocate_node(ServiceType.MEDIA))["livekit_url"])
+    _stored_lk_url = (
+        _call_row.livekit_url
+        if _call_row and _call_row.livekit_url
+        else (await orchestrator.allocate_node(ServiceType.MEDIA))["livekit_url"]
+    )
 
     # ack_token'ı Redis'ten çek — push payload'una göm (güvenli ACK doğrulaması için)
     _ack_token = ""
     try:
         from app.utils.redis_client import get_redis as _get_redis_push
+
         _r = await _get_redis_push()
         _stored = await _r.get(f"call_ack_token:{call_id}")
         if _stored:
@@ -447,10 +480,10 @@ async def _send_call_push(
     # Token yaşını hesapla
     token_age_days = 999
     if callee.voip_token and callee.voip_token_updated_at:
-        delta = datetime.now(timezone.utc) - (
+        delta = datetime.now(UTC) - (
             callee.voip_token_updated_at
             if callee.voip_token_updated_at.tzinfo
-            else callee.voip_token_updated_at.replace(tzinfo=timezone.utc)
+            else callee.voip_token_updated_at.replace(tzinfo=UTC)
         )
         token_age_days = delta.days
 
@@ -460,7 +493,9 @@ async def _send_call_push(
             return False
         logger.info(
             "[CALL_PROCESS][PUSH] VoIP push attempt | callee=%d tokenAge=%dd token=%s…",
-            callee.id, token_age_days, callee.voip_token[:10],
+            callee.id,
+            token_age_days,
+            callee.voip_token[:10],
         )
         # Self-contained payload: callee_token + livekit_url dahil → Dart HTTP fetch'ini atlar.
         payload = {
@@ -470,7 +505,9 @@ async def _send_call_push(
         success, bad_token = await send_voip_push(callee.voip_token, payload, sandbox=callee.apns_sandbox)
         logger.info(
             "[CALL_PROCESS][PUSH] VoIP push result | callee=%d success=%s bad_token=%s",
-            callee.id, success, bad_token,
+            callee.id,
+            success,
+            bad_token,
         )
         if bad_token:
             logger.warning("[CALL_PROCESS][PUSH] VoIP token invalid → clearing from DB | callee=%d", callee.id)
@@ -525,6 +562,7 @@ async def _send_call_push(
 
 # ── POST /api/calls/start ─────────────────────────────────────────────────────
 
+
 @router.post("/start")
 async def start_call(
     body: dict,
@@ -534,12 +572,20 @@ async def start_call(
     callee_id: int = body.get("callee_id")
     logger.info("[CALL_PROCESS][OUT] start_call ENTER | caller=%d callee_id=%s", current_user.id, callee_id)
     if not callee_id or callee_id == current_user.id:
-        logger.warning("[CALL_PROCESS][OUT] start_call REJECTED | reason=invalid_callee_id caller=%d callee_id=%s", current_user.id, callee_id)
+        logger.warning(
+            "[CALL_PROCESS][OUT] start_call REJECTED | reason=invalid_callee_id caller=%d callee_id=%s",
+            current_user.id,
+            callee_id,
+        )
         raise BadRequestException()
 
     callee = await db.get(User, callee_id)
     if not callee:
-        logger.warning("[CALL_PROCESS][OUT] start_call REJECTED | reason=callee_not_found caller=%d callee_id=%d", current_user.id, callee_id)
+        logger.warning(
+            "[CALL_PROCESS][OUT] start_call REJECTED | reason=callee_not_found caller=%d callee_id=%d",
+            current_user.id,
+            callee_id,
+        )
         raise NotFoundException()
 
     # Call permission: follow-based + toggle
@@ -573,7 +619,8 @@ async def start_call(
     ):
         logger.warning(
             "[CALL_PROCESS][OUT] start_call REJECTED | reason=call_forbidden caller=%d callee=%d",
-            current_user.id, callee_id,
+            current_user.id,
+            callee_id,
         )
         raise AppException(status_code=403, code="CALL_FORBIDDEN")
 
@@ -581,7 +628,7 @@ async def start_call(
     caller_busy = await db.scalar(
         select(Call).where(
             or_(Call.caller_id == current_user.id, Call.callee_id == current_user.id),
-            Call.status.in_(["calling", "active"])
+            Call.status.in_(["calling", "active"]),
         )
     )
     if caller_busy:
@@ -597,7 +644,7 @@ async def start_call(
             stale_lk_url = caller_busy.livekit_url
 
             caller_busy.status = "missed"
-            caller_busy.ended_at = datetime.now(timezone.utc)
+            caller_busy.ended_at = datetime.now(UTC)
 
             stale_callee = await db.get(User, stale_callee_id)
             locale = get_locale(stale_callee) if stale_callee else get_locale(current_user)
@@ -610,8 +657,11 @@ async def start_call(
             except (KeyError, ValueError):
                 title = title_raw
                 body = body_raw
-            db.add(Notification(user_id=stale_callee_id, type="call_missed",
-                                title=title, body=body, related_id=current_user.id))
+            db.add(
+                Notification(
+                    user_id=stale_callee_id, type="call_missed", title=title, body=body, related_id=current_user.id
+                )
+            )
             await db.commit()
 
             asyncio.create_task(clear_presence(current_user.id))
@@ -624,12 +674,18 @@ async def start_call(
 
             logger.info(
                 "[CALL_PROCESS][OUT] start_call: stale CALLING → missed, callee notified | stale_call_id=%d caller=%d stale_callee=%d",
-                stale_call_id, current_user.id, stale_callee_id,
+                stale_call_id,
+                current_user.id,
+                stale_callee_id,
             )
         else:
             # Either: (a) current user is active caller, (b) current user is callee in calling/active call.
-            logger.warning("[CALL_PROCESS][OUT] start_call REJECTED | reason=CALLER_BUSY caller=%d busy_call_id=%d role=%s",
-                           current_user.id, caller_busy.id, "caller" if is_caller_role else "callee")
+            logger.warning(
+                "[CALL_PROCESS][OUT] start_call REJECTED | reason=CALLER_BUSY caller=%d busy_call_id=%d role=%s",
+                current_user.id,
+                caller_busy.id,
+                "caller" if is_caller_role else "callee",
+            )
             raise AppException(status_code=409, message="Already in a call", code="CALLER_BUSY")
 
     # Callee'nin aranamaz durumda olup olmadığını kontrol et (ör. canlı yayın)
@@ -646,17 +702,20 @@ async def start_call(
     # Check if callee is already in an active call
     active_call = await db.scalar(
         select(Call).where(
-            or_(Call.caller_id == callee_id, Call.callee_id == callee_id),
-            Call.status.in_(["calling", "active"])
+            or_(Call.caller_id == callee_id, Call.callee_id == callee_id), Call.status.in_(["calling", "active"])
         )
     )
     if active_call:
-        logger.warning("[CALL_PROCESS][OUT] start_call REJECTED | reason=USER_BUSY caller=%d callee=%d", current_user.id, callee_id)
+        logger.warning(
+            "[CALL_PROCESS][OUT] start_call REJECTED | reason=USER_BUSY caller=%d callee=%d", current_user.id, callee_id
+        )
         raise AppException(status_code=409, message="User is busy", code="USER_BUSY")
 
     room_name = f"call_{current_user.id}_{callee_id}_{int(time.time() * 1000)}_{secrets.token_hex(4)}"
     _livekit_url = (await orchestrator.allocate_node(ServiceType.MEDIA))["livekit_url"]
-    call = Call(caller_id=current_user.id, callee_id=callee_id, room_name=room_name, status="calling", livekit_url=_livekit_url)
+    call = Call(
+        caller_id=current_user.id, callee_id=callee_id, room_name=room_name, status="calling", livekit_url=_livekit_url
+    )
     db.add(call)
     await db.commit()
     await db.refresh(call)
@@ -689,23 +748,29 @@ async def start_call(
         # WS bağlı görünüyor: client'ın call_incoming_ack göndermesini arka planda bekle.
         # ACK gelirse foreground + WS teslim onaylandı → push atla (iOS CallKit flash önlenir).
         # ACK gelmezse WS race condition → push fallback. /start response'u engellenmez.
-        asyncio.create_task(_push_unless_acked(
-            call.id, callee_id, current_user.id, room_name, callee_token,
-        ))
+        asyncio.create_task(
+            _push_unless_acked(
+                call.id,
+                callee_id,
+                current_user.id,
+                room_name,
+                callee_token,
+            )
+        )
         logger.info(
             "[CALL_PROCESS][OUT] start_call: WS online — ACK guard armed | call_id=%d callee=%d",
-            call.id, callee_id,
+            call.id,
+            callee_id,
         )
     else:
         # Callee offline — push tek güvenilir teslimat yolu.
         # Fire-and-forget: APNs/FCM gecikmesi (1-3s) /start'ı engellemez.
         # ACK gelirse call_ringing; 8s timeout → call_unreachable.
-        asyncio.create_task(
-            _push_await_ring(callee_id, current_user.id, call.id, room_name, callee_token)
-        )
+        asyncio.create_task(_push_await_ring(callee_id, current_user.id, call.id, room_name, callee_token))
         logger.info(
             "[CALL_PROCESS][OUT] start_call: push+ring-wait scheduled | call_id=%d callee=%d voip=%s fcm=%s",
-            call.id, callee_id,
+            call.id,
+            callee_id,
             "YES" if callee.voip_token else "NO",
             "YES" if callee.fcm_token else "NO",
         )
@@ -718,15 +783,24 @@ async def start_call(
             current_user.id,
             callee_id,
             _defer_by=timedelta(seconds=_CALL_RING_TIMEOUT_BACKUP),
-            _job_id=f"call_timeout_{call.id}"
+            _job_id=f"call_timeout_{call.id}",
         )
-        logger.info("[CALL_PROCESS][OUT] start_call: ARQ timeout task enqueued | call_id=%d defer=%ds", call.id, _CALL_RING_TIMEOUT_BACKUP)
+        logger.info(
+            "[CALL_PROCESS][OUT] start_call: ARQ timeout task enqueued | call_id=%d defer=%ds",
+            call.id,
+            _CALL_RING_TIMEOUT_BACKUP,
+        )
     else:
-        logger.warning("[CALL_PROCESS][OUT] start_call: ARQ pool not available — timeout task NOT enqueued | call_id=%d", call.id)
+        logger.warning(
+            "[CALL_PROCESS][OUT] start_call: ARQ pool not available — timeout task NOT enqueued | call_id=%d", call.id
+        )
 
     logger.info(
         "[CALL_PROCESS][OUT] start_call OK | call_id=%d caller=%d callee=%d room=%s callee_voip=%s callee_fcm=%s",
-        call.id, current_user.id, callee_id, room_name,
+        call.id,
+        current_user.id,
+        callee_id,
+        room_name,
         "YES" if callee.voip_token else "NO",
         "YES" if callee.fcm_token else "NO",
     )
@@ -739,6 +813,7 @@ async def start_call(
 
 
 # ── POST /api/calls/{id}/ack ─────────────────────────────────────────────────
+
 
 class CallAckBody(BaseModel):
     ack_token: str
@@ -758,6 +833,7 @@ async def call_incoming_ack_http(call_id: int, body: CallAckBody):
 
 # ── POST /api/calls/{id}/accept ───────────────────────────────────────────────
 
+
 @router.post("/{call_id}/accept")
 async def accept_call(
     call_id: int,
@@ -766,9 +842,7 @@ async def accept_call(
 ):
     logger.info("[CALL_PROCESS][IN] accept_call ENTER | call_id=%d callee=%d", call_id, current_user.id)
     # SELECT FOR UPDATE — eş zamanlı iki accept isteği race condition'ı önler
-    result = await db.execute(
-        select(Call).where(Call.id == call_id).with_for_update()
-    )
+    result = await db.execute(select(Call).where(Call.id == call_id).with_for_update())
     call = result.scalar_one_or_none()
     if not call or call.callee_id != current_user.id:
         logger.warning("[CALL_PROCESS][IN] accept_call NOT FOUND | call_id=%d callee=%d", call_id, current_user.id)
@@ -778,7 +852,7 @@ async def accept_call(
         raise ConflictException()
 
     # Yerel değişkenlere al — commit sonrası SQLAlchemy attribute expire olmaz
-    accepted_at = datetime.now(timezone.utc)
+    accepted_at = datetime.now(UTC)
     call.status = "active"
     call.accepted_at = accepted_at
     room_name = call.room_name
@@ -791,15 +865,19 @@ async def accept_call(
     # Send WS IMMEDIATELY before LK token generation.
     # Token gen takes ~200-500ms; the caller's TrackSubscribed event may already have fired
     # by the time WS arrives. Sending first eliminates that avoidable delay.
-    await _ws_broadcast(caller_id, {
-        "type": "call_accepted",
-        "call_id": call_id_val,
-        "room_name": room_name,
-        "accepted_at": accepted_at.isoformat(),
-    })
+    await _ws_broadcast(
+        caller_id,
+        {
+            "type": "call_accepted",
+            "call_id": call_id_val,
+            "room_name": room_name,
+            "accepted_at": accepted_at.isoformat(),
+        },
+    )
     logger.info(
         "[CALL_PROCESS][IN] accept_call: call_accepted WS sent (pre-token-gen) | call_id=%d caller=%d",
-        call_id_val, caller_id,
+        call_id_val,
+        caller_id,
     )
 
     # FCM backup: WS is the primary channel but may be missed if caller's screen is locked
@@ -810,7 +888,9 @@ async def accept_call(
     if caller_user and caller_user.fcm_token:
         logger.info(
             "[CALL_PROCESS][IN] accept_call: call_accepted FCM push → caller | call_id=%d caller=%d token=%s…",
-            call_id_val, caller_id, caller_user.fcm_token[:10],
+            call_id_val,
+            caller_id,
+            caller_user.fcm_token[:10],
         )
         try:
             await send_push(
@@ -823,17 +903,22 @@ async def accept_call(
             )
             logger.info(
                 "[CALL_PROCESS][IN] accept_call: call_accepted FCM sent | call_id=%d caller=%d",
-                call_id_val, caller_id,
+                call_id_val,
+                caller_id,
             )
         except Exception as push_err:
             logger.warning(
                 "[CALL_PROCESS][IN] accept_call: call_accepted FCM FAILED (non-fatal) | call_id=%d caller=%d | %s",
-                call_id_val, caller_id, push_err,
+                call_id_val,
+                caller_id,
+                push_err,
             )
     else:
         logger.info(
             "[CALL_PROCESS][IN] accept_call: call_accepted FCM skipped (no token) | call_id=%d caller=%d has_token=%s",
-            call_id_val, caller_id, "NO",
+            call_id_val,
+            caller_id,
+            "NO",
         )
 
     _token_gen_start = time.monotonic()
@@ -842,7 +927,11 @@ async def accept_call(
 
     logger.info(
         "[CALL_PROCESS][IN] accept_call OK | call_id=%d callee=%d caller=%d accepted_at=%s token_gen_ms=%d",
-        call_id, current_user.id, caller_id, accepted_at.isoformat(), _token_gen_ms,
+        call_id,
+        current_user.id,
+        caller_id,
+        accepted_at.isoformat(),
+        _token_gen_ms,
     )
     _lk_url = call.livekit_url or (await orchestrator.allocate_node(ServiceType.MEDIA))["livekit_url"]
     return {
@@ -858,6 +947,7 @@ async def accept_call(
 # Called by the Flutter client when both sides reach CallStatus.connected (real
 # audio data is flowing). Stamps connected_at for accurate duration measurement.
 
+
 @router.post("/{call_id}/connected")
 async def call_connected(
     call_id: int,
@@ -869,16 +959,19 @@ async def call_connected(
     if not call or current_user.id not in (call.caller_id, call.callee_id):
         raise NotFoundException()
     if call.connected_at is None and call.status in ("active", "calling"):
-        call.connected_at = datetime.now(timezone.utc)
+        call.connected_at = datetime.now(UTC)
         await db.commit()
         logger.info(
             "[CALL_PROCESS] call_connected | call_id=%d by=%d connected_at=%s",
-            call_id, current_user.id, call.connected_at.isoformat(),
+            call_id,
+            current_user.id,
+            call.connected_at.isoformat(),
         )
     return {"ok": True}
 
 
 # ── POST /api/calls/{id}/reject ───────────────────────────────────────────────
+
 
 @router.post("/{call_id}/reject")
 async def reject_call(
@@ -896,13 +989,20 @@ async def reject_call(
         raise NotFoundException()
 
     if call.status in ("ended", "missed", "rejected"):
-        logger.info("[CALL_PROCESS][IN] reject_call ALREADY TERMINAL | call_id=%d status=%s callee=%d", call_id, call.status, current_user.id)
+        logger.info(
+            "[CALL_PROCESS][IN] reject_call ALREADY TERMINAL | call_id=%d status=%s callee=%d",
+            call_id,
+            call.status,
+            current_user.id,
+        )
         return {"ok": True}
 
     if call.status == "active":
         # Call was already accepted — callee device sent a stale reject (ghost-call dismiss race).
         # Silently ignore: accepted calls must be ended via /end, not rejected.
-        logger.info("[CALL_PROCESS][IN] reject_call BLOCKED (call accepted) | call_id=%d callee=%d", call_id, current_user.id)
+        logger.info(
+            "[CALL_PROCESS][IN] reject_call BLOCKED (call accepted) | call_id=%d callee=%d", call_id, current_user.id
+        )
         return {"ok": True}
 
     room_name = call.room_name
@@ -910,7 +1010,7 @@ async def reject_call(
     caller_id = call.caller_id
     call_id_val = call.id
     call.status = "rejected"
-    call.ended_at = datetime.now(timezone.utc)
+    call.ended_at = datetime.now(UTC)
     await db.commit()
     asyncio.create_task(clear_presence(caller_id))
     asyncio.create_task(clear_presence(current_user.id))
@@ -931,7 +1031,7 @@ async def reject_call(
                 body="",
                 notif_type="call_rejected",
                 extra_data={"call_id": str(call_id_val)},
-                is_silent=True
+                is_silent=True,
             )
         except Exception as _e:
             logger.warning("[CALL_PROCESS][IN] reject_call FCM push FAILED | call_id=%d %s", call_id_val, _e)
@@ -941,12 +1041,16 @@ async def reject_call(
 
     logger.info(
         "[CALL_PROCESS][IN] reject_call OK | call_id=%d callee=%d caller=%d room=%s",
-        call_id, current_user.id, caller_id, room_name
+        call_id,
+        current_user.id,
+        caller_id,
+        room_name,
     )
     return {"ok": True}
 
 
 # ── POST /api/calls/{id}/end ──────────────────────────────────────────────────
+
 
 @router.post("/{call_id}/end")
 async def end_call(
@@ -955,9 +1059,7 @@ async def end_call(
     db: AsyncSession = Depends(get_db),
 ):
     logger.info("[CALL_PROCESS][END] end_call ENTER | call_id=%d by=%d", call_id, current_user.id)
-    result = await db.execute(
-        select(Call).where(Call.id == call_id).with_for_update()
-    )
+    result = await db.execute(select(Call).where(Call.id == call_id).with_for_update())
     call = result.scalar_one_or_none()
     if not call or current_user.id not in (call.caller_id, call.callee_id):
         logger.warning("[CALL_PROCESS][END] end_call NOT FOUND | call_id=%d by=%d", call_id, current_user.id)
@@ -965,7 +1067,12 @@ async def end_call(
 
     # Idempotency: zaten bitmişse tekrar işleme, duplicate WS/FCM gönderme
     if call.status in ("ended", "rejected", "missed"):
-        logger.info("[CALL_PROCESS][END] end_call ALREADY TERMINAL | call_id=%d status=%s by=%d", call_id, call.status, current_user.id)
+        logger.info(
+            "[CALL_PROCESS][END] end_call ALREADY TERMINAL | call_id=%d status=%s by=%d",
+            call_id,
+            call.status,
+            current_user.id,
+        )
         return {"ok": True}
 
     # Yerel değişkenlere al — commit sonrası SQLAlchemy attribute expire olmaz
@@ -975,17 +1082,17 @@ async def end_call(
     room_lk_url_end = call.livekit_url
     accepted_at = call.accepted_at
 
-    ended_at = datetime.now(timezone.utc)
+    ended_at = datetime.now(UTC)
     # Arama süresi hesapla (sadece bağlantı kurulmuş aramalarda)
     duration_seconds: int | None = None
     if accepted_at:
-        acc = accepted_at if accepted_at.tzinfo else accepted_at.replace(tzinfo=timezone.utc)
+        acc = accepted_at if accepted_at.tzinfo else accepted_at.replace(tzinfo=UTC)
         duration_seconds = max(0, int((ended_at - acc).total_seconds()))
 
     # Use connected_at for duration if available (more accurate than accepted_at)
     connected_at = call.connected_at
     if connected_at:
-        conn = connected_at if connected_at.tzinfo else connected_at.replace(tzinfo=timezone.utc)
+        conn = connected_at if connected_at.tzinfo else connected_at.replace(tzinfo=UTC)
         duration_seconds = max(0, int((ended_at - conn).total_seconds()))
 
     # Grup katılımcılarının DB kayıtlarını güncelle
@@ -1007,6 +1114,7 @@ async def end_call(
     # temizlik yapıp döneriz, sahte bildirim gitmez.
     try:
         from app.utils.redis_client import get_redis as _get_redis
+
         _redis = await _get_redis()
         if not await _redis.set(f"call_ended_sent:{call_id_val}", "api", ex=300, nx=True):
             logger.info("[CALL_PROCESS][END] end_call: duplicate suppressed by Redis NX | call_id=%d", call_id_val)
@@ -1027,7 +1135,9 @@ async def end_call(
     await _ws_broadcast(other_id, {"type": ws_type, "call_id": call_id_val})
     other_user = await db.get(User, other_id)
     if other_user and other_user.fcm_token:
-        logger.info(f"[Calls] Sending '{ws_type}' FCM push to {other_user.username} from end_call endpoint (call_id={call_id})")
+        logger.info(
+            f"[Calls] Sending '{ws_type}' FCM push to {other_user.username} from end_call endpoint (call_id={call_id})"
+        )
         try:
             await send_push(
                 token=other_user.fcm_token,
@@ -1035,7 +1145,7 @@ async def end_call(
                 body="",
                 notif_type=ws_type,
                 extra_data={"call_id": str(call_id_val)},
-                is_silent=True
+                is_silent=True,
             )
         except Exception as push_err:
             logger.warning(f"[Calls] Failed to send 'call_ended' push: {push_err}")
@@ -1052,12 +1162,15 @@ async def end_call(
 
     logger.info(
         "[CALL_PROCESS][END] end_call OK | call_id=%d by=%d duration=%ss",
-        call_id, current_user.id, duration_seconds,
+        call_id,
+        current_user.id,
+        duration_seconds,
     )
     return {"ok": True}
 
 
 # ── POST /api/calls/{id}/missed ───────────────────────────────────────────────
+
 
 async def _send_missed_call_push(callee: User, caller: User, call_id: int) -> None:
     if not callee.fcm_token:
@@ -1088,6 +1201,7 @@ async def _send_missed_call_push(callee: User, caller: User, call_id: int) -> No
     except Exception as _e:
         logger.warning("[CALL_PROCESS][IN] missed_call FCM push FAILED | call_id=%d %s", call_id, _e)
 
+
 @router.post("/{call_id}/missed")
 async def missed_call(
     call_id: int,
@@ -1095,9 +1209,7 @@ async def missed_call(
     db: AsyncSession = Depends(get_db),
 ):
     logger.info("[CALL_PROCESS][END] missed_call ENTER | call_id=%d caller=%d", call_id, current_user.id)
-    result = await db.execute(
-        select(Call).where(Call.id == call_id).with_for_update()
-    )
+    result = await db.execute(select(Call).where(Call.id == call_id).with_for_update())
     call = result.scalar_one_or_none()
     if not call or call.caller_id != current_user.id:
         logger.warning("[CALL_PROCESS][END] missed_call NOT FOUND | call_id=%d caller=%d", call_id, current_user.id)
@@ -1105,7 +1217,7 @@ async def missed_call(
 
     if call.status == "calling":
         call.status = "missed"
-        call.ended_at = datetime.now(timezone.utc)
+        call.ended_at = datetime.now(UTC)
 
         # Callee'yi bir kez çek — locale için ve push için aynı obje kullanılır
         callee = await db.get(User, call.callee_id)
@@ -1122,13 +1234,7 @@ async def missed_call(
             title = title_raw
             body = body_raw
 
-        n = Notification(
-            user_id=call.callee_id,
-            type="call_missed",
-            title=title,
-            body=body,
-            related_id=current_user.id
-        )
+        n = Notification(user_id=call.callee_id, type="call_missed", title=title, body=body, related_id=current_user.id)
         db.add(n)
 
         await db.commit()
@@ -1153,6 +1259,7 @@ async def missed_call(
 
 
 # ── History ──────────────────────────────────────────────────────────────────
+
 
 @router.get("/history")
 async def get_call_history(
@@ -1184,13 +1291,7 @@ async def get_call_history(
 
     if filter == "all":
         filter_where = or_(Call.caller_id == uid, Call.callee_id == uid)
-        stmt = (
-            select(Call)
-            .where(filter_where)
-            .order_by(Call.started_at.desc())
-            .limit(per_page)
-            .offset(offset)
-        )
+        stmt = select(Call).where(filter_where).order_by(Call.started_at.desc()).limit(per_page).offset(offset)
     else:
         if filter == "missed":
             filter_where = (Call.callee_id == uid) & (Call.status == "missed")
@@ -1200,13 +1301,7 @@ async def get_call_history(
             filter_where = Call.caller_id == uid
         else:
             filter_where = or_(Call.caller_id == uid, Call.callee_id == uid)
-        stmt = (
-            select(Call)
-            .where(filter_where)
-            .order_by(Call.started_at.desc())
-            .limit(per_page)
-            .offset(offset)
-        )
+        stmt = select(Call).where(filter_where).order_by(Call.started_at.desc()).limit(per_page).offset(offset)
 
     result = await db.execute(stmt)
     calls = result.scalars().all()
@@ -1218,9 +1313,7 @@ async def get_call_history(
 
     other_users: dict[int, User] = {}
     if other_ids:
-        users_result = await db.execute(
-            select(User).where(User.id.in_(other_ids))
-        )
+        users_result = await db.execute(select(User).where(User.id.in_(other_ids)))
         for u in users_result.scalars().all():
             other_users[u.id] = u
 
@@ -1229,26 +1322,35 @@ async def get_call_history(
         role = "caller" if c.caller_id == uid else "callee"
         other_id = c.callee_id if role == "caller" else c.caller_id
         other = other_users.get(other_id)
-        items.append({
-            "call_id": c.id,
-            "status": c.status,
-            "role": role,
-            "duration_seconds": c.duration_seconds,
-            "started_at": c.started_at.isoformat() if c.started_at else None,
-            "accepted_at": c.accepted_at.isoformat() if c.accepted_at else None,
-            "ended_at": c.ended_at.isoformat() if c.ended_at else None,
-            "other_user": {
-                "id": other_id,
-                "username": other.username if other else None,
-                "avatar": (other.profile_image_thumb_url or other.profile_image_url) if other else None,
-            } if other else None,
-        })
+        items.append(
+            {
+                "call_id": c.id,
+                "status": c.status,
+                "role": role,
+                "duration_seconds": c.duration_seconds,
+                "started_at": c.started_at.isoformat() if c.started_at else None,
+                "accepted_at": c.accepted_at.isoformat() if c.accepted_at else None,
+                "ended_at": c.ended_at.isoformat() if c.ended_at else None,
+                "other_user": {
+                    "id": other_id,
+                    "username": other.username if other else None,
+                    "avatar": (other.profile_image_thumb_url or other.profile_image_url) if other else None,
+                }
+                if other
+                else None,
+            }
+        )
 
     has_more = len(calls) == per_page
 
     logger.info(
         "[CALL_PROCESS][HISTORY] get_call_history | user=%d filter=%s page=%d per_page=%d count=%d has_more=%s",
-        uid, filter, page, per_page, len(items), has_more
+        uid,
+        filter,
+        page,
+        per_page,
+        len(items),
+        has_more,
     )
     return {
         "items": items,
@@ -1259,6 +1361,7 @@ async def get_call_history(
 
 
 # ── Grup Arama: Katılımcı Yönetimi ───────────────────────────────────────────
+
 
 async def _participant_list_payload(call_id: int, db: AsyncSession) -> list[dict]:
     """Return joined participants as a list of dicts (for API responses and WS payloads)."""
@@ -1285,6 +1388,7 @@ async def _participant_list_payload(call_id: int, db: AsyncSession) -> list[dict
 
 # ── POST /api/calls/{call_id}/invite ─────────────────────────────────────────
 
+
 @router.post("/{call_id}/invite")
 async def invite_to_call(
     call_id: int,
@@ -1293,7 +1397,9 @@ async def invite_to_call(
     db: AsyncSession = Depends(get_db),
 ):
     invitee_id: int = body.get("invitee_id")
-    logger.info("[CALL_GROUP][INVITE] invite_to_call ENTER | call_id=%d by=%d invitee=%s", call_id, current_user.id, invitee_id)
+    logger.info(
+        "[CALL_GROUP][INVITE] invite_to_call ENTER | call_id=%d by=%d invitee=%s", call_id, current_user.id, invitee_id
+    )
     if not invitee_id or invitee_id == current_user.id:
         raise BadRequestException()
 
@@ -1302,9 +1408,8 @@ async def invite_to_call(
         raise NotFoundException()
 
     # Requester must be a current participant (caller, callee, or joined guest)
-    is_in_call = (
-        current_user.id in (call.caller_id, call.callee_id)
-        or await is_participant_redis(call_id, current_user.id)
+    is_in_call = current_user.id in (call.caller_id, call.callee_id) or await is_participant_redis(
+        call_id, current_user.id
     )
     if not is_in_call:
         raise ForbiddenException()
@@ -1332,8 +1437,7 @@ async def invite_to_call(
     # Invitee must not already be in another active call
     invitee_busy = await db.scalar(
         select(Call).where(
-            or_(Call.caller_id == invitee_id, Call.callee_id == invitee_id),
-            Call.status.in_(["calling", "active"])
+            or_(Call.caller_id == invitee_id, Call.callee_id == invitee_id), Call.status.in_(["calling", "active"])
         )
     )
     if invitee_busy:
@@ -1354,7 +1458,7 @@ async def invite_to_call(
     if not await acquire_invite_lock(call_id, invitee_id):
         raise ConflictException()
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     livekit_token = _make_livekit_token(call.room_name, invitee)
 
     cp = CallParticipant(
@@ -1425,19 +1529,29 @@ async def invite_to_call(
             logger.warning("[CALL_GROUP][INVITE] FCM push failed (non-fatal) | %s", fcm_err)
 
     # WS: notify existing participants that an invite was sent
-    await broadcast_to_call_participants(call_id, {
-        "type": ws_types.CALL_PARTICIPANT_INVITED,
-        "call_id": call_id,
-        "invitee_id": invitee_id,
-        "invitee_username": invitee.username,
-        "inviter_id": current_user.id,
-    })
+    await broadcast_to_call_participants(
+        call_id,
+        {
+            "type": ws_types.CALL_PARTICIPANT_INVITED,
+            "call_id": call_id,
+            "invitee_id": invitee_id,
+            "invitee_username": invitee.username,
+            "inviter_id": current_user.id,
+        },
+    )
 
-    logger.info("[CALL_GROUP][INVITE] invite OK | call_id=%d by=%d invitee=%d cp_id=%d", call_id, current_user.id, invitee_id, cp.id)
+    logger.info(
+        "[CALL_GROUP][INVITE] invite OK | call_id=%d by=%d invitee=%d cp_id=%d",
+        call_id,
+        current_user.id,
+        invitee_id,
+        cp.id,
+    )
     return {"participant_id": cp.id, "invitee_id": invitee_id, "status": "invited"}
 
 
 # ── POST /api/calls/{call_id}/participants/{user_id}/accept ───────────────────
+
 
 @router.post("/{call_id}/participants/{user_id}/accept")
 async def accept_group_invite(
@@ -1456,17 +1570,19 @@ async def accept_group_invite(
         raise NotFoundException()
 
     result = await db.execute(
-        select(CallParticipant).where(
+        select(CallParticipant)
+        .where(
             CallParticipant.call_id == call_id,
             CallParticipant.user_id == user_id,
             CallParticipant.status == "invited",
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     cp = result.scalar_one_or_none()
     if not cp:
         raise NotFoundException()
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cp.status = "joined"
     cp.joined_at = now
     await db.commit()
@@ -1486,13 +1602,16 @@ async def accept_group_invite(
     await release_invite_lock(call_id, user_id)
 
     # Broadcast joined event to all participants
-    await broadcast_to_call_participants(call_id, {
-        "type": ws_types.CALL_PARTICIPANT_JOINED,
-        "call_id": call_id,
-        "user_id": user_id,
-        "username": current_user.username,
-        "avatar": current_user.profile_image_thumb_url or current_user.profile_image_url or "",
-    })
+    await broadcast_to_call_participants(
+        call_id,
+        {
+            "type": ws_types.CALL_PARTICIPANT_JOINED,
+            "call_id": call_id,
+            "user_id": user_id,
+            "username": current_user.username,
+            "avatar": current_user.profile_image_thumb_url or current_user.profile_image_url or "",
+        },
+    )
 
     participants = await _participant_list_payload(call_id, db)
 
@@ -1507,6 +1626,7 @@ async def accept_group_invite(
 
 # ── POST /api/calls/{call_id}/participants/{user_id}/reject ───────────────────
 
+
 @router.post("/{call_id}/participants/{user_id}/reject")
 async def reject_group_invite(
     call_id: int,
@@ -1520,11 +1640,13 @@ async def reject_group_invite(
     logger.info("[CALL_GROUP][REJECT] reject_group_invite ENTER | call_id=%d user=%d", call_id, user_id)
 
     result = await db.execute(
-        select(CallParticipant).where(
+        select(CallParticipant)
+        .where(
             CallParticipant.call_id == call_id,
             CallParticipant.user_id == user_id,
             CallParticipant.status.in_(["invited", "ringing"]),
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     cp = result.scalar_one_or_none()
     if not cp:
@@ -1532,7 +1654,7 @@ async def reject_group_invite(
 
     invited_by = cp.invited_by
     cp.status = "rejected"
-    cp.left_at = datetime.now(timezone.utc)
+    cp.left_at = datetime.now(UTC)
     await db.commit()
 
     # Cancel timeout task
@@ -1547,18 +1669,22 @@ async def reject_group_invite(
 
     # Notify inviter
     if invited_by:
-        await send_to_user(invited_by, {
-            "type": ws_types.CALL_PARTICIPANT_REJECTED,
-            "call_id": call_id,
-            "user_id": user_id,
-            "username": current_user.username,
-        })
+        await send_to_user(
+            invited_by,
+            {
+                "type": ws_types.CALL_PARTICIPANT_REJECTED,
+                "call_id": call_id,
+                "user_id": user_id,
+                "username": current_user.username,
+            },
+        )
 
     logger.info("[CALL_GROUP][REJECT] reject OK | call_id=%d user=%d invited_by=%s", call_id, user_id, invited_by)
     return {"ok": True}
 
 
 # ── POST /api/calls/{call_id}/participants/{user_id}/remove ──────────────────
+
 
 @router.post("/{call_id}/participants/{user_id}/remove")
 async def remove_participant(
@@ -1567,7 +1693,9 @@ async def remove_participant(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    logger.info("[CALL_GROUP][REMOVE] remove_participant ENTER | call_id=%d by=%d target=%d", call_id, current_user.id, user_id)
+    logger.info(
+        "[CALL_GROUP][REMOVE] remove_participant ENTER | call_id=%d by=%d target=%d", call_id, current_user.id, user_id
+    )
 
     call = await db.get(Call, call_id)
     if not call or call.status != "active":
@@ -1578,17 +1706,19 @@ async def remove_participant(
         raise ForbiddenException()
 
     result = await db.execute(
-        select(CallParticipant).where(
+        select(CallParticipant)
+        .where(
             CallParticipant.call_id == call_id,
             CallParticipant.user_id == user_id,
             CallParticipant.status == "joined",
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     cp = result.scalar_one_or_none()
     if not cp:
         raise NotFoundException()
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cp.status = "removed"
     cp.left_at = now
     await db.commit()
@@ -1598,29 +1728,37 @@ async def remove_participant(
     removed_user = await db.get(User, user_id)
 
     # Notify the removed user first (special personal message)
-    await send_to_user(user_id, {
-        "type": ws_types.CALL_PARTICIPANT_REMOVED,
-        "call_id": call_id,
-        "user_id": user_id,
-        "removed_by": current_user.id,
-        "self_removed": True,
-    })
+    await send_to_user(
+        user_id,
+        {
+            "type": ws_types.CALL_PARTICIPANT_REMOVED,
+            "call_id": call_id,
+            "user_id": user_id,
+            "removed_by": current_user.id,
+            "self_removed": True,
+        },
+    )
 
     # Broadcast to remaining participants
-    await broadcast_to_call_participants(call_id, {
-        "type": ws_types.CALL_PARTICIPANT_REMOVED,
-        "call_id": call_id,
-        "user_id": user_id,
-        "username": removed_user.username if removed_user else None,
-        "removed_by": current_user.id,
-        "self_removed": False,
-    }, exclude_user_id=user_id)
+    await broadcast_to_call_participants(
+        call_id,
+        {
+            "type": ws_types.CALL_PARTICIPANT_REMOVED,
+            "call_id": call_id,
+            "user_id": user_id,
+            "username": removed_user.username if removed_user else None,
+            "removed_by": current_user.id,
+            "self_removed": False,
+        },
+        exclude_user_id=user_id,
+    )
 
     logger.info("[CALL_GROUP][REMOVE] remove OK | call_id=%d target=%d by=%d", call_id, user_id, current_user.id)
     return {"ok": True}
 
 
 # ── POST /api/calls/{call_id}/participants/{user_id}/leave ────────────────────
+
 
 @router.post("/{call_id}/participants/{user_id}/leave")
 async def leave_group_call(
@@ -1636,18 +1774,20 @@ async def leave_group_call(
     logger.info("[CALL_GROUP][LEAVE] leave_group_call ENTER | call_id=%d user=%d", call_id, user_id)
 
     result = await db.execute(
-        select(CallParticipant).where(
+        select(CallParticipant)
+        .where(
             CallParticipant.call_id == call_id,
             CallParticipant.user_id == user_id,
             CallParticipant.status == "joined",
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     cp = result.scalar_one_or_none()
     if not cp:
         return {"ok": True}  # idempotent
 
     cp.status = "left"
-    cp.left_at = datetime.now(timezone.utc)
+    cp.left_at = datetime.now(UTC)
     await db.commit()
 
     await remove_participant_redis(call_id, user_id)
@@ -1674,6 +1814,7 @@ async def leave_group_call(
 
 # ── GET /api/calls/{call_id}/participants ─────────────────────────────────────
 
+
 @router.get("/{call_id}/participants")
 async def get_call_participants(
     call_id: int,
@@ -1685,13 +1826,14 @@ async def get_call_participants(
         raise NotFoundException()
 
     # Must be a participant or the call's original caller/callee
-    is_authorized = (
-        current_user.id in (call.caller_id, call.callee_id)
-        or await is_participant_redis(call_id, current_user.id)
+    is_authorized = current_user.id in (call.caller_id, call.callee_id) or await is_participant_redis(
+        call_id, current_user.id
     )
     if not is_authorized:
         raise ForbiddenException()
 
     participants = await _participant_list_payload(call_id, db)
-    logger.debug("[CALL_GROUP][PARTICIPANTS] get | call_id=%d user=%d count=%d", call_id, current_user.id, len(participants))
+    logger.debug(
+        "[CALL_GROUP][PARTICIPANTS] get | call_id=%d user=%d count=%d", call_id, current_user.id, len(participants)
+    )
     return {"participants": participants}

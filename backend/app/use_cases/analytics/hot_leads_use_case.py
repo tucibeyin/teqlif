@@ -1,11 +1,13 @@
 import logging
 import time as _time_mod
+
+from sqlalchemy import func, select
+from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, text as sql_text
-from app.models.listing import Listing
-from app.models.enums import ListingStatus
+
 from app.models.ad_campaign import AdCampaign
-from sqlalchemy import func
+from app.models.enums import ListingStatus
+from app.models.listing import Listing
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +28,8 @@ class HotLeadsUseCase:
     async def execute(self) -> list[dict]:
         hot_leads: list[dict] = []
         try:
-            _hl_q = (
-                select(Listing.id, Listing.title, Listing.price, Listing.category)
-                .where(Listing.user_id == self.uid, Listing.status == ListingStatus.ACTIVE)
+            _hl_q = select(Listing.id, Listing.title, Listing.price, Listing.category).where(
+                Listing.user_id == self.uid, Listing.status == ListingStatus.ACTIVE
             )
             if self.sd:
                 _hl_q = _hl_q.where(Listing.created_at >= self.sd)
@@ -50,6 +51,7 @@ class HotLeadsUseCase:
 
             try:
                 from app.database_clickhouse import get_clickhouse_client
+
                 ch = await get_clickhouse_client()
                 ch_r = await ch.query(f"""
                     SELECT item_id,
@@ -62,19 +64,22 @@ class HotLeadsUseCase:
                       AND day >= today() - 30
                     GROUP BY item_id
                 """)
-                view_map  = {int(r[0]): int(r[1]) for r in ch_r.result_rows}
+                view_map = {int(r[0]): int(r[1]) for r in ch_r.result_rows}
                 dwell_map = {int(r[0]): int(r[2]) for r in ch_r.result_rows}
-                hes_map   = {int(r[0]): int(r[3]) for r in ch_r.result_rows}
-                ts_map    = {int(r[0]): float(r[4]) for r in ch_r.result_rows}
+                hes_map = {int(r[0]): int(r[3]) for r in ch_r.result_rows}
+                ts_map = {int(r[0]): float(r[4]) for r in ch_r.result_rows}
             except Exception:
                 pass
 
             try:
-                like_r = await self.db.execute(sql_text("""
+                like_r = await self.db.execute(
+                    sql_text("""
                     SELECT listing_id, COUNT(*)::int FROM listing_likes
                     WHERE listing_id = ANY(:ids) AND created_at >= NOW() - INTERVAL '30 days'
                     GROUP BY listing_id
-                """), {"ids": [r.id for r in active_listings]})
+                """),
+                    {"ids": [r.id for r in active_listings]},
+                )
                 like_map = {row[0]: row[1] for row in like_r.fetchall()}
             except Exception:
                 await self.db.rollback()
@@ -96,10 +101,10 @@ class HotLeadsUseCase:
             def _heat(lid: int) -> float:
                 age_h = max((_now_ts - ts_map.get(lid, _now_ts)) / 3600, 0.0)
                 raw = (
-                    view_map.get(lid, 0)  * 1 +
-                    like_map.get(lid, 0)  * 2 +
-                    dwell_map.get(lid, 0) * 2 +
-                    hes_map.get(lid, 0)   * 3
+                    view_map.get(lid, 0) * 1
+                    + like_map.get(lid, 0) * 2
+                    + dwell_map.get(lid, 0) * 2
+                    + hes_map.get(lid, 0) * 3
                 )
                 return raw / (age_h + 2) ** 1.2
 

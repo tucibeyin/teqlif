@@ -8,43 +8,45 @@ Her endpoint sadece:
 İş mantığı, DB sorguları, Redis işlemleri ve WS yayınları tamamen
 AuctionCommands ve ilgili Query sınıflarına taşınmıştır.
 """
-from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
-from typing import Optional
-import asyncio
 
-from app.core.ip_utils import mask_ip
-from app.database import get_uow
-from app.core.uow import SqlAlchemyUnitOfWork
-from app.models.user import User
-from app.schemas.auction import AuctionStart, BidIn, AuctionStateOut, BidOut, EndAuctionIn, AcceptBidIn
-from app.utils.auth import get_current_user, decode_token
-from app.core.defender import register_ws_session, release_ws_session, MAX_CONCURRENT_SESSIONS
-from app.core.logger import get_logger
-from app.core.log_context import user_id_var
-from app.core.rate_limit import limiter, get_user_id_or_ip
-from app.core.idempotency import idempotency_key, store_idempotency_result
-from app.core.action_guard import check_sliding_window_rate
-from app.core.exceptions import TooManyRequestsException
-from app.core.auction_outbox import outbox_replay
-from app.core.commerce_outbox import ds_outbox_replay
-from app.use_cases.stream.commerce_snapshot import get_stream_commerce_snapshot
-from app.database_clickhouse import buffer_user_event
-from app.use_cases.auctions.commands.auction_commands import AuctionCommands
-from app.use_cases.auctions.queries.auction_queries import GetBidsQuery, GetAuctionStateQuery
-from app.use_cases.auctions.auction_utils import pubsub_listener
-from app.core.ws_manager import ws_manager
+import asyncio
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 
 from app.constants import ws_types as WS
+from app.core.action_guard import check_sliding_window_rate
+from app.core.auction_outbox import outbox_replay
+from app.core.commerce_outbox import ds_outbox_replay
+from app.core.defender import MAX_CONCURRENT_SESSIONS, register_ws_session, release_ws_session
+from app.core.exceptions import TooManyRequestsException
+from app.core.idempotency import idempotency_key, store_idempotency_result
+from app.core.ip_utils import mask_ip
+from app.core.log_context import user_id_var
+from app.core.logger import get_logger
+from app.core.rate_limit import get_user_id_or_ip, limiter
+from app.core.uow import SqlAlchemyUnitOfWork
+from app.core.ws_manager import ws_manager
+from app.database import get_uow
+from app.database_clickhouse import buffer_user_event
+from app.models.user import User
+from app.schemas.auction import AcceptBidIn, AuctionStart, AuctionStateOut, BidIn, BidOut, EndAuctionIn
+from app.use_cases.auctions.auction_utils import pubsub_listener
+from app.use_cases.auctions.commands.auction_commands import AuctionCommands
+from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery, GetBidsQuery
+from app.use_cases.stream.commerce_snapshot import get_stream_commerce_snapshot
+from app.utils.auth import decode_token, get_current_user
 
-_WS_AUTH_TIMEOUT_SECS    = 5.0
+_WS_AUTH_TIMEOUT_SECS = 5.0
 _WS_RECEIVE_TIMEOUT_SECS = 40.0
-_WS_CODE_SESSION_LIMIT   = 4008
+_WS_CODE_SESSION_LIMIT = 4008
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/auction", tags=["auction"])
 
 
 # ── REST endpoints ────────────────────────────────────────────────────────────
+
 
 @router.get("/{stream_id}", response_model=AuctionStateOut)
 async def get_auction_state_endpoint(stream_id: int):
@@ -94,7 +96,7 @@ async def resume_auction(
 @router.post("/{stream_id}/end", response_model=AuctionStateOut)
 async def end_auction(
     stream_id: int,
-    data: Optional[EndAuctionIn] = None,
+    data: EndAuctionIn | None = None,
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
 ):
@@ -121,13 +123,15 @@ async def place_bid(
 
     bidder_ip = mask_ip(request.client.host if request.client else None)
     result = await AuctionCommands(uow).place_bid(stream_id, data, current_user, bidder_ip=bidder_ip)
-    asyncio.create_task(buffer_user_event(
-        event_type="bid_placed",
-        item_id=result.get("listing_id") or stream_id,
-        item_type="listing" if result.get("listing_id") else "stream",
-        user_id=current_user.id,
-        price_point=data.amount,
-    ))
+    asyncio.create_task(
+        buffer_user_event(
+            event_type="bid_placed",
+            item_id=result.get("listing_id") or stream_id,
+            item_type="listing" if result.get("listing_id") else "stream",
+            user_id=current_user.id,
+            price_point=data.amount,
+        )
+    )
     await store_idempotency_result(request, result)
     return result
 
@@ -146,7 +150,7 @@ async def buy_it_now_request(
 @router.post("/{stream_id}/buy-it-now/accept", response_model=AuctionStateOut)
 async def buy_it_now_accept(
     stream_id: int,
-    data: Optional[EndAuctionIn] = None,
+    data: EndAuctionIn | None = None,
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
 ):
@@ -166,7 +170,7 @@ async def buy_it_now_reject(
 @router.post("/{stream_id}/accept", response_model=AuctionStateOut)
 async def accept_bid(
     stream_id: int,
-    data: Optional[AcceptBidIn] = None,
+    data: AcceptBidIn | None = None,
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
 ):
@@ -175,6 +179,7 @@ async def accept_bid(
 
 
 # ── WebSocket endpoint ────────────────────────────────────────────────────────
+
 
 @router.websocket("/{stream_id}/ws")
 async def auction_ws(stream_id: int, websocket: WebSocket):
@@ -186,7 +191,7 @@ async def auction_ws(stream_id: int, websocket: WebSocket):
         token = raw.get("token", "") if isinstance(raw, dict) else ""
         if token:
             user_id = decode_token(token)
-    except (asyncio.TimeoutError, Exception):
+    except (TimeoutError, Exception):
         pass
 
     if user_id:
@@ -197,7 +202,9 @@ async def auction_ws(stream_id: int, websocket: WebSocket):
             await websocket.close(code=_WS_CODE_SESSION_LIMIT)
             logger.warning(
                 "[AUCTION WS] Eş zamanlı oturum limiti | stream_id=%s user_id=%s count=%s",
-                stream_id, user_id, session_count,
+                stream_id,
+                user_id,
+                session_count,
             )
             return
 
@@ -205,10 +212,12 @@ async def auction_ws(stream_id: int, websocket: WebSocket):
     logger.info("[AUCTION WS] BAĞLANDI | stream_id=%s user_id=%s", stream_id, user_id or "anonim")
     try:
         snapshot = await get_stream_commerce_snapshot(stream_id)
-        logger.info("[WS] İLK STATE GÖNDERİLDİ | stream_id=%s auction_status=%s ds_status=%s",
-                    stream_id,
-                    snapshot["auction"].get("status"),
-                    snapshot["direct_sale"].get("status") if snapshot["direct_sale"] else "idle")
+        logger.info(
+            "[WS] İLK STATE GÖNDERİLDİ | stream_id=%s auction_status=%s ds_status=%s",
+            stream_id,
+            snapshot["auction"].get("status"),
+            snapshot["direct_sale"].get("status") if snapshot["direct_sale"] else "idle",
+        )
         await websocket.send_json({"type": WS.AUCTION_STATE, **snapshot["auction"]})
         if snapshot["direct_sale"]:
             await websocket.send_json({"type": WS.DIRECT_SALE_STARTED, **snapshot["direct_sale"]})
@@ -230,7 +239,7 @@ async def auction_ws(stream_id: int, websocket: WebSocket):
         while True:
             try:
                 msg = await asyncio.wait_for(websocket.receive(), timeout=_WS_RECEIVE_TIMEOUT_SECS)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.warning("[AUCTION WS] İstemci ping timeout | stream_id=%s", stream_id)
                 break
             except WebSocketDisconnect:

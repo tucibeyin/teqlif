@@ -1,31 +1,31 @@
+import asyncio
 from typing import List
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete, func
-import asyncio
 
-from app.models.enums import UserStatus
-from app.database import get_db, AsyncSessionLocal
-from app.models.user import User
-from app.models.notification import Notification
-from app.schemas.notification import NotificationOut, UnreadCountOut
-from app.utils.auth import get_current_user, decode_token, _decode_token_version
-# push_notification servis katmanında — mevcut caller'lar için re-export
-from app.services.notification_service import push_notification  # noqa: F401
+from app.core.defender import MAX_CONCURRENT_SESSIONS, register_ws_session, release_ws_session
 from app.core.exceptions import NotFoundException
-from app.core.logger import get_logger
 from app.core.log_context import user_id_var
+from app.core.logger import get_logger
 from app.core.task_queue import get_pool
-from app.core.defender import register_ws_session, release_ws_session, MAX_CONCURRENT_SESSIONS
 from app.core.ws_manager import ws_manager
+from app.database import AsyncSessionLocal, get_db
+from app.models.enums import UserStatus
+from app.models.notification import Notification
+from app.models.user import User
+from app.schemas.notification import NotificationOut, UnreadCountOut
+
+# push_notification servis katmanında — mevcut caller'lar için re-export
+from app.services.notification_service import push_notification
+from app.utils.auth import _decode_token_version, decode_token, get_current_user
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
-
-@router.get("/", response_model=List[NotificationOut])
+@router.get("/", response_model=list[NotificationOut])
 async def list_notifications(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -50,7 +50,7 @@ async def unread_count(
     result = await db.execute(
         select(func.count()).where(
             Notification.user_id == current_user.id,
-            Notification.is_read == False,  # noqa: E712
+            Notification.is_read == False,
             Notification.type != "message",  # DM'ler zaten ayrı sayılıyor
         )
     )
@@ -65,7 +65,7 @@ async def mark_all_read(
 ):
     await db.execute(
         update(Notification)
-        .where(Notification.user_id == current_user.id, Notification.is_read == False)  # noqa: E712
+        .where(Notification.user_id == current_user.id, Notification.is_read == False)
         .values(is_read=True)
     )
     await db.commit()
@@ -107,7 +107,7 @@ async def notifications_ws(websocket: WebSocket):
         token = raw.get("token", "") if isinstance(raw, dict) else ""
     except WebSocketDisconnect:
         return  # istemci zaten bağlantıyı kesti
-    except (asyncio.TimeoutError, Exception):
+    except (TimeoutError, Exception):
         try:
             await websocket.close(code=4001)
         except Exception:
@@ -127,7 +127,9 @@ async def notifications_ws(websocket: WebSocket):
     # ── 3. Doğrulama — önce Redis session, DB'ye gitmeden ───────────────────────
     try:
         import json as _json
+
         from app.utils.redis_client import get_redis as _get_redis
+
         _redis = await _get_redis()
         _cached_raw = await _redis.get(f"session:user:{user_id}")
         if _cached_raw:
@@ -183,7 +185,9 @@ async def notifications_ws(websocket: WebSocket):
             pass
         logger.warning(
             "[NOTIF WS] Eş zamanlı oturum limiti aşıldı | user_id=%s | count=%s limit=%s",
-            user_id, session_count, MAX_CONCURRENT_SESSIONS,
+            user_id,
+            session_count,
+            MAX_CONCURRENT_SESSIONS,
         )
         return
 
@@ -197,7 +201,7 @@ async def notifications_ws(websocket: WebSocket):
             result = await db.execute(
                 select(func.count()).where(
                     Notification.user_id == user_id,
-                    Notification.is_read == False,  # noqa: E712
+                    Notification.is_read == False,
                     Notification.type != "message",  # DM'ler zaten ayrı sayılıyor
                 )
             )
@@ -210,7 +214,7 @@ async def notifications_ws(websocket: WebSocket):
                 text = await asyncio.wait_for(websocket.receive_text(), timeout=40.0)
                 if text.strip() == "ping":
                     await websocket.send_text("pong")
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.warning("[NOTIF WS] İstemci ping timeout | user_id=%s", user_id)
                 break
             except WebSocketDisconnect:

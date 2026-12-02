@@ -1,13 +1,14 @@
-from sqlalchemy import select, or_, and_
-from app.core.uow import AbstractUnitOfWork
-from app.core.logger import get_logger
-from app.core.exceptions import NotFoundException, ForbiddenException
+from sqlalchemy import and_, or_, select
+
 from app.core.auto_mod import analyze_text_all
+from app.core.exceptions import ForbiddenException, NotFoundException
+from app.core.logger import get_logger
+from app.core.uow import AbstractUnitOfWork
 from app.database import AsyncSessionLocal
-from app.models.message import DirectMessage
-from app.models.message_thread import MessageThread
 from app.models.block import UserBlock
 from app.models.follow import Follow
+from app.models.message import DirectMessage
+from app.models.message_thread import MessageThread
 from app.schemas.message import MessageOut
 from app.services.dm_broadcast import broadcast_dm
 from app.services.notification_service import send_message_push
@@ -48,12 +49,14 @@ class SendDirectMessageCommand:
                 raise NotFoundException(code="USER_NOT_FOUND")
 
             block = await self.uow.session.scalar(
-                select(UserBlock).where(
+                select(UserBlock)
+                .where(
                     or_(
                         and_(UserBlock.blocker_id == sender_id, UserBlock.blocked_id == receiver_id),
                         and_(UserBlock.blocker_id == receiver_id, UserBlock.blocked_id == sender_id),
                     )
-                ).limit(1)
+                )
+                .limit(1)
             )
             if block:
                 raise ForbiddenException(code="MESSAGING_FORBIDDEN")
@@ -105,18 +108,19 @@ class SendDirectMessageCommand:
                     )
                 )
                 is_req = not bool(receiver_follows_sender)
-                self.uow.session.add(MessageThread(
-                    user_a_id=user_a,
-                    user_b_id=user_b,
-                    initiator_id=sender_id,
-                    status="pending" if is_req else "accepted",
-                    call_allowed=False,
-                ))
+                self.uow.session.add(
+                    MessageThread(
+                        user_a_id=user_a,
+                        user_b_id=user_b,
+                        initiator_id=sender_id,
+                        status="pending" if is_req else "accepted",
+                        call_allowed=False,
+                    )
+                )
                 is_new_request = is_req
                 thread_status_changed = True
 
-            elif (existing_thread.deleted_at_a is not None
-                  and existing_thread.deleted_at_b is not None):
+            elif existing_thread.deleted_at_a is not None and existing_thread.deleted_at_b is not None:
                 # Both parties deleted — reset thread state; keep deleted_at timestamps
                 # so each side's GetMessagesQuery still hides pre-deletion history.
                 receiver_follows_sender = await self.uow.session.scalar(
@@ -192,7 +196,9 @@ class SendDirectMessageCommand:
 
         if is_shadowbanned:
             logger.info(
-                "[AUTO_MOD] DM shadowban | sender_id=%s receiver_id=%s", sender_id, receiver_id,
+                "[AUTO_MOD] DM shadowban | sender_id=%s receiver_id=%s",
+                sender_id,
+                receiver_id,
             )
         elif auto_accepted and initiator_id_for_notif:
             await send_message_push(

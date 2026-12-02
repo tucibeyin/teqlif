@@ -18,6 +18,7 @@ TTL: 30 gün (sinyalsiz kullanıcılar silinir)
 Güncelleme: analytics_events işlenirken (worker flush)
 Okuma: feed scoring sonrası kategori çeşitlilik adımında
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,7 +29,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 _REDIS_PREFIX = "user:ts:"
-_REDIS_TTL = 30 * 86400   # 30 gün
+_REDIS_TTL = 30 * 86400  # 30 gün
 
 # Beta başlangıç değerleri — merak (exploration) taraflı
 _ALPHA_INIT = 1.0
@@ -38,16 +39,16 @@ _MAX_PARAM = 500.0
 # Ödül büyüklükleri — kuvvetli sinyal daha hızlı öğretir
 _REWARDS = {
     "listing_offer_submit": 5.0,
-    "listing_chat_open":    3.0,
-    "listing_favorite":     3.0,
-    "listing_share":        2.5,
-    "listing_like":         1.5,
-    "detail_dwell":         1.5,
-    "hesitated_shelf_tap":  2.0,  # yeniden-ilgi: detail_dwell'den güçlü, favoriden zayıf
-    "listing_view":         0.5,
-    "listing_impression":   0.1,
-    "listing_skip":        -1.0,
-    "listing_unfavorite":  -1.0,
+    "listing_chat_open": 3.0,
+    "listing_favorite": 3.0,
+    "listing_share": 2.5,
+    "listing_like": 1.5,
+    "detail_dwell": 1.5,
+    "hesitated_shelf_tap": 2.0,  # yeniden-ilgi: detail_dwell'den güçlü, favoriden zayıf
+    "listing_view": 0.5,
+    "listing_impression": 0.1,
+    "listing_skip": -1.0,
+    "listing_unfavorite": -1.0,
 }
 
 # Lua: HSETNX ile başlat (ilk kez) + HINCRBYFLOAT ile atomik artır + 500 cap.
@@ -72,11 +73,13 @@ return 1
 
 # ── Redis yardımcıları ────────────────────────────────────────────────────────
 
+
 async def _load_params(user_id: int) -> dict[str, tuple[float, float]]:
     """Redis'ten kullanıcının Beta parametrelerini okur.
     Format: {cat}:alpha / {cat}:beta alanları."""
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         raw = await redis.hgetall(f"{_REDIS_PREFIX}{user_id}")
         result: dict[str, tuple[float, float]] = {}
@@ -99,6 +102,7 @@ async def _load_params(user_id: int) -> dict[str, tuple[float, float]]:
 
 # ── Sinyal güncelleme ─────────────────────────────────────────────────────────
 
+
 async def record_event(
     user_id: int,
     category: str,
@@ -115,19 +119,23 @@ async def record_event(
         return
 
     alpha_delta = max(delta, 0.0)
-    beta_delta  = max(-delta, 0.0)
+    beta_delta = max(-delta, 0.0)
 
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         key = f"{_REDIS_PREFIX}{user_id}"
         script = redis.register_script(_UPDATE_SCRIPT)
         await script(
             keys=[key],
             args=[
-                f"{category}:alpha", f"{category}:beta",
-                str(_ALPHA_INIT), str(_BETA_INIT),
-                str(alpha_delta), str(beta_delta),
+                f"{category}:alpha",
+                f"{category}:beta",
+                str(_ALPHA_INIT),
+                str(_BETA_INIT),
+                str(alpha_delta),
+                str(beta_delta),
             ],
         )
         await redis.expire(key, _REDIS_TTL)
@@ -157,23 +165,24 @@ async def record_events_batch(
         if delta > 0:
             pair[0] += delta
         else:
-            pair[1] += (-delta)
+            pair[1] += -delta
 
     if not user_deltas:
         return
 
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         pipe = redis.pipeline(transaction=False)
         for user_id, cat_deltas in user_deltas.items():
             key = f"{_REDIS_PREFIX}{user_id}"
             for cat, (alpha_inc, beta_inc) in cat_deltas.items():
                 alpha_field = f"{cat}:alpha"
-                beta_field  = f"{cat}:beta"
+                beta_field = f"{cat}:beta"
                 # Initialize only if the field is brand new
                 pipe.hsetnx(key, alpha_field, str(_ALPHA_INIT))
-                pipe.hsetnx(key, beta_field,  str(_BETA_INIT))
+                pipe.hsetnx(key, beta_field, str(_BETA_INIT))
                 if alpha_inc > 0:
                     pipe.hincrbyfloat(key, alpha_field, alpha_inc)
                 if beta_inc > 0:
@@ -186,10 +195,11 @@ async def record_events_batch(
 
 # ── Kategori öncelik örneklemesi ─────────────────────────────────────────────
 
+
 async def sample_category_priorities(
     user_id: int,
     categories: list[str],
-    seed: Optional[int] = None,
+    seed: int | None = None,
 ) -> dict[str, float]:
     """
     Her kategori için Beta(α, β)'dan bir örnek çeker.

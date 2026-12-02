@@ -12,6 +12,7 @@ Strateji:
 Worker: rebuild_faiss_index_task — 00:30 + 12:30 (günde 2x)
 Index: settings.faiss_index_dir/listings_384.index
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -36,16 +37,18 @@ _load_lock = asyncio.Lock()
 
 def _index_path() -> str:
     from app.config import settings
+
     return os.path.join(settings.faiss_index_dir, "listings_384.index")
 
 
 def _id_map_path() -> str:
     from app.config import settings
+
     return os.path.join(settings.faiss_index_dir, "listings_384.ids.npy")
 
 
 _index = None
-_id_map: Optional[np.ndarray] = None
+_id_map: np.ndarray | None = None
 _index_mtime: float = 0.0
 _last_mtime_check: float = 0.0
 
@@ -53,6 +56,7 @@ _last_mtime_check: float = 0.0
 def _load_index_sync(index_path: str, id_map_path: str):
     try:
         import faiss  # type: ignore
+
         if not os.path.exists(index_path) or not os.path.exists(id_map_path):
             return None
         idx = faiss.read_index(index_path)
@@ -63,7 +67,8 @@ def _load_index_sync(index_path: str, id_map_path: str):
         if idx.ntotal != len(ids):
             logger.error(
                 "[FAISS] Index/ID desync: ntotal=%d ids=%d — yükleme reddedildi",
-                idx.ntotal, len(ids),
+                idx.ntotal,
+                len(ids),
             )
             return None
         logger.info("[FAISS] Index yüklendi | ntotal=%d", idx.ntotal)
@@ -117,17 +122,14 @@ async def faiss_search(query_vec: list[float] | np.ndarray, k: int = 80) -> list
 
     try:
         import faiss  # type: ignore
+
         loop = asyncio.get_running_loop()
 
         def _search():
             vec = np.array(query_vec, dtype=np.float32).reshape(1, -1)
             faiss.normalize_L2(vec)
             _, indices = _index.search(vec, k)
-            return [
-                int(_id_map[i])
-                for i in indices[0]
-                if 0 <= i < len(_id_map)
-            ]
+            return [int(_id_map[i]) for i in indices[0] if 0 <= i < len(_id_map)]
 
         return await loop.run_in_executor(None, _search)
     except Exception as exc:
@@ -149,6 +151,7 @@ async def rebuild_index() -> None:
         return
 
     from sqlalchemy import text
+
     from app.database import AsyncSessionLocal
 
     async with AsyncSessionLocal() as db:
@@ -173,6 +176,7 @@ async def rebuild_index() -> None:
     def _parse_embedding(raw) -> list:
         if isinstance(raw, str):
             import json
+
             return json.loads(raw)
         return list(raw)
 

@@ -14,6 +14,7 @@ def sanitize_ts_query(q: str) -> str:
 
 def build_prefix_tsquery(q: str) -> str:
     from app.services.ml.turkish_nlp import build_stemmed_tsquery
+
     return build_stemmed_tsquery(q)
 
 

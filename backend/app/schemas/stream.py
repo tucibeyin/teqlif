@@ -1,18 +1,17 @@
 from datetime import datetime
-from typing import Optional, List
+from typing import List, Optional
+
 from pydantic import BaseModel, field_validator
+
 from app.schemas.user import UserMiniOut
 
-
-VALID_CATEGORIES = {
-    "electronics", "fashion", "home", "vehicles", "sports", "books", "real_estate", "other", "chat"
-}
+VALID_CATEGORIES = {"electronics", "fashion", "home", "vehicles", "sports", "books", "real_estate", "other", "chat"}
 
 
 class StreamStart(BaseModel):
     title: str
     category: str
-    subcategory: Optional[str] = None
+    subcategory: str | None = None
 
     @field_validator("title")
     @classmethod
@@ -42,11 +41,11 @@ class StreamOut(BaseModel):
     room_name: str
     title: str
     category: str
-    subcategory: Optional[str] = None
+    subcategory: str | None = None
     host: StreamHostOut
     viewer_count: int
     started_at: datetime
-    thumbnail_url: Optional[str] = None
+    thumbnail_url: str | None = None
     likes_count: int = 0
     model_config = {"from_attributes": True}
 
@@ -78,6 +77,7 @@ class SwipeLiveConfig(BaseModel):
     listings_per_group: yayınlar arası gösterilecek ilan sayısı (0-3)
     preferred_listing_categories: ilan havuzu önceliklendirme için top kategoriler
     """
-    streams: List[StreamOut]
+
+    streams: list[StreamOut]
     listings_per_group: int
-    preferred_listing_categories: List[str] = []
+    preferred_listing_categories: list[str] = []

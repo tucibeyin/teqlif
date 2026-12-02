@@ -10,6 +10,7 @@ Call presence — kullanıcının anlık arama durumunu Redis'te tutar.
 TTL kasıtlı olarak uzun tutulmuştur (10 dk) — aramanın azami süresi +
 bir server crash'inde bile orphan presence'ın otomatik temizlenmesi için.
 """
+
 import asyncio
 import json
 from typing import Optional
@@ -26,6 +27,7 @@ def _key(uid: int) -> str:
 async def _invalidate_relationship_pairs(uid: int, peers: list[int]) -> None:
     """Presence değişince ilgili çiftlerin relationship cache'ini temizle."""
     from app.services.relationship_service import RelationshipStateService
+
     for peer_id in peers:
         try:
             await RelationshipStateService.invalidate(uid, peer_id)
@@ -60,7 +62,7 @@ async def clear_presence(uid: int) -> None:
             pass
 
 
-async def get_presence(uid: int) -> Optional[dict]:
+async def get_presence(uid: int) -> dict | None:
     r = await get_redis()
     raw = await r.get(_key(uid))
     if not raw:

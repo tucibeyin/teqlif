@@ -1,5 +1,6 @@
-from sqlalchemy import String, Integer, ForeignKey, Index, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base
 
 

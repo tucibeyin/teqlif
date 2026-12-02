@@ -1,11 +1,11 @@
 from sqlalchemy.exc import IntegrityError
 
-from app.core.uow import AbstractUnitOfWork
-from app.models.user import User
-from app.models.enums import UserStatus
-from app.schemas.block import BlockStatusOut
-from app.core.exceptions import NotFoundException, ForbiddenException
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.logger import get_logger
+from app.core.uow import AbstractUnitOfWork
+from app.models.enums import UserStatus
+from app.models.user import User
+from app.schemas.block import BlockStatusOut
 from app.services.relationship_service import RelationshipStateService
 
 logger = get_logger(__name__)

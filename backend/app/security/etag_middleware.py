@@ -28,7 +28,7 @@ class ETagMiddleware(BaseHTTPMiddleware):
         async for chunk in response.body_iterator:
             body += chunk
 
-        etag_hash = hashlib.md5(body, usedforsecurity=False).hexdigest()  # noqa: S324
+        etag_hash = hashlib.md5(body, usedforsecurity=False).hexdigest()
         etag = f'"{etag_hash}"'
 
         # CACHE-20: Hesaplanan ETag'ı Redis etag_store'a yaz (pre-route check için).

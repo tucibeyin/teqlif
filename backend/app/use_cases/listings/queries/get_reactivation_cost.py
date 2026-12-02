@@ -1,5 +1,7 @@
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta, timezone
+
 from sqlalchemy import select
+
 from app.core.exceptions import NotFoundException
 from app.models.listing import Listing
 from app.models.user import User
@@ -19,19 +21,22 @@ class GetReactivationCostQuery:
 
         created_at = listing.created_at
         if created_at.tzinfo is None:
-            created_at = created_at.replace(tzinfo=timezone.utc)
+            created_at = created_at.replace(tzinfo=UTC)
 
-        within_window = created_at > (datetime.now(timezone.utc) - timedelta(days=30))
+        within_window = created_at > (datetime.now(UTC) - timedelta(days=30))
 
         reactivation_cost = credit_service.cost_teqlik(CreditFeature.REACTIVATION)
 
         if has_subscription(current_user.user_type):
-            used = await credit_service.get_used(CreditFeature.REACTIVATION, current_user.id, current_user.premium_since)
+            used = await credit_service.get_used(
+                CreditFeature.REACTIVATION, current_user.id, current_user.premium_since
+            )
             free_limit = credit_service.free_limit(CreditFeature.REACTIVATION, current_user.user_type)
             remaining = max(0, free_limit - used)
             renewal_date: str | None = (
                 credit_service.next_billing_date(current_user.premium_since).isoformat()
-                if current_user.premium_since else None
+                if current_user.premium_since
+                else None
             )
         else:
             free_limit = 0

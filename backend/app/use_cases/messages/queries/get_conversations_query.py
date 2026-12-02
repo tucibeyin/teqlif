@@ -1,4 +1,5 @@
-from sqlalchemy import select, func, or_, and_, tuple_
+from sqlalchemy import and_, func, or_, select, tuple_
+
 from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
 from app.models.message_thread import MessageThread
@@ -64,24 +65,16 @@ class GetConversationsQuery:
                 MessageThread.deleted_at_a,
                 MessageThread.deleted_at_b,
                 MessageThread.has_archive,
-            )
-            .where(tuple_(MessageThread.user_a_id, MessageThread.user_b_id).in_(pairs))
+            ).where(tuple_(MessageThread.user_a_id, MessageThread.user_b_id).in_(pairs))
         )
         thread_rows = thread_result.all()
         hidden_pairs = {
             (row.user_a_id, row.user_b_id)
             for row in thread_rows
-            if row.status == "declined"
-            or (row.status == "pending" and row.initiator_id != uid)
+            if row.status == "declined" or (row.status == "pending" and row.initiator_id != uid)
         }
-        deleted_map = {
-            (row.user_a_id, row.user_b_id): (row.deleted_at_a, row.deleted_at_b)
-            for row in thread_rows
-        }
-        archive_map = {
-            (row.user_a_id, row.user_b_id): row.has_archive
-            for row in thread_rows
-        }
+        deleted_map = {(row.user_a_id, row.user_b_id): (row.deleted_at_a, row.deleted_at_b) for row in thread_rows}
+        archive_map = {(row.user_a_id, row.user_b_id): row.has_archive for row in thread_rows}
         filtered = []
         for m in latest_msgs:
             pair = (min(m.sender_id, m.receiver_id), max(m.sender_id, m.receiver_id))

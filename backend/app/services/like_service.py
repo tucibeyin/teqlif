@@ -19,18 +19,19 @@ Hata Yönetimi:
   DB hataları  → logger.error + capture_exception → DatabaseException (500)
   Bulunamadan  → NotFoundException (404)
 """
+
 from typing import Optional
 
+from sqlalchemy import distinct, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, union_all, distinct
 
+from app.core.exceptions import DatabaseException, NotFoundException
+from app.core.logger import capture_exception, get_logger
 from app.models.enums import ListingStatus
 from app.models.like import ListingLike, StoryLike
 from app.models.listing import Listing
 from app.models.story import Story
 from app.models.stream import LiveStream
-from app.core.exceptions import NotFoundException, DatabaseException
-from app.core.logger import get_logger, capture_exception
 
 logger = get_logger(__name__)
 
@@ -49,9 +50,7 @@ class LikeService:
         """
         # İlan kontrolü
         listing_exists = await self.db.scalar(
-            select(Listing.id).where(
-                Listing.id == listing_id, Listing.status != ListingStatus.DELETED  # noqa: E712
-            )
+            select(Listing.id).where(Listing.id == listing_id, Listing.status != ListingStatus.DELETED)
         )
         if not listing_exists:
             raise NotFoundException(code="LISTING_NOT_FOUND")
@@ -78,7 +77,10 @@ class LikeService:
             await self.db.rollback()
             logger.error(
                 "[LIKES] İlan beğeni DB hatası | listing_id=%s user_id=%s | %s",
-                listing_id, user_id, exc, exc_info=True,
+                listing_id,
+                user_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="LIKE_FAILED")
@@ -86,6 +88,7 @@ class LikeService:
         # Cache invalidation — fresh count bir sonraki batch_listing_likes çağrısında yeniden doldurulur
         try:
             from app.utils.redis_client import get_redis
+
             redis = await get_redis()
             await redis.delete(f"listing:engagement:{listing_id}")
         except Exception:
@@ -96,7 +99,10 @@ class LikeService:
 
         logger.info(
             "[LIKES] İlan beğeni %s | listing_id=%s user_id=%s likes_count=%s",
-            action, listing_id, user_id, count,
+            action,
+            listing_id,
+            user_id,
+            count,
         )
         return {"likes_count": count, "is_liked": is_liked}
 
@@ -114,14 +120,15 @@ class LikeService:
         Beğeni eklendiğinde hikaye sahibine push bildirimi gönderilir (öz-beğeni hariç).
         """
         import asyncio
+
         from app.routers.notifications import push_notification
 
         # Hikaye + sahip kontrolü
-        row = (await self.db.execute(
-            select(Story.id, Story.user_id).where(
-                Story.id == story_id, Story.expires_at > func.now()
+        row = (
+            await self.db.execute(
+                select(Story.id, Story.user_id).where(Story.id == story_id, Story.expires_at > func.now())
             )
-        )).first()
+        ).first()
         if not row:
             raise NotFoundException(code="STORY_NOT_FOUND")
         story_owner_id: int = row.user_id
@@ -147,34 +154,40 @@ class LikeService:
             await self.db.rollback()
             logger.error(
                 "[LIKES] Hikaye beğeni DB hatası | story_id=%s user_id=%s | %s",
-                story_id, user_id, exc, exc_info=True,
+                story_id,
+                user_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="LIKE_FAILED")
 
-        count = await self.db.scalar(
-            select(func.count(StoryLike.id)).where(StoryLike.story_id == story_id)
-        ) or 0
+        count = await self.db.scalar(select(func.count(StoryLike.id)).where(StoryLike.story_id == story_id)) or 0
 
         logger.info(
             "[LIKES] Hikaye beğeni %s | story_id=%s user_id=%s likes_count=%s",
-            action, story_id, user_id, count,
+            action,
+            story_id,
+            user_id,
+            count,
         )
 
         if is_liked and story_owner_id != user_id:
-            asyncio.create_task(push_notification(
-                user_id=story_owner_id,
-                notif={
-                    "type": "story_liked",
-                    "i18n": {
-                        "title_key": "notifStoryLiked",
-                        "title_params": {"username": sender_username},
+            asyncio.create_task(
+                push_notification(
+                    user_id=story_owner_id,
+                    notif={
+                        "type": "story_liked",
+                        "i18n": {
+                            "title_key": "notifStoryLiked",
+                            "title_params": {"username": sender_username},
+                        },
+                        "related_id": story_id,  # cleanup için story_id saklanır
+                        "sender_username": sender_username,
                     },
-                    "related_id": story_id,   # cleanup için story_id saklanır
-                    "sender_username": sender_username,
-                },
-                pref_key="story_likes",
-            ))
+                    pref_key="story_likes",
+                )
+            )
 
         return {"likes_count": count, "is_liked": is_liked}
 
@@ -200,6 +213,7 @@ class LikeService:
         # is_live kontrolü — Redis önbellekten (DB'ye gitmez)
         try:
             from app.utils.redis_client import get_redis
+
             redis = await get_redis()
             is_live = await redis.get(f"stream:is_live:{stream_id}")
         except Exception:
@@ -208,9 +222,7 @@ class LikeService:
         if is_live is None:
             # Cache miss — DB fallback + write-back (Redis restart / 12h expire / gecikmeli kalp)
             stream_exists = await self.db.scalar(
-                select(LiveStream.id).where(
-                    LiveStream.id == stream_id, LiveStream.is_live == True  # noqa: E712
-                )
+                select(LiveStream.id).where(LiveStream.id == stream_id, LiveStream.is_live == True)
             )
             if not stream_exists:
                 try:
@@ -246,7 +258,7 @@ class LikeService:
     async def batch_listing_likes(
         db: AsyncSession,
         listing_ids: list[int],
-        current_user_id: Optional[int] = None,
+        current_user_id: int | None = None,
     ) -> tuple[dict[int, int], set[int]]:
         """
         Verilen ilan ID listesi için tüm beğeni sayılarını ve
@@ -263,6 +275,7 @@ class LikeService:
 
         from app.models.favorite import Favorite
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         _TTL = 7 * 24 * 3600  # 7 gün rolling TTL
 
@@ -283,8 +296,9 @@ class LikeService:
             q2 = select(Favorite.listing_id, Favorite.user_id).where(Favorite.listing_id.in_(missing_ids))
             union_sub = union_all(q1, q2).subquery()
             db_rows = await db.execute(
-                select(union_sub.c.listing_id, func.count(distinct(union_sub.c.user_id)).label("cnt"))
-                .group_by(union_sub.c.listing_id)
+                select(union_sub.c.listing_id, func.count(distinct(union_sub.c.user_id)).label("cnt")).group_by(
+                    union_sub.c.listing_id
+                )
             )
             db_counts = {row.listing_id: row.cnt for row in db_rows}
             for lid in missing_ids:
@@ -319,7 +333,7 @@ class LikeService:
     async def batch_story_likes(
         db: AsyncSession,
         story_ids: list[int],
-        current_user_id: Optional[int] = None,
+        current_user_id: int | None = None,
     ) -> tuple[dict[int, int], set[int]]:
         """
         Verilen hikaye ID listesi için tek sorguda beğeni sayılarını ve
@@ -357,6 +371,7 @@ class LikeService:
             return {}
 
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
 
         keys = [f"stream:likes:{sid}" for sid in stream_ids]
@@ -370,10 +385,7 @@ class LikeService:
                 missing_ids.append(sid)
 
         if missing_ids:
-            rows = await db.execute(
-                select(LiveStream.id, LiveStream.total_likes)
-                .where(LiveStream.id.in_(missing_ids))
-            )
+            rows = await db.execute(select(LiveStream.id, LiveStream.total_likes).where(LiveStream.id.in_(missing_ids)))
             for row in rows:
                 counts[row.id] = row.total_likes or 0
 

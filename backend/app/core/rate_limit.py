@@ -27,6 +27,7 @@ logger = get_logger(__name__)
 
 _REDIS_URL = settings.redis_url
 
+
 def get_user_id_or_ip(request: Request) -> str:
     """
     Rate limit key: authenticated ise 'user:<id>', değilse IP adresi.
@@ -37,6 +38,7 @@ def get_user_id_or_ip(request: Request) -> str:
     if auth.startswith("Bearer "):
         # decode_token sync olduğu için burada direkt kullanılabilir
         from app.utils.auth import decode_token
+
         user_id = decode_token(auth[7:])
         if user_id:
             return f"user:{user_id}"
@@ -50,9 +52,6 @@ limiter = Limiter(
 )
 
 
-
-
-
 async def check_chat_rate_limit(user_id: str) -> bool:
     """
     Chat WebSocket rate limiter — Redis fixed-window.
@@ -64,6 +63,7 @@ async def check_chat_rate_limit(user_id: str) -> bool:
     Redis kesintisinde fail-open davranır (True döner).
     """
     from app.utils.redis_client import get_redis
+
     try:
         redis = await get_redis()
         key = f"chat_rate:{user_id}"
@@ -76,9 +76,7 @@ async def check_chat_rate_limit(user_id: str) -> bool:
         return True
 
 
-async def rate_limit_exceeded_handler(
-    request: Request, exc: RateLimitExceeded
-) -> JSONResponse:
+async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
     """
     slowapi RateLimitExceeded (HTTP 429) hatalarını projenin standart
     JSON formatında döner.

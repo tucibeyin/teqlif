@@ -1,7 +1,9 @@
 from fastapi import Request
-from starlette.middleware.base import BaseHTTPMiddleware
 from jose import jwt
+from starlette.middleware.base import BaseHTTPMiddleware
+
 from app.core.log_context import user_id_var
+
 
 class LogContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
@@ -17,7 +19,7 @@ class LogContextMiddleware(BaseHTTPMiddleware):
                     user_id = str(raw_sub)
             except Exception:
                 pass
-        
+
         # Set contextvar (defaults to None if not extracted, but filter sets "guest")
         token = user_id_var.set(user_id)
         try:

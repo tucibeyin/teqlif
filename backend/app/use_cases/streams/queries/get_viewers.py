@@ -1,11 +1,12 @@
 from sqlalchemy import select
+
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.uow import AbstractUnitOfWork
-from app.core.exceptions import NotFoundException, ForbiddenException
-from app.models.stream import LiveStream
 from app.models.enums import StreamStatus
+from app.models.stream import LiveStream
 from app.models.user import User
-from app.utils.redis_client import get_redis
 from app.services.moderation_service import mute_key
+from app.utils.redis_client import get_redis
 
 
 class GetViewersQuery:
@@ -28,15 +29,10 @@ class GetViewersQuery:
         if muted_ids:
             try:
                 uid_ints = [int(uid) for uid in muted_ids]
-                rows = await self.uow.session.execute(
-                    select(User.id, User.username).where(User.id.in_(uid_ints))
-                )
+                rows = await self.uow.session.execute(select(User.id, User.username).where(User.id.in_(uid_ints)))
                 muted_usernames = {row.username for row in rows.all()}
             except Exception:
                 pass
 
-        viewers = [
-            {"username": uname, "is_muted": uname in muted_usernames}
-            for uname in sorted(members)
-        ]
+        viewers = [{"username": uname, "is_muted": uname in muted_usernames} for uname in sorted(members)]
         return {"viewers": viewers}

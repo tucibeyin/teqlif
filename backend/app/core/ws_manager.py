@@ -43,16 +43,19 @@ from typing import Dict, Set
 
 try:
     import orjson as _json_lib
+
     def _dumps(obj: dict) -> str:
         return _json_lib.dumps(obj).decode()
 except ImportError:
+
     def _dumps(obj: dict) -> str:  # type: ignore[misc]
         return json.dumps(obj)
 
+
 from fastapi import WebSocket, WebSocketDisconnect
 
-from app.utils.redis_client import get_redis, get_redis_blpop
 from app.core.logger import get_logger
+from app.utils.redis_client import get_redis, get_redis_blpop
 
 logger = get_logger(__name__)
 
@@ -114,9 +117,9 @@ class GlobalWSManager:
 
     def __init__(self) -> None:
         # topic → WebSocket seti  (broadcast yapısı)
-        self._topics: Dict[str, Set[WebSocket]] = {}
+        self._topics: dict[str, set[WebSocket]] = {}
         # WebSocket → topic seti  (graceful shutdown için reverse index)
-        self._ws_topics: Dict[WebSocket, Set[str]] = {}
+        self._ws_topics: dict[WebSocket, set[str]] = {}
 
     # ── Bağlantı Yönetimi ─────────────────────────────────────────────────
 
@@ -187,7 +190,8 @@ class GlobalWSManager:
                         del self._ws_topics[ws]
                 logger.debug(
                     "[WS GATEWAY] Ölü bağlantı temizlendi | topic=%s result=%s",
-                    topic, result,
+                    topic,
+                    result,
                 )
 
         return alive
@@ -215,13 +219,17 @@ class GlobalWSManager:
         """
         try:
             from app.core.stream_listener import STREAM_MAXLEN
+
             redis = await get_redis()
             data = json.dumps({"_topic": topic, **payload})
             await redis.xadd(stream_name, {"data": data}, maxlen=STREAM_MAXLEN, approximate=True)
         except Exception as exc:
             logger.error(
                 "[WS GATEWAY] Redis stream yazma hatası | stream=%s topic=%s | %s",
-                stream_name, topic, exc, exc_info=True,
+                stream_name,
+                topic,
+                exc,
+                exc_info=True,
             )
 
     # ── Call Event Replay (WS kayıp event recovery) ──────────────────────
@@ -234,6 +242,7 @@ class GlobalWSManager:
         kritik eventleri, yeniden bağlanmada replay_call_events ile gönderir.
         """
         import time
+
         try:
             redis = await get_redis()
             score = time.time()
@@ -241,7 +250,9 @@ class GlobalWSManager:
             key = f"call_events:{user_id}"
             await redis.zadd(key, {data: score})
             await redis.expire(key, 90)
-            logger.debug("[WS GATEWAY] call_events stored | user_id=%s type=%s score=%s", user_id, payload.get("type"), score)
+            logger.debug(
+                "[WS GATEWAY] call_events stored | user_id=%s type=%s score=%s", user_id, payload.get("type"), score
+            )
         except Exception as exc:
             logger.warning("[WS GATEWAY] call_events store FAILED | user_id=%s | %s", user_id, exc)
 
@@ -267,7 +278,9 @@ class GlobalWSManager:
             if count > 0:
                 logger.info(
                     "[WS GATEWAY] call_events REPLAYED | user_id=%s since_ts=%s count=%s",
-                    user_id, since_ts, count,
+                    user_id,
+                    since_ts,
+                    count,
                 )
             return count
         except Exception as exc:

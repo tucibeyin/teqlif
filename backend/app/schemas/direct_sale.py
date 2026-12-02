@@ -1,17 +1,18 @@
-from decimal import Decimal
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal, Optional, Union
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.base import BaseSchema
 
 
 class DirectSaleStartIn(BaseModel):
-    listing_id: Optional[int] = None
-    title: Optional[str] = None
+    listing_id: int | None = None
+    title: str | None = None
     price: float
     stock_quantity: int
-    proof_image_url: Optional[str] = None
+    proof_image_url: str | None = None
 
     @model_validator(mode="after")
     def check_title_source(self):
@@ -21,7 +22,7 @@ class DirectSaleStartIn(BaseModel):
 
     @field_validator("title")
     @classmethod
-    def title_valid(cls, v: Optional[str]) -> Optional[str]:
+    def title_valid(cls, v: str | None) -> str | None:
         if v is not None:
             v = v.strip()
             if len(v) < 2:
@@ -69,49 +70,49 @@ class DirectSaleStateOut(BaseSchema):
     price: Decimal
     total_stock: int
     remaining_stock: int
-    product_image_url: Optional[str] = None
-    proof_image_url: Optional[str] = None
-    end_reason: Optional[str] = None
-    listing_id: Optional[int] = None
+    product_image_url: str | None = None
+    proof_image_url: str | None = None
+    end_reason: str | None = None
+    listing_id: int | None = None
 
 
 class _DirectSaleSummaryBase(BaseSchema):
     sale_id: int
     item_name: str
-    proof_image_url: Optional[str] = None
-    image_url: Optional[str] = None
+    proof_image_url: str | None = None
+    image_url: str | None = None
     status: str
-    end_reason: Optional[str] = None
-    ended_at: Optional[datetime] = None
+    end_reason: str | None = None
+    ended_at: datetime | None = None
 
 
 class SellerSummaryOut(_DirectSaleSummaryBase):
     role: Literal["seller"] = "seller"
-    total_revenue: Optional[Decimal] = None
-    total_quantity_sold: Optional[int] = None
-    order_count: Optional[int] = None
-    seller_username: Optional[str] = None
+    total_revenue: Decimal | None = None
+    total_quantity_sold: int | None = None
+    order_count: int | None = None
+    seller_username: str | None = None
 
 
 class BuyerSummaryOut(_DirectSaleSummaryBase):
     role: Literal["buyer"] = "buyer"
-    buyer_quantity: Optional[int] = None
-    buyer_unit_price: Optional[Decimal] = None
-    buyer_total: Optional[Decimal] = None
-    buyer_order_status: Optional[str] = None
+    buyer_quantity: int | None = None
+    buyer_unit_price: Decimal | None = None
+    buyer_total: Decimal | None = None
+    buyer_order_status: str | None = None
 
 
 DirectSaleSummaryOut = Annotated[
-    Union[SellerSummaryOut, BuyerSummaryOut],
+    SellerSummaryOut | BuyerSummaryOut,
     Field(discriminator="role"),
 ]
 
 
 class DirectSaleSuggestionsOut(BaseSchema):
-    suggested_price: Optional[float] = None
-    avg_conversion_rate: Optional[float] = None
-    avg_demand: Optional[float] = None
-    recommended_stock: Optional[int] = None
+    suggested_price: float | None = None
+    avg_conversion_rate: float | None = None
+    avg_demand: float | None = None
+    recommended_stock: int | None = None
     sample_count: int = 0
     confidence: str = "low"
 

@@ -1,4 +1,5 @@
 """WebSocket broadcast helpers for group call events."""
+
 import logging
 from typing import List
 
@@ -25,10 +26,13 @@ async def broadcast_to_call_participants(
     Send a WS message to all current participants of a call (tracked in Redis SET).
     Optionally exclude one user (e.g. the sender themselves).
     """
-    participant_ids: List[int] = await get_participants_redis(call_id)
+    participant_ids: list[int] = await get_participants_redis(call_id)
     logger.debug(
         "[CALL_WS] broadcast_to_call call_id=%s type=%s participants=%s exclude=%s",
-        call_id, payload.get("type"), participant_ids, exclude_user_id,
+        call_id,
+        payload.get("type"),
+        participant_ids,
+        exclude_user_id,
     )
     for uid in participant_ids:
         if exclude_user_id is not None and uid == exclude_user_id:

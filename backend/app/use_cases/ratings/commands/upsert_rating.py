@@ -1,15 +1,17 @@
 import asyncio
 
-from sqlalchemy import select, text as sa_text
-from app.core.uow import AbstractUnitOfWork
+from sqlalchemy import select
+from sqlalchemy import text as sa_text
+
+from app.core.auto_mod import censor_text
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from app.core.logger import get_logger
+from app.core.uow import AbstractUnitOfWork
 from app.models.enums import UserStatus
 from app.models.follow import Follow
 from app.models.rating_history import RatingHistory
 from app.models.user import User
 from app.services.notification_service import push_notification
-from app.core.auto_mod import censor_text
 
 logger = get_logger(__name__)
 
@@ -61,8 +63,9 @@ class UpsertRatingCommand:
 
             # Tek SQL ifadesiyle atomik upsert — çift tıklama / yarış güvenli.
             # old_val CTE, upsert CTE ile aynı snapshot'ta eski değeri yakalar.
-            row = (await self.uow.session.execute(
-                sa_text("""
+            row = (
+                await self.uow.session.execute(
+                    sa_text("""
                     WITH old_val AS (
                         SELECT id, score, comment
                         FROM ratings
@@ -83,13 +86,14 @@ class UpsertRatingCommand:
                            old_val.comment           AS old_comment
                     FROM upsert LEFT JOIN old_val ON true
                 """),
-                {
-                    "rater_id": rater_id,
-                    "rated_id": rated_id,
-                    "score": score,
-                    "comment": comment,
-                },
-            )).one()
+                    {
+                        "rater_id": rater_id,
+                        "rated_id": rated_id,
+                        "score": score,
+                        "comment": comment,
+                    },
+                )
+            ).one()
 
             rating_id: int = row.id
             was_update: bool = row.was_update
@@ -97,18 +101,20 @@ class UpsertRatingCommand:
             if was_update:
                 logger.info(
                     "[UpsertRatingCommand] Updated | rater=%s rated=%s score=%s",
-                    rater_id, rated_id, score,
+                    rater_id,
+                    rated_id,
+                    score,
                 )
                 old_score = row.old_score
                 if old_score != score:
-                    self.uow.session.add(RatingHistory(
-                        rating_id=rating_id,
-                        score=old_score,
-                        comment=row.old_comment,
-                    ))
-                    rater = await self.uow.session.scalar(
-                        select(User).where(User.id == rater_id)
+                    self.uow.session.add(
+                        RatingHistory(
+                            rating_id=rating_id,
+                            score=old_score,
+                            comment=row.old_comment,
+                        )
                     )
+                    rater = await self.uow.session.scalar(select(User).where(User.id == rater_id))
                     if rater:
                         notif_payload = {
                             "user_id": rated_id,
@@ -127,7 +133,9 @@ class UpsertRatingCommand:
             else:
                 logger.info(
                     "[UpsertRatingCommand] Created | rater=%s rated=%s score=%s",
-                    rater_id, rated_id, score,
+                    rater_id,
+                    rated_id,
+                    score,
                 )
 
         # UoW commit tamamlandı; bildirim bağımsız async görev olarak başlatılır

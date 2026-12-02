@@ -1,14 +1,15 @@
 from sqlalchemy import select
+
+from app.core.exceptions import BadRequestException, ForbiddenException, NodeUnavailableException, NotFoundException
+from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork
-from app.core.exceptions import NotFoundException, ForbiddenException, BadRequestException, NodeUnavailableException
-from app.models.stream import LiveStream
 from app.models.enums import StreamStatus
+from app.models.stream import LiveStream
 from app.models.user import User
-from app.use_cases.streams.stream_utils import make_livekit_token
 from app.schemas.stream import StreamTokenOut
 from app.services.edge_orchestrator import orchestrator
-from app.core.logger import get_logger
 from app.services.subscription.tier import quality_profile as tier_quality
+from app.use_cases.streams.stream_utils import make_livekit_token
 
 logger = get_logger(__name__)
 
@@ -26,9 +27,7 @@ class RefreshStreamTokenQuery:
         from app.utils.redis_client import get_redis
 
         async with self.uow:
-            stream = await self.uow.session.scalar(
-                select(LiveStream).where(LiveStream.id == stream_id)
-            )
+            stream = await self.uow.session.scalar(select(LiveStream).where(LiveStream.id == stream_id))
             if not stream or stream.status != StreamStatus.LIVE:
                 raise NotFoundException(code="STREAM_NOT_FOUND")
 
@@ -64,7 +63,10 @@ class RefreshStreamTokenQuery:
 
             logger.info(
                 "[RefreshToken] stream_id=%s user_id=%s can_publish=%s room_name=%s",
-                stream_id, current_user.id, is_publisher, room_name,
+                stream_id,
+                current_user.id,
+                is_publisher,
+                room_name,
             )
 
             quality_profile = tier_quality(current_user.user_type) if is_publisher else "standard"

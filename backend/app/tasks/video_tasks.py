@@ -18,25 +18,26 @@ from __future__ import annotations
 import asyncio
 import os
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 from app.core.logger import get_logger
 
 logger = get_logger(__name__)
 
-_CAPTURE_SECONDS    = 15
-_SUBSCRIBER_TIMEOUT = _CAPTURE_SECONDS + 45   # bağlanma + kayıt + kapanış payı
-_ENCODE_TIMEOUT     = 120
+_CAPTURE_SECONDS = 15
+_SUBSCRIBER_TIMEOUT = _CAPTURE_SECONDS + 45  # bağlanma + kayıt + kapanış payı
+_ENCODE_TIMEOUT = 120
 # teqlif-agent venv — livekit.rtc + av + numpy burada kurulu
-_SUBSCRIBER_PYTHON  = "/opt/teqlif-agent/venv/bin/python"
-_SUBSCRIBER_SCRIPT  = Path("/var/www/teqlif.com/deploy/scale/V2.1/teqlif-agent/livekit_subscriber.py")
+_SUBSCRIBER_PYTHON = "/opt/teqlif-agent/venv/bin/python"
+_SUBSCRIBER_SCRIPT = Path("/var/www/teqlif.com/deploy/scale/V2.1/teqlif-agent/livekit_subscriber.py")
 
 
 async def _get_stream_livekit_url(room_id: int) -> str | None:
     """DB'den odanın yetkili LiveKit node URL'ini döner (live_streams.livekit_url)."""
-    from app.database import AsyncSessionLocal
     from sqlalchemy import text
+
+    from app.database import AsyncSessionLocal
 
     async with AsyncSessionLocal() as db:
         row = await db.execute(
@@ -48,7 +49,10 @@ async def _get_stream_livekit_url(room_id: int) -> str | None:
 
 
 async def _run_livekit_subscriber(
-    ws_url: str, room_name: str, room_id: int, mkv_path: str,
+    ws_url: str,
+    room_name: str,
+    room_id: int,
+    mkv_path: str,
 ) -> bool:
     """livekit_subscriber.py'yi teqlif-agent venv ile subprocess olarak çalıştırır."""
     from app.config import settings
@@ -59,14 +63,22 @@ async def _run_livekit_subscriber(
 
     identity = f"hl-{room_id}-{os.urandom(3).hex()}"
     cmd = [
-        _SUBSCRIBER_PYTHON, str(_SUBSCRIBER_SCRIPT),
-        "--room",       room_name,
-        "--ws-url",     ws_url,
-        "--api-key",    settings.livekit_api_key,
-        "--api-secret", settings.livekit_api_secret,
-        "--output",     mkv_path,
-        "--stop-after", str(_CAPTURE_SECONDS),
-        "--identity",   identity,
+        _SUBSCRIBER_PYTHON,
+        str(_SUBSCRIBER_SCRIPT),
+        "--room",
+        room_name,
+        "--ws-url",
+        ws_url,
+        "--api-key",
+        settings.livekit_api_key,
+        "--api-secret",
+        settings.livekit_api_secret,
+        "--output",
+        mkv_path,
+        "--stop-after",
+        str(_CAPTURE_SECONDS),
+        "--identity",
+        identity,
     ]
 
     logger.info("[Highlight] Subscriber başlatılıyor | room_id=%s ws=%s", room_id, ws_url)
@@ -81,10 +93,12 @@ async def _run_livekit_subscriber(
             err = (stderr or b"").decode(errors="replace")[-500:]
             logger.warning(
                 "[Highlight] Subscriber başarısız | room_id=%s rc=%s | %s",
-                room_id, proc.returncode, err,
+                room_id,
+                proc.returncode,
+                err,
             )
             return False
-    except asyncio.TimeoutError:
+    except TimeoutError:
         logger.warning("[Highlight] Subscriber timeout | room_id=%s", room_id)
         try:
             proc.kill()
@@ -106,14 +120,31 @@ async def _run_livekit_subscriber(
 async def _encode_highlight(mkv_path: str, mp4_path: str, room_id: int) -> bool:
     """VP8+Opus MKV → libx264+AAC+faststart MP4 encode."""
     cmd = [
-        "nice", "-n", "19",
-        "ffmpeg", "-hide_banner", "-loglevel", "warning",
-        "-i", mkv_path,
-        "-vf", "scale=-2:720",
-        "-c:v", "libx264", "-crf", "23", "-preset", "fast",
-        "-c:a", "aac", "-b:a", "128k",
-        "-movflags", "+faststart",
-        "-y", mp4_path,
+        "nice",
+        "-n",
+        "19",
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-i",
+        mkv_path,
+        "-vf",
+        "scale=-2:720",
+        "-c:v",
+        "libx264",
+        "-crf",
+        "23",
+        "-preset",
+        "fast",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        "-y",
+        mp4_path,
     ]
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -126,10 +157,12 @@ async def _encode_highlight(mkv_path: str, mp4_path: str, room_id: int) -> bool:
             err = (stderr or b"").decode(errors="replace")[-300:]
             logger.warning(
                 "[Highlight] FFmpeg encode başarısız | room_id=%s rc=%s | %s",
-                room_id, proc.returncode, err,
+                room_id,
+                proc.returncode,
+                err,
             )
             return False
-    except asyncio.TimeoutError:
+    except TimeoutError:
         logger.warning("[Highlight] FFmpeg encode timeout | room_id=%s", room_id)
         try:
             proc.kill()
@@ -147,6 +180,7 @@ async def _encode_highlight(mkv_path: str, mp4_path: str, room_id: int) -> bool:
 async def _upload_highlight(local_path: str, room_id: int) -> str:
     """Yerel MP4 dosyasını MinIO'ya yükler ve public URL döner."""
     from app.services import storage_service as storage
+
     key = f"highlights/highlight_{room_id}.mp4"
     url = await storage.upload_file(key, local_path, "video/mp4")
     logger.info("[Highlight] MinIO'ya yüklendi | room_id=%s key=%s", room_id, key)
@@ -155,10 +189,11 @@ async def _upload_highlight(local_path: str, room_id: int) -> str:
 
 async def _insert_highlight_record(room_id: int, host_id: int, video_url: str) -> None:
     """Listings tablosuna geçici highlight satırı ekler."""
-    from app.database import AsyncSessionLocal
     from sqlalchemy import text
 
-    expires = datetime.now(timezone.utc) + timedelta(hours=2)
+    from app.database import AsyncSessionLocal
+
+    expires = datetime.now(UTC) + timedelta(hours=2)
     async with AsyncSessionLocal() as db:
         await db.execute(
             text("""
@@ -194,8 +229,9 @@ async def process_listing_video_task(ctx: dict, video_key: str) -> None:
     """
     import os
     import shutil
-    from app.services import storage_service as storage
+
     from app.constants.media_limits import LISTING_VIDEO_MAX_SECS
+    from app.services import storage_service as storage
 
     logger.info("[VideoTask] İşleniyor | key=%s", video_key)
 
@@ -205,6 +241,7 @@ async def process_listing_video_task(ctx: dict, video_key: str) -> None:
         return
 
     import tempfile
+
     with tempfile.TemporaryDirectory() as tmp_dir:
         raw_path = os.path.join(tmp_dir, "src.mp4")
         with open(raw_path, "wb") as f:
@@ -219,12 +256,23 @@ async def process_listing_video_task(ctx: dict, video_key: str) -> None:
             return
 
         compress_cmd = [
-            "nice", "-n", "10",
-            "ffmpeg", "-y", "-i", raw_path,
-            "-c:v", "copy",
-            "-c:a", "aac", "-b:a", "128k",
-            "-movflags", "+faststart",
-            "-t", str(int(LISTING_VIDEO_MAX_SECS)),
+            "nice",
+            "-n",
+            "10",
+            "ffmpeg",
+            "-y",
+            "-i",
+            raw_path,
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "-t",
+            str(int(LISTING_VIDEO_MAX_SECS)),
             out_path,
         ]
         try:
@@ -242,8 +290,16 @@ async def process_listing_video_task(ctx: dict, video_key: str) -> None:
             return
 
         thumb_cmd = [
-            "ffmpeg", "-y", "-i", out_path,
-            "-ss", "0", "-frames:v", "1", "-q:v", "2",
+            "ffmpeg",
+            "-y",
+            "-i",
+            out_path,
+            "-ss",
+            "0",
+            "-frames:v",
+            "1",
+            "-q:v",
+            "2",
             thumb_path,
         ]
         thumb_ok = False
@@ -280,8 +336,10 @@ async def process_listing_video_task(ctx: dict, video_key: str) -> None:
         if thumb_url:
             video_uuid = os.path.basename(video_key).split(".")[0]
             try:
-                from app.database import AsyncSessionLocal
                 from sqlalchemy import text
+
+                from app.database import AsyncSessionLocal
+
                 async with AsyncSessionLocal() as db:
                     result = await db.execute(
                         text(
@@ -295,7 +353,8 @@ async def process_listing_video_task(ctx: dict, video_key: str) -> None:
                     await db.commit()
                     logger.info(
                         "[VideoTask] video_thumbnail_url güncellendi | listings=%d | key=%s",
-                        result.rowcount, video_key,
+                        result.rowcount,
+                        video_key,
                     )
             except Exception as exc:
                 logger.warning("[VideoTask] video_thumbnail_url güncellenemedi | key=%s | %s", video_key, exc)
@@ -318,7 +377,8 @@ async def capture_hype_highlight(ctx: dict, room_name: str, room_id: int, host_i
             lk_url = settings.edge_livekit_urls[0] if settings.edge_livekit_urls else ""
             logger.warning(
                 "[Highlight] DB'de livekit_url yok, fallback | room_id=%s url=%s",
-                room_id, lk_url,
+                room_id,
+                lk_url,
             )
         if not lk_url:
             logger.warning("[Highlight] Yetkili LiveKit URL bulunamadı | room_id=%s", room_id)
@@ -351,6 +411,7 @@ async def capture_hype_highlight(ctx: dict, room_name: str, room_id: int, host_i
             logger.warning("[Highlight] DB kaydı başarısız | room_id=%s | %s", room_id, exc)
             try:
                 from app.services import storage_service as storage
+
                 await storage.delete_object(video_url)
             except Exception:
                 pass
@@ -380,9 +441,11 @@ async def process_story_video_task(ctx: dict, story_id: int, raw_minio_key: str)
     (cleanup_expired_stories 24 saatte temizler).
     """
     import shutil as _shutil
-    from app.services import storage_service as storage
-    from app.database import AsyncSessionLocal
+
     from sqlalchemy import text
+
+    from app.database import AsyncSessionLocal
+    from app.services import storage_service as storage
 
     logger.info("[StoryTask] İşleniyor | story_id=%s key=%s", story_id, raw_minio_key)
 
@@ -392,6 +455,7 @@ async def process_story_video_task(ctx: dict, story_id: int, raw_minio_key: str)
         return
 
     import tempfile
+
     with tempfile.TemporaryDirectory() as tmp_dir:
         raw_path = os.path.join(tmp_dir, "src.mp4")
         out_path = os.path.join(tmp_dir, "out.mp4")
@@ -406,12 +470,27 @@ async def process_story_video_task(ctx: dict, story_id: int, raw_minio_key: str)
             return
 
         compress_cmd = [
-            "nice", "-n", "10",
-            "ffmpeg", "-y", "-i", raw_path,
-            "-vf", "scale=-2:720",
-            "-c:v", "libx264", "-crf", "28", "-preset", "fast",
-            "-c:a", "aac", "-b:a", "128k",
-            "-movflags", "+faststart",
+            "nice",
+            "-n",
+            "10",
+            "ffmpeg",
+            "-y",
+            "-i",
+            raw_path,
+            "-vf",
+            "scale=-2:720",
+            "-c:v",
+            "libx264",
+            "-crf",
+            "28",
+            "-preset",
+            "fast",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
             out_path,
         ]
         try:
@@ -424,7 +503,8 @@ async def process_story_video_task(ctx: dict, story_id: int, raw_minio_key: str)
             if proc.returncode != 0 or not os.path.exists(out_path):
                 logger.warning(
                     "[StoryTask] FFmpeg sıkıştırma başarısız | story_id=%s rc=%s",
-                    story_id, proc.returncode,
+                    story_id,
+                    proc.returncode,
                 )
                 return
         except Exception as exc:
@@ -432,8 +512,16 @@ async def process_story_video_task(ctx: dict, story_id: int, raw_minio_key: str)
             return
 
         thumb_cmd = [
-            "ffmpeg", "-y", "-i", out_path,
-            "-ss", "0", "-frames:v", "1", "-q:v", "2",
+            "ffmpeg",
+            "-y",
+            "-i",
+            out_path,
+            "-ss",
+            "0",
+            "-frames:v",
+            "1",
+            "-q:v",
+            "2",
             thumb_path,
         ]
         thumb_ok = False

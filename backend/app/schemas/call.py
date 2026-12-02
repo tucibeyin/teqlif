@@ -1,13 +1,14 @@
 from datetime import datetime
 from typing import List, Optional
+
 from pydantic import BaseModel
 
 
 class CallParticipantOut(BaseModel):
     user_id: int
     username: str
-    avatar: Optional[str] = None
-    role: str    # initiator | callee | guest
+    avatar: str | None = None
+    role: str  # initiator | callee | guest
     status: str  # invited | ringing | joined | left | rejected | timeout | removed
 
     model_config = {"from_attributes": True}
@@ -27,7 +28,7 @@ class AcceptGroupInviteResponse(BaseModel):
     livekit_token: str
     livekit_url: str
     room_name: str
-    participants: List[CallParticipantOut]
+    participants: list[CallParticipantOut]
 
 
 class CallOut(BaseModel):
@@ -39,8 +40,8 @@ class CallOut(BaseModel):
     had_video: bool
     max_participants: int
     started_at: datetime
-    accepted_at: Optional[datetime] = None
-    ended_at: Optional[datetime] = None
-    duration_seconds: Optional[int] = None
+    accepted_at: datetime | None = None
+    ended_at: datetime | None = None
+    duration_seconds: int | None = None
 
     model_config = {"from_attributes": True}

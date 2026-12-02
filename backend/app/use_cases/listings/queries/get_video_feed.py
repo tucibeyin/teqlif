@@ -1,8 +1,10 @@
-from sqlalchemy import select, func, text
+from sqlalchemy import func, select, text
+
 from app.core.uow import AbstractUnitOfWork
-from app.models.listing import Listing
 from app.models.enums import ListingStatus
+from app.models.listing import Listing
 from app.models.user import User
+
 
 class GetVideoFeedQuery:
     def __init__(self, uow: AbstractUnitOfWork):
@@ -13,13 +15,16 @@ class GetVideoFeedQuery:
         # önce tablodaki aktif video ilan sayısını al, rastgele offset seç.
         # ORDER BY RANDOM() tablo boyutuyla O(N log N)'e ölçeklenir.
         count_result = await self.uow.session.scalar(
-            select(func.count()).select_from(Listing).where(
+            select(func.count())
+            .select_from(Listing)
+            .where(
                 Listing.status == ListingStatus.ACTIVE,
                 Listing.video_url.isnot(None),
             )
         )
         total = count_result or 0
         import random
+
         offset = random.randint(0, max(0, total - limit)) if total > limit else 0
 
         query = (

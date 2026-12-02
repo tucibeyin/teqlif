@@ -12,7 +12,10 @@ class GetMyRecordingsQuery:
         self._db = db
 
     async def execute(self, host_id: int) -> list[dict]:
-        rows = (await self._db.execute(text("""
+        rows = (
+            (
+                await self._db.execute(
+                    text("""
             SELECT
                 sr.id            AS recording_id,
                 sr.stream_id,
@@ -37,9 +40,15 @@ class GetMyRecordingsQuery:
                 )
               )
             ORDER BY sr.recording_started_at DESC
-        """), {
-            "host_id": host_id,
-            "statuses": list(self._ACTIVE_STATUSES),
-        })).mappings().all()
+        """),
+                    {
+                        "host_id": host_id,
+                        "statuses": list(self._ACTIVE_STATUSES),
+                    },
+                )
+            )
+            .mappings()
+            .all()
+        )
 
         return [dict(r) for r in rows]

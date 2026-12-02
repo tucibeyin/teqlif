@@ -13,21 +13,22 @@ Kullanım:
 """
 
 from __future__ import annotations
+
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from arq import ArqRedis
 
-_pool: "ArqRedis | None" = None
+_pool: ArqRedis | None = None
 
 
-def set_pool(pool: "ArqRedis") -> None:
+def set_pool(pool: ArqRedis) -> None:
     """lifespan başlangıcında çağrılır."""
     global _pool
     _pool = pool
 
 
-def get_pool() -> "ArqRedis | None":
+def get_pool() -> ArqRedis | None:
     """
     Mevcut ARQ pool'unu döner.
     Henüz başlatılmamışsa None döner — çağıran sessizce fallback uygular.

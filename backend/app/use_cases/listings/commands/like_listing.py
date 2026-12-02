@@ -1,12 +1,14 @@
-from app.core.uow import AbstractUnitOfWork
+from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from app.core.logger import get_logger
-from app.core.exceptions import NotFoundException, BadRequestException, ForbiddenException
+from app.core.uow import AbstractUnitOfWork
 from app.models.enums import ListingStatus
 
 logger = get_logger(__name__)
 
+
 class LikeListingCommand:
     """CQRS Command: Bir ilanı favorilere ekler veya çıkarır (Toggle)."""
+
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
@@ -27,6 +29,7 @@ class LikeListingCommand:
                 raise ForbiddenException(code="SELF_FAVORITE_FORBIDDEN")
 
             from sqlalchemy import select
+
             stmt_fav = select(Favorite).where(Favorite.user_id == user_id, Favorite.listing_id == listing_id)
             res_fav = await self.uow.session.execute(stmt_fav)
             favorite = res_fav.scalar_one_or_none()
@@ -53,11 +56,13 @@ class LikeListingCommand:
             # Stale Redis cache'i temizle; flush DB'ye yazdı ama Redis hâlâ eski sayıyı tutar.
             try:
                 from app.utils.redis_client import get_redis
+
                 redis = await get_redis()
                 await redis.delete(f"listing:engagement:{listing_id}")
             except Exception:
                 pass
             from app.services.like_service import LikeService
+
             counts, _ = await LikeService.batch_listing_likes(self.uow.session, [listing_id])
             count = counts.get(listing_id, 0)
 

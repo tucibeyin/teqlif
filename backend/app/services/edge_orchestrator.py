@@ -17,18 +17,17 @@ from app.utils.redis_client import get_redis
 logger = logging.getLogger(__name__)
 
 _MAX_MEDIA_PARTICIPANTS = 500  # medya score normalizasyon kapasitesi
-_NODE_HEALTHY_STALE_SEC = 15   # edge:metrics TTL eşiği — agent 5s'de bir yazar
+_NODE_HEALTHY_STALE_SEC = 15  # edge:metrics TTL eşiği — agent 5s'de bir yazar
 
 
 class ServiceType(Enum):
-    MEDIA   = "media"
+    MEDIA = "media"
     STORAGE = "storage"
-    AI      = "ai"
+    AI = "ai"
 
 
 class EdgeOrchestrator:
-
-    async def get_all_metrics(self) -> List[Dict[str, Any]]:
+    async def get_all_metrics(self) -> list[dict[str, Any]]:
         """Tüm aktif node'ların canlı metriklerini döner (TTL ile ölü ajanlar otomatik çıkar)."""
         redis = await get_redis()
         keys = [k async for k in redis.scan_iter("edge:metrics:*")]
@@ -44,22 +43,25 @@ class EdgeOrchestrator:
                     logger.error(f"JSON parse error: {e}")
         return result
 
-    async def all_media_nodes(self) -> List[Dict[str, Any]]:
+    async def all_media_nodes(self) -> list[dict[str, Any]]:
         """Tüm sağlıklı media node'larını döner; metrik yoksa settings.edge_livekit_urls fallback."""
         all_m = await self.get_all_metrics()
         nodes = [
-            m for m in all_m
+            m
+            for m in all_m
             if "media" in m.get("node_type", [])
             and m.get("services", {}).get("livekit", {}).get("healthy", False)
             and m.get("livekit_url")
         ]
         if not nodes:
             from app.config import settings as _s
-            return [{"livekit_url": url, "node_id": f"fallback-{i}"}
-                    for i, url in enumerate(_s.edge_livekit_urls) if url]
+
+            return [
+                {"livekit_url": url, "node_id": f"fallback-{i}"} for i, url in enumerate(_s.edge_livekit_urls) if url
+            ]
         return nodes
 
-    async def get_node_metrics(self, node_id: str) -> Optional[Dict[str, Any]]:
+    async def get_node_metrics(self, node_id: str) -> dict[str, Any] | None:
         """Tekil node'un metriklerini döner; yoksa None."""
         redis = await get_redis()
         raw = await redis.get(f"edge:metrics:{node_id}")
@@ -84,8 +86,8 @@ class EdgeOrchestrator:
     async def allocate_node(
         self,
         service_type: ServiceType,
-        exclude_node_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        exclude_node_id: str | None = None,
+    ) -> dict[str, Any]:
         """Servis tipine göre en uygun node'u seçer; metrik yoksa config fallback.
 
         exclude_node_id: Kural 3 failover'da çöken node'u seçim dışı bırakır.
@@ -103,7 +105,7 @@ class EdgeOrchestrator:
             return self._pick_ai(all_m)
         return self._fallback(service_type)
 
-    async def resolve_stream_endpoint(self, stream) -> Dict[str, Any]:
+    async def resolve_stream_endpoint(self, stream) -> dict[str, Any]:
         """Relay aktifse relay node'una, değilse source node'una yönlendirir.
 
         Returns: {"livekit_url": str, "room_name": str, "node_id": str}
@@ -115,22 +117,23 @@ class EdgeOrchestrator:
                 info = json.loads(relay_data)
                 return {
                     "livekit_url": info["relay_url"],
-                    "room_name":   info["relay_room"],
-                    "node_id":     info.get("relay_node_id", "relay"),
+                    "room_name": info["relay_room"],
+                    "node_id": info.get("relay_node_id", "relay"),
                 }
             except Exception:
                 pass  # bozuk relay verisi — source'a düş
         return {
             "livekit_url": stream.livekit_url or "",
-            "room_name":   stream.room_name,
-            "node_id":     getattr(stream, "source_node_id", None) or "unknown",
+            "room_name": stream.room_name,
+            "node_id": getattr(stream, "source_node_id", None) or "unknown",
         }
 
     # ── Node seçiciler ────────────────────────────────────────────────────
 
-    def _pick_media(self, metrics: List[Dict], exclude_node_id: Optional[str] = None) -> Dict:
+    def _pick_media(self, metrics: list[dict], exclude_node_id: str | None = None) -> dict:
         candidates = [
-            m for m in metrics
+            m
+            for m in metrics
             if "media" in m.get("node_type", [])
             and m.get("services", {}).get("livekit", {}).get("healthy", False)
             and m.get("livekit_url")
@@ -140,8 +143,8 @@ class EdgeOrchestrator:
             logger.warning("Sağlıklı media node yok — fallback")
             return self._fallback(ServiceType.MEDIA)
 
-        def score(m: Dict) -> float:
-            p     = m.get("services", {}).get("livekit", {}).get("participants", 0)
+        def score(m: dict) -> float:
+            p = m.get("services", {}).get("livekit", {}).get("participants", 0)
             p_pct = min(p / _MAX_MEDIA_PARTICIPANTS * 100, 100)
             return m.get("cpu_percent", 50.0) * 0.3 + p_pct * 0.7
 
@@ -154,9 +157,10 @@ class EdgeOrchestrator:
         )
         return best
 
-    def _pick_storage(self, metrics: List[Dict]) -> Dict:
+    def _pick_storage(self, metrics: list[dict]) -> dict:
         candidates = [
-            m for m in metrics
+            m
+            for m in metrics
             if "storage" in m.get("node_type", [])
             and m.get("services", {}).get("minio", {}).get("healthy", False)
             and m.get("minio_url")
@@ -173,9 +177,10 @@ class EdgeOrchestrator:
         logger.info(f"Storage node seçildi: {best['node_id']} ({best.get('disk_percent')}% disk)")
         return best
 
-    def _pick_ai(self, metrics: List[Dict]) -> Dict:
+    def _pick_ai(self, metrics: list[dict]) -> dict:
         candidates = [
-            m for m in metrics
+            m
+            for m in metrics
             if "ai" in m.get("node_type", [])
             and m.get("services", {}).get("ai_proxy", {}).get("healthy", False)
             and m.get("ai_proxy_url")
@@ -189,18 +194,17 @@ class EdgeOrchestrator:
             key=lambda m: m.get("cpu_percent", 50.0) + m.get("ram_percent", 50.0),
         )
         logger.info(
-            f"AI node seçildi: {best['node_id']} "
-            f"(cpu={best.get('cpu_percent')}%, ram={best.get('ram_percent')}%)"
+            f"AI node seçildi: {best['node_id']} (cpu={best.get('cpu_percent')}%, ram={best.get('ram_percent')}%)"
         )
         return best
 
     # ── Fallback ──────────────────────────────────────────────────────────
 
-    def _fallback(self, service_type: ServiceType) -> Dict[str, Any]:
-        node: Dict[str, Any] = {
-            "node_id":     "fallback",
-            "livekit_url":  "",
-            "minio_url":    "",
+    def _fallback(self, service_type: ServiceType) -> dict[str, Any]:
+        node: dict[str, Any] = {
+            "node_id": "fallback",
+            "livekit_url": "",
+            "minio_url": "",
             "ai_proxy_url": "",
         }
         if service_type == ServiceType.MEDIA:

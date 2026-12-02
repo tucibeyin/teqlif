@@ -4,11 +4,12 @@ Onboarding — Yeni kullanıcı kategori tercihleri.
 Kayıt sonrası kişiselleştirme için başlangıç user_interests kaydı oluşturur.
 Mevcut kayıtların üzerine yazmaz (ON CONFLICT DO NOTHING).
 """
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, field_validator
 from sqlalchemy import update as sa_update
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.user import User
@@ -19,8 +20,14 @@ from app.utils.redis_client import get_redis
 router = APIRouter(prefix="/api/onboarding", tags=["onboarding"])
 
 _VALID_CATEGORIES = {
-    "electronics", "vehicles", "real_estate", "fashion",
-    "sports", "books", "home", "other",
+    "electronics",
+    "vehicles",
+    "real_estate",
+    "fashion",
+    "sports",
+    "books",
+    "home",
+    "other",
 }
 _ONBOARDING_SCORE = 0.70
 
@@ -49,22 +56,22 @@ async def seed_interests(
     """
     stmt = (
         pg_insert(UserInterest)
-        .values([
-            {
-                "user_id": current_user.id,
-                "category": cat,
-                "subcategory": "",
-                "score": _ONBOARDING_SCORE,
-                "raw_signals": {"raw_total": _ONBOARDING_SCORE, "source": "onboarding"},
-            }
-            for cat in payload.categories
-        ])
+        .values(
+            [
+                {
+                    "user_id": current_user.id,
+                    "category": cat,
+                    "subcategory": "",
+                    "score": _ONBOARDING_SCORE,
+                    "raw_signals": {"raw_total": _ONBOARDING_SCORE, "source": "onboarding"},
+                }
+                for cat in payload.categories
+            ]
+        )
         .on_conflict_do_nothing(constraint="uq_user_interest")
     )
     await db.execute(stmt)
-    await db.execute(
-        sa_update(User).where(User.id == current_user.id).values(onboarding_completed=True)
-    )
+    await db.execute(sa_update(User).where(User.id == current_user.id).values(onboarding_completed=True))
     await db.commit()
     await invalidate_user_session_cache(current_user.id)
 

@@ -8,39 +8,48 @@ payload sözleşmesi (JSON string):
 Consumable:  purchases.products.get
 Abonelik:    purchases.subscriptionsv2.get
 """
+
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 
 import httpx
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import service_account
 
 from app.config import settings
-from app.services.store.base import PurchaseResult, StoreVerifier
 from app.core.exceptions import BadRequestException
 from app.core.logger import get_logger
+from app.services.store.base import PurchaseResult, StoreVerifier
 
 logger = get_logger(__name__)
 
 _PLAY_SCOPE = "https://www.googleapis.com/auth/androidpublisher"
-_PLAY_BASE   = "https://androidpublisher.googleapis.com/androidpublisher/v3"
+_PLAY_BASE = "https://androidpublisher.googleapis.com/androidpublisher/v3"
 
 # product_id → subscription
-_SUBSCRIPTION_IDS: frozenset[str] = frozenset({
-    "teqlif_pro_1m",         "teqlif_pro_12m",
-    "teqlif_pro_plus_1m",    "teqlif_pro_plus_12m",
-    "teqlif_premium_1m",     "teqlif_premium_12m",
-    "teqlif_premium_plus_1m","teqlif_premium_plus_12m",
-})
+_SUBSCRIPTION_IDS: frozenset[str] = frozenset(
+    {
+        "teqlif_pro_1m",
+        "teqlif_pro_12m",
+        "teqlif_pro_plus_1m",
+        "teqlif_pro_plus_12m",
+        "teqlif_premium_1m",
+        "teqlif_premium_12m",
+        "teqlif_premium_plus_1m",
+        "teqlif_premium_plus_12m",
+    }
+)
 
-_CONSUMABLE_IDS: frozenset[str] = frozenset({
-    "teqlik_pack_100",
-    "teqlik_pack_250",
-    "teqlik_pack_500",
-    "teqlik_pack_1000",
-})
+_CONSUMABLE_IDS: frozenset[str] = frozenset(
+    {
+        "teqlik_pack_100",
+        "teqlik_pack_250",
+        "teqlik_pack_500",
+        "teqlik_pack_1000",
+    }
+)
 
 _VALID_PRODUCT_IDS: frozenset[str] = _CONSUMABLE_IDS | _SUBSCRIPTION_IDS
 
@@ -49,9 +58,7 @@ def _load_credentials() -> service_account.Credentials:
     sa_path = settings.google_play_service_account_path
     if not sa_path:
         raise BadRequestException(code="GOOGLE_PLAY_NOT_CONFIGURED")
-    creds = service_account.Credentials.from_service_account_file(
-        sa_path, scopes=[_PLAY_SCOPE]
-    )
+    creds = service_account.Credentials.from_service_account_file(sa_path, scopes=[_PLAY_SCOPE])
     return creds
 
 
@@ -66,7 +73,7 @@ def _ms_to_dt(ms: str | int | None) -> datetime | None:
     if ms is None:
         return None
     try:
-        return datetime.fromtimestamp(int(ms) / 1000, tz=timezone.utc)
+        return datetime.fromtimestamp(int(ms) / 1000, tz=UTC)
     except (ValueError, OSError):
         return None
 
@@ -89,8 +96,8 @@ class GooglePlayVerifier(StoreVerifier):
             raise BadRequestException(code="GOOGLE_PLAY_INVALID_PAYLOAD") from exc
 
         purchase_token = data.get("purchase_token", "").strip()
-        product_id     = data.get("product_id", "").strip()
-        package_name   = data.get("package_name", "").strip() or settings.google_play_package_name
+        product_id = data.get("product_id", "").strip()
+        package_name = data.get("package_name", "").strip() or settings.google_play_package_name
 
         if not purchase_token or not product_id:
             raise BadRequestException(code="GOOGLE_PLAY_MISSING_FIELDS")
@@ -103,13 +110,9 @@ class GooglePlayVerifier(StoreVerifier):
         headers = {"Authorization": f"Bearer {token}"}
 
         if product_id in _SUBSCRIPTION_IDS:
-            return await self._verify_subscription(
-                package_name, product_id, purchase_token, payload, headers
-            )
+            return await self._verify_subscription(package_name, product_id, purchase_token, payload, headers)
         else:
-            return await self._verify_consumable(
-                package_name, product_id, purchase_token, payload, headers
-            )
+            return await self._verify_consumable(package_name, product_id, purchase_token, payload, headers)
 
     async def _verify_consumable(
         self,
@@ -119,17 +122,16 @@ class GooglePlayVerifier(StoreVerifier):
         raw_payload: str,
         headers: dict,
     ) -> PurchaseResult:
-        url = (
-            f"{_PLAY_BASE}/applications/{package_name}"
-            f"/purchases/products/{product_id}/tokens/{purchase_token}"
-        )
+        url = f"{_PLAY_BASE}/applications/{package_name}/purchases/products/{product_id}/tokens/{purchase_token}"
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.get(url, headers=headers)
 
         if resp.status_code != 200:
             logger.error(
                 "[GooglePlay] Consumable doğrulama başarısız | product=%s status=%s body=%s",
-                product_id, resp.status_code, resp.text[:300],
+                product_id,
+                resp.status_code,
+                resp.text[:300],
             )
             raise BadRequestException(code="GOOGLE_PLAY_VERIFICATION_FAILED")
 
@@ -142,7 +144,7 @@ class GooglePlayVerifier(StoreVerifier):
         # consumptionState: 0=not consumed — Google sunucu tarafında consume eder
         # 1=consumed — zaten işlenmiş, replay koruması VerifyPurchaseCommand'da
 
-        purchased_at = _ms_to_dt(body.get("purchaseTimeMillis")) or datetime.now(timezone.utc)
+        purchased_at = _ms_to_dt(body.get("purchaseTimeMillis")) or datetime.now(UTC)
         # Consumable'da orderId benzersiz transaction kimliği
         tx_id = body.get("orderId") or purchase_token
 
@@ -165,17 +167,16 @@ class GooglePlayVerifier(StoreVerifier):
         headers: dict,
     ) -> PurchaseResult:
         # subscriptionsv2 — hem yeni hem eski abonelikler için tek endpoint
-        url = (
-            f"{_PLAY_BASE}/applications/{package_name}"
-            f"/purchases/subscriptionsv2/tokens/{purchase_token}"
-        )
+        url = f"{_PLAY_BASE}/applications/{package_name}/purchases/subscriptionsv2/tokens/{purchase_token}"
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.get(url, headers=headers)
 
         if resp.status_code != 200:
             logger.error(
                 "[GooglePlay] Subscription doğrulama başarısız | product=%s status=%s body=%s",
-                product_id, resp.status_code, resp.text[:300],
+                product_id,
+                resp.status_code,
+                resp.text[:300],
             )
             raise BadRequestException(code="GOOGLE_PLAY_VERIFICATION_FAILED")
 
@@ -197,9 +198,7 @@ class GooglePlayVerifier(StoreVerifier):
             expiry_str = line_items[0].get("expiryTime")
             if expiry_str:
                 try:
-                    expires_at = datetime.fromisoformat(
-                        expiry_str.replace("Z", "+00:00")
-                    )
+                    expires_at = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
                 except ValueError:
                     pass
 
@@ -208,7 +207,7 @@ class GooglePlayVerifier(StoreVerifier):
         try:
             purchased_at = datetime.fromisoformat(start_str.replace("Z", "+00:00"))
         except (ValueError, AttributeError):
-            purchased_at = datetime.now(timezone.utc)
+            purchased_at = datetime.now(UTC)
 
         # latestOrderId — abonelik zincirinin en son orderId'si, tekil doğrulama için
         tx_id = body.get("latestOrderId") or purchase_token

@@ -9,35 +9,41 @@ Her endpoint sadece:
 İş mantığı, LiveKit token üretimi ve Redis işlemleri tamamen
 app.services.stream_service.StreamService'e taşınmıştır.
 """
+
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, UploadFile, File, status, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db, get_uow
-from app.models.user import User
-from app.models.stream import LiveStream
-from app.schemas.stream import StreamStart, StreamOut, StreamTokenOut, JoinTokenOut, SwipeLiveConfig
-from app.utils.auth import get_current_user, bearer_scheme, decode_token
-from app.core.uow import SqlAlchemyUnitOfWork
-
 from app.core.logger import get_logger
+from app.core.uow import SqlAlchemyUnitOfWork
+from app.database import get_db, get_uow
+from app.models.stream import LiveStream
+from app.models.user import User
+from app.schemas.stream import JoinTokenOut, StreamOut, StreamStart, StreamTokenOut, SwipeLiveConfig
 from app.services.like_service import LikeService
-from app.services.subscription.tier import has_subscription, FEED_TOP_TIER_BOOST, is_top_tier, TIER_STANDARD
+from app.services.subscription.tier import FEED_TOP_TIER_BOOST, TIER_STANDARD, has_subscription, is_top_tier
+from app.utils.auth import bearer_scheme, decode_token, get_current_user
 
 logger = get_logger(__name__)
-from app.use_cases.feed.queries.swipe_live_queries import SwipeLiveQueries
+from datetime import UTC
 
-from app.use_cases.streams.commands.start_stream import StartStreamCommand
+from app.use_cases.feed.queries.swipe_live_queries import SwipeLiveQueries
+from app.use_cases.streams.commands.cohost_commands import (
+    AcceptCohostInviteCommand,
+    InviteCohostCommand,
+    LeaveCohostCommand,
+    RemoveCohostCommand,
+)
 from app.use_cases.streams.commands.join_stream import JoinStreamCommand
-from app.use_cases.streams.commands.lifecycle_commands import ConfirmLiveCommand, CancelPendingStreamCommand
+from app.use_cases.streams.commands.lifecycle_commands import CancelPendingStreamCommand, ConfirmLiveCommand
 from app.use_cases.streams.commands.misc_commands import EndStreamCommand, UpdateThumbnailCommand
-from app.use_cases.streams.commands.cohost_commands import InviteCohostCommand, AcceptCohostInviteCommand, RemoveCohostCommand, LeaveCohostCommand
-from app.use_cases.streams.queries.get_viewers import GetViewersQuery
-from app.use_cases.streams.queries.misc_queries import GetFollowedLiveStreamsQuery, GetActiveStreamsQuery
+from app.use_cases.streams.commands.start_stream import StartStreamCommand
 from app.use_cases.streams.queries.get_commerce_activity import GetCommerceActivityQuery
+from app.use_cases.streams.queries.get_viewers import GetViewersQuery
+from app.use_cases.streams.queries.misc_queries import GetActiveStreamsQuery, GetFollowedLiveStreamsQuery
 
 router = APIRouter(prefix="/api/streams", tags=["streams"])
 
@@ -49,7 +55,7 @@ class _CohostTargetBody(BaseModel):
 # ── Opsiyonel token çözümleyici (unauthenticated erişim için) ────────────────
 async def _optional_user_id(
     credentials=Depends(bearer_scheme),
-) -> Optional[int]:
+) -> int | None:
     if not credentials:
         return None
     return decode_token(credentials.credentials)
@@ -57,32 +63,28 @@ async def _optional_user_id(
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
+
 @router.get("/my-history")
 async def get_my_stream_history(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     limit: int = 20,
-    cursor: str | None = None
+    cursor: str | None = None,
 ):
     """Kullanıcının geçmiş yayınlarını listeler (ended_at is not null)"""
-    from app.models.auction import Auction
     from sqlalchemy import func
 
+    from app.models.auction import Auction
+
     # Yayınları al
-    query = (
-        select(LiveStream)
-        .where(LiveStream.host_id == current_user.id)
-        .where(LiveStream.ended_at.is_not(None))
-    )
+    query = select(LiveStream).where(LiveStream.host_id == current_user.id).where(LiveStream.ended_at.is_not(None))
     if cursor:
         from datetime import datetime
-        cursor_dt = datetime.fromisoformat(cursor.replace(' ', '+'))
+
+        cursor_dt = datetime.fromisoformat(cursor.replace(" ", "+"))
         query = query.where(LiveStream.started_at < cursor_dt)
 
-    query = (
-        query.order_by(LiveStream.started_at.desc())
-        .limit(limit)
-    )
+    query = query.order_by(LiveStream.started_at.desc()).limit(limit)
     result = await db.execute(query)
     streams = result.scalars().all()
 
@@ -102,17 +104,20 @@ async def get_my_stream_history(
 
     out = []
     for s in streams:
-        out.append({
-            "id": s.id,
-            "title": s.title,
-            "category": s.category,
-            "started_at": s.started_at,
-            "ended_at": s.ended_at,
-            "viewer_count": s.viewer_count,
-            "revenue": revenues.get(s.id, 0.0)
-        })
+        out.append(
+            {
+                "id": s.id,
+                "title": s.title,
+                "category": s.category,
+                "started_at": s.started_at,
+                "ended_at": s.ended_at,
+                "viewer_count": s.viewer_count,
+                "revenue": revenues.get(s.id, 0.0),
+            }
+        )
 
     return out
+
 
 @router.get("/{stream_id}/commerce-activity")
 async def get_commerce_activity(
@@ -130,9 +135,7 @@ async def check_stream_active(
     _: User = Depends(get_current_user),
 ):
     """Yayının hâlâ aktif olup olmadığını kontrol eder."""
-    result = await db.execute(
-        select(LiveStream).where(LiveStream.id == stream_id)
-    )
+    result = await db.execute(select(LiveStream).where(LiveStream.id == stream_id))
     stream = result.scalar_one_or_none()
     return {"active": stream is not None and stream.ended_at is None}
 
@@ -152,9 +155,10 @@ async def audience_insights(
       - Orta bütçe: 250–999 TL
       - Düşük bütçe: < 250 TL
     """
+    from sqlalchemy import text as sql_text
+
     from app.core.exceptions import ForbiddenException, NotFoundException
     from app.utils.redis_client import get_redis
-    from sqlalchemy import text as sql_text
 
     result = await db.execute(select(LiveStream).where(LiveStream.id == stream_id))
     stream = result.scalar_one_or_none()
@@ -169,6 +173,7 @@ async def audience_insights(
 
     # Anlık izleyiciler: left_at IS NULL → henüz ayrılmamış kayıtlar (Faz 8 canonical)
     from app.models.stream import LiveStreamViewer
+
     viewer_id_rows = await db.execute(
         select(LiveStreamViewer.user_id).where(
             LiveStreamViewer.stream_id == stream_id,
@@ -179,7 +184,7 @@ async def audience_insights(
 
     # PiP modundakileri ekle (Redis tabanlı, gerçek zamanlı)
     pip_members_raw = await redis.smembers(f"live:pip_viewer_set:{stream_id}")
-    for v in (pip_members_raw or []):
+    for v in pip_members_raw or []:
         try:
             viewer_ids.add(int(v.decode() if isinstance(v, bytes) else v))
         except (ValueError, TypeError):
@@ -253,6 +258,7 @@ async def refresh_stream_token(
 ):
     """Reconnect için taze LiveKit token. Stream sona erdiyse 404 döner."""
     from app.use_cases.streams.queries.refresh_stream_token import RefreshStreamTokenQuery
+
     return await RefreshStreamTokenQuery(uow).execute(stream_id, current_user)
 
 
@@ -264,6 +270,7 @@ async def failover_stream(
 ):
     """Kural 3: Host NODE_UNAVAILABLE aldığında yeni node'a taşınır."""
     from app.use_cases.streams.commands.failover_stream import FailoverStreamCommand
+
     return await FailoverStreamCommand(uow).execute(stream_id, current_user.id)
 
 
@@ -306,7 +313,8 @@ async def get_stream_recording(
     expired/archived kayıtlar 14 gün içindeyse ve node2'de onaylanmışsa
     on-demand rehydrate edilir (node2 backup → node1 MinIO → 24h presign).
     """
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timedelta, timezone
+
     from fastapi import HTTPException
     from sqlalchemy import text
 
@@ -319,7 +327,10 @@ async def get_stream_recording(
         raise HTTPException(status_code=403, detail={"error": {"code": "PRO_REQUIRED"}})
 
     # Concat tamamlanmışsa birleşik kayıt önceliklenir; yoksa en son part döner
-    row = (await db.execute(text("""
+    row = (
+        (
+            await db.execute(
+                text("""
         SELECT id, status, minio_key, available_at, expires_at,
                node2_confirmed_at, created_at
         FROM stream_recordings
@@ -327,12 +338,18 @@ async def get_stream_recording(
           AND status IN ('available', 'expired', 'archived')
         ORDER BY is_concat_result DESC, created_at DESC
         LIMIT 1
-    """), {"stream_id": stream_id})).mappings().first()
+    """),
+                {"stream_id": stream_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
 
     if not row:
         raise HTTPException(status_code=404, detail={"error": {"code": "RECORDING_NOT_FOUND"}})
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     # node1 MinIO ILM: recordings/ 2 günde silinir (Karar K3).
     # created_at < now-2g ise dosya node1'den gitmiş olabilir → rehydrate gerekli.
     _ILM_DAYS = 2
@@ -341,10 +358,7 @@ async def get_stream_recording(
         and (row["expires_at"] is None or row["expires_at"] > now)
         and row["created_at"] >= now - timedelta(days=_ILM_DAYS)
     )
-    _node2_eligible = (
-        row["node2_confirmed_at"] is not None
-        and row["created_at"] >= now - timedelta(days=14)
-    )
+    _node2_eligible = row["node2_confirmed_at"] is not None and row["created_at"] >= now - timedelta(days=14)
     is_rehydratable = _node2_eligible and (
         row["status"] in ("archived", "expired")
         or (  # 'available' ama ILM node1'den sildi (2g+ eski)
@@ -363,7 +377,7 @@ async def get_stream_recording(
     # On-demand rehydrate: node2 backup → node1 MinIO
     if is_rehydratable:
         try:
-            from app.services.storage_service import rehydrate_from_node2, check_exists_on_node1
+            from app.services.storage_service import check_exists_on_node1, rehydrate_from_node2
 
             # Tekrarlı rehydrate'i önle: 24h penceresi içinde tekrar istek gelirse indir atlansın
             _already_on_node1 = await check_exists_on_node1(row["minio_key"])
@@ -373,13 +387,16 @@ async def get_stream_recording(
             else:
                 logger.info("[REHYDRATE] node1'de mevcut, indir atlandı: rec_id=%d key=%s", row["id"], row["minio_key"])
 
-            await db.execute(text("""
+            await db.execute(
+                text("""
                 UPDATE stream_recordings
                 SET status     = 'available',
                     expires_at = NOW() + INTERVAL '24 hours',
                     updated_at = NOW()
                 WHERE id = :id
-            """), {"id": row["id"]})
+            """),
+                {"id": row["id"]},
+            )
             await db.commit()
             expires_at_for_presign = now + timedelta(hours=24)
         except FileNotFoundError:
@@ -392,8 +409,9 @@ async def get_stream_recording(
         expires_at_for_presign = row["expires_at"]
 
     try:
-        from app.services.storage_service import _get_presign_client
         from app.config import settings
+        from app.services.storage_service import _get_presign_client
+
         client = _get_presign_client()
         loop = __import__("asyncio").get_event_loop()
         if expires_at_for_presign:
@@ -432,8 +450,9 @@ async def get_recording_summary(
 ):
     """Detay ekranı için birleşik özet: müzayedeler, direkt satışlar, hediyeler. Sadece host."""
     from fastapi import HTTPException
-    from app.use_cases.streams.queries.get_recording_summary import GetRecordingSummaryQuery
+
     from app.config import settings
+    from app.use_cases.streams.queries.get_recording_summary import GetRecordingSummaryQuery
 
     stream = await db.get(LiveStream, stream_id)
     if not stream:
@@ -488,8 +507,9 @@ async def leave_stream(
     current_user: User = Depends(get_current_user),
 ):
     from datetime import datetime, timezone
-    from app.models.stream import LiveStreamViewer
+
     from app.core.logger import get_logger
+    from app.models.stream import LiveStreamViewer
 
     viewer = await db.scalar(
         select(LiveStreamViewer).where(
@@ -499,12 +519,10 @@ async def leave_stream(
         )
     )
     if viewer:
-        viewer.left_at = datetime.now(timezone.utc)
+        viewer.left_at = datetime.now(UTC)
         await db.commit()
 
-    get_logger(__name__).info(
-        "[STREAMS] Yayından ayrılındı | stream_id=%s user_id=%s", stream_id, current_user.id
-    )
+    get_logger(__name__).info("[STREAMS] Yayından ayrılındı | stream_id=%s user_id=%s", stream_id, current_user.id)
 
 
 @router.post("/{stream_id}/pip-enter", status_code=status.HTTP_204_NO_CONTENT)
@@ -514,6 +532,7 @@ async def pip_enter(
 ):
     """PiP moduna girildiğinde izleyiciyi pip_viewer_set'e ekle (2 saat TTL)."""
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     key = f"live:pip_viewer_set:{stream_id}"
     await redis.sadd(key, str(current_user.id))
@@ -527,6 +546,7 @@ async def pip_exit(
 ):
     """PiP kapatıldığında izleyiciyi pip_viewer_set'ten çıkar."""
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     await redis.srem(f"live:pip_viewer_set:{stream_id}", str(current_user.id))
 
@@ -599,7 +619,9 @@ async def get_suggested_streamers(
     Sonuçlar 5 dakika Redis'te önbelleklenir (cache:suggested_streamers:{uid}:{limit}).
     """
     import json
+
     from sqlalchemy import text as sa_text
+
     from app.utils.redis_client import get_redis
 
     _CACHE_TTL = 300  # 5 dakika
@@ -708,9 +730,11 @@ async def get_suggested_streamers(
     base_params = {"uid": current_user.id, "lim": limit, **cat_params}
 
     db_result = await db.execute(
-        sa_text(base_query.format(
-            follow_filter="AND u.id NOT IN (SELECT followed_id FROM follows WHERE follower_id = :uid)"
-        )),
+        sa_text(
+            base_query.format(
+                follow_filter="AND u.id NOT IN (SELECT followed_id FROM follows WHERE follower_id = :uid)"
+            )
+        ),
         base_params,
     )
     rows = db_result.fetchall()
@@ -779,7 +803,7 @@ async def swipe_live_config(
 
 @router.get("/active", response_model=list[StreamOut])
 async def get_active_streams(
-    current_user_id: Optional[int] = Depends(_optional_user_id),
+    current_user_id: int | None = Depends(_optional_user_id),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     return await GetActiveStreamsQuery(uow).execute(current_user_id)
@@ -800,13 +824,11 @@ async def get_raid_targets(
     - Maksimum 3 yayın döner
     """
     import math
+
     from app.use_cases.feed.queries.feed_queries import FeedQueries
     from app.utils.redis_client import get_redis
 
-    result = await db.execute(
-        select(LiveStream)
-        .where(LiveStream.is_live == True, LiveStream.id != stream_id)  # noqa: E712
-    )
+    result = await db.execute(select(LiveStream).where(LiveStream.is_live == True, LiveStream.id != stream_id))
     streams = result.scalars().all()
 
     if not streams:
@@ -818,17 +840,18 @@ async def get_raid_targets(
     # Redis'ten anlık izleyici sayılarını + hype skorlarını toplu çek
     redis = await get_redis()
     viewer_keys = [f"live:viewers:{s.id}" for s in streams]
-    hype_keys   = [f"live:hype:score:{s.id}" for s in streams]
+    hype_keys = [f"live:hype:score:{s.id}" for s in streams]
     raw_counts = await redis.mget(*viewer_keys) if viewer_keys else []
-    raw_hypes  = await redis.mget(*hype_keys)  if hype_keys  else []
-    viewer_map: dict[int, int]   = {}
-    hype_map:   dict[int, float] = {}
+    raw_hypes = await redis.mget(*hype_keys) if hype_keys else []
+    viewer_map: dict[int, int] = {}
+    hype_map: dict[int, float] = {}
     for s, rv, rh in zip(streams, raw_counts, raw_hypes):
-        viewer_map[s.id] = int(rv)   if rv else s.viewer_count
-        hype_map[s.id]   = float(rh) if rh else 0.0
+        viewer_map[s.id] = int(rv) if rv else s.viewer_count
+        hype_map[s.id] = float(rh) if rh else 0.0
 
     # Takip edilen host ID'leri (PREMIUM boost takip dışı yayıncılara uygulanır)
     from sqlalchemy import text as _text
+
     following_rows = await db.execute(
         _text("SELECT following_id FROM follows WHERE follower_id = :uid"),
         {"uid": current_user.id},

@@ -1,18 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException, Path
-from app.core.exceptions import NotFoundException
-from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
-
 import json
 import logging
-from app.database import get_db, get_uow
+
+from fastapi import APIRouter, Depends, HTTPException, Path
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import NotFoundException
 from app.core.uow import SqlAlchemyUnitOfWork
-from app.models.user import User
-from app.models.teqlik_transaction import TeqlikTransaction
+from app.database import get_db, get_uow
+from app.models.gift_event import GiftEvent
 from app.models.listing import Listing
 from app.models.stream import LiveStream
-from app.models.gift_event import GiftEvent
+from app.models.teqlik_transaction import TeqlikTransaction
+from app.models.user import User
 from app.use_cases.chat.chat_utils import publish_chat
 from app.utils.auth import get_current_user, invalidate_user_session_cache
 from app.utils.redis_client import get_redis
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/api/wallet", tags=["wallet"])
 
 
 # ── IAP satın alma ─────────────────────────────────────────────────────────────
+
 
 class PurchaseVerifyRequest(BaseModel):
     platform: str = Field(..., pattern="^(apple|google|web)$")
@@ -37,6 +39,7 @@ async def verify_purchase(
     db: AsyncSession = Depends(get_db),
 ):
     from app.use_cases.wallet.commands.verify_purchase_command import VerifyPurchaseCommand
+
     result = await VerifyPurchaseCommand(db).execute(
         user_id=current_user.id,
         platform=body.platform,
@@ -51,6 +54,7 @@ async def verify_purchase(
 
 # ── App Store Server Notifications ────────────────────────────────────────────
 
+
 class StoreNotificationRequest(BaseModel):
     signedPayload: str
 
@@ -61,30 +65,32 @@ async def store_notifications(
     platform: str = Path(..., pattern="^(apple|google|web)$"),
 ):
     from app.use_cases.wallet.commands.handle_store_notification_command import HandleStoreNotificationCommand
+
     await HandleStoreNotificationCommand().execute(
         platform=platform,
         signed_payload=body.signedPayload,
     )
     return {"ok": True}
 
+
 _TYPE_LABELS = {
-    "airdrop":                      "Hoş geldin hediyesi",
-    "spend_lead_gen":               "Sıcak Talep bildirimi",
-    "spend_ad_campaign":            "İlan sponsorluğu",
-    "spend_ai":                     "Yapay Zeka fiyatlama",
-    "web_topup":                    "Web yükleme",
-    "send_gift":                    "Canlı hediye gönderildi",
-    "receive_gift":                 "Canlı hediye alındı",
-    "referral_bonus":               "Davet ödülü",
-    "welcome_bonus":                "Davet kodu bonusu",
-    "spend_retargeting":            "Retargeting bildirimi",
-    "spend_boost":                  "Öne çıkarma",
-    "spend_boost_paid":             "Öne çıkarma (ücretli)",
-    "spend_reactivation":           "Yeniden yayına alma",
-    "convert_to_teqlik":            "Kazanç teqlik'e dönüştürüldü",
-    "bonus_mint":                   "Dönüşüm bonusu",
-    "pro_subscription_biannual":    "6 Aylık PRO Aboneliği",
-    "spend_stream_minutes":         "Yayın dakikası dönüştürüldü",
+    "airdrop": "Hoş geldin hediyesi",
+    "spend_lead_gen": "Sıcak Talep bildirimi",
+    "spend_ad_campaign": "İlan sponsorluğu",
+    "spend_ai": "Yapay Zeka fiyatlama",
+    "web_topup": "Web yükleme",
+    "send_gift": "Canlı hediye gönderildi",
+    "receive_gift": "Canlı hediye alındı",
+    "referral_bonus": "Davet ödülü",
+    "welcome_bonus": "Davet kodu bonusu",
+    "spend_retargeting": "Retargeting bildirimi",
+    "spend_boost": "Öne çıkarma",
+    "spend_boost_paid": "Öne çıkarma (ücretli)",
+    "spend_reactivation": "Yeniden yayına alma",
+    "convert_to_teqlik": "Kazanç teqlik'e dönüştürüldü",
+    "bonus_mint": "Dönüşüm bonusu",
+    "pro_subscription_biannual": "6 Aylık PRO Aboneliği",
+    "spend_stream_minutes": "Yayın dakikası dönüştürüldü",
 }
 
 
@@ -98,10 +104,13 @@ async def get_conversion_rates(
     cached = await redis.get(_CACHE_KEY)
     if cached:
         import json as _json
+
         return _json.loads(cached)
     from app.use_cases.wallet.queries.get_conversion_rates_query import GetConversionRatesQuery
+
     result = GetConversionRatesQuery().execute()
     import json as _json
+
     await redis.set(_CACHE_KEY, _json.dumps(result), ex=3600)
     return result
 
@@ -122,6 +131,7 @@ async def convert_stream_minutes(
     Atomik: FOR UPDATE ile row lock. Bonus dakikalar aylık reset'e dahil değil.
     """
     from app.use_cases.wallet.commands.convert_stream_minutes_command import ConvertStreamMinutesCommand
+
     result = await ConvertStreamMinutesCommand(db).execute(
         user_id=current_user.id,
         minutes=body.minutes,
@@ -147,6 +157,7 @@ async def wallet_summary(
     db: AsyncSession = Depends(get_db),
 ):
     from app.use_cases.wallet.queries.get_wallet_summary_query import GetWalletSummaryQuery
+
     result = await GetWalletSummaryQuery(db).execute(current_user.id)
     # Efektif tier auth katmanından gelir (§56): current_user.user_type, get_current_user
     # dependency'si içinde _effective_user_type() ile hesaplanmıştır. Query bu hesaplamayı
@@ -156,6 +167,7 @@ async def wallet_summary(
 
 
 # ── Subscription Reconciliation (Apple pull) ───────────────────────────────────
+
 
 @router.post("/subscription/sync")
 async def sync_subscription(
@@ -189,7 +201,6 @@ async def sync_subscription(
         await redis.set(_RATE_KEY, "1", ex=_RATE_TTL)
 
     return result
-
 
 
 class TopupRequest(BaseModel):
@@ -246,9 +257,7 @@ async def get_balance(
         .limit(limit)
     )
     txns = result.scalars().all()
-    fresh_balance = await db.scalar(
-        select(User.teqlik_balance).where(User.id == current_user.id)
-    )
+    fresh_balance = await db.scalar(select(User.teqlik_balance).where(User.id == current_user.id))
     return {
         "balance": fresh_balance if fresh_balance is not None else 0,
         "transactions": [_txn_dict(t) for t in txns],
@@ -264,9 +273,7 @@ async def transfer_teqlik(
     from app.use_cases.wallet.commands.transfer_teqlik import TransferTeqlikCommand
 
     result = await TransferTeqlikCommand(uow).execute(
-        sender_id=current_user.id,
-        receiver_id=data.recipient_id,
-        amount=data.amount
+        sender_id=current_user.id, receiver_id=data.recipient_id, amount=data.amount
     )
     await invalidate_user_session_cache(current_user.id)
     await invalidate_user_session_cache(data.recipient_id)
@@ -300,7 +307,7 @@ async def get_transaction_detail(
                 "category": listing.category,
                 "price": listing.price,
                 "image_url": listing.image_url,
-                "status": listing.status.value if hasattr(listing.status, 'value') else str(listing.status),
+                "status": listing.status.value if hasattr(listing.status, "value") else str(listing.status),
                 "owner_id": listing.user_id,
                 "owner_username": owner.username if owner else None,
                 "owner_avatar": owner.profile_image_thumb_url if owner else None,
@@ -321,9 +328,9 @@ async def get_transaction_detail(
     elif txn.reference_type == "gift_event" and txn.reference_id:
         gift_ev = await db.scalar(select(GiftEvent).where(GiftEvent.id == txn.reference_id))
         if gift_ev:
-            sender   = await db.scalar(select(User).where(User.id == gift_ev.sender_id))
+            sender = await db.scalar(select(User).where(User.id == gift_ev.sender_id))
             receiver = await db.scalar(select(User).where(User.id == gift_ev.receiver_id))
-            stream   = await db.scalar(select(LiveStream).where(LiveStream.id == gift_ev.stream_id))
+            stream = await db.scalar(select(LiveStream).where(LiveStream.id == gift_ev.stream_id))
             detail["gift_event"] = {
                 "id": gift_ev.id,
                 "gift_name": gift_ev.gift_name,
@@ -370,39 +377,45 @@ async def send_gift(
 
     # Post-commit domain events: commit SONRASI, transaction DIŞINDA
     try:
-        await publish_chat(body.stream_id, {
-            "type": "gift",
-            "sender": current_user.username,
-            "gift_name": body.gift_name,
-            "cost": result["cost"],
-            "gift_event_id": result["gift_event_id"],
-        })
+        await publish_chat(
+            body.stream_id,
+            {
+                "type": "gift",
+                "sender": current_user.username,
+                "gift_name": body.gift_name,
+                "cost": result["cost"],
+                "gift_event_id": result["gift_event_id"],
+            },
+        )
     except Exception as _ws_exc:
         logger.warning("[WALLET] WebSocket yayını başarısız | stream_id=%s | %s", body.stream_id, _ws_exc)
 
     try:
-        from app.services.notification_service import push_notification
         from app.core.logger import fire_and_forget
+        from app.services.notification_service import push_notification
+
         _gift_arb_key = "giftName" + "".join(p.title() for p in body.gift_name.split("_"))
-        fire_and_forget(push_notification(
-            result["receiver_id"],
-            {
-                "type": "gift_received",
-                "sender_username": current_user.username,
-                "gift_name": body.gift_name,
-                "earned_teqlik": result["earned_teqlik"],
-                "i18n": {
-                    "title_key": "notifGiftReceivedTitle",
-                    "body_key": "notifGiftReceivedBody",
-                    "body_params": {
-                        "sender": current_user.username,
-                        "gift_name": _gift_arb_key,
-                        "teqlik": str(result["earned_teqlik"]),
+        fire_and_forget(
+            push_notification(
+                result["receiver_id"],
+                {
+                    "type": "gift_received",
+                    "sender_username": current_user.username,
+                    "gift_name": body.gift_name,
+                    "earned_teqlik": result["earned_teqlik"],
+                    "i18n": {
+                        "title_key": "notifGiftReceivedTitle",
+                        "body_key": "notifGiftReceivedBody",
+                        "body_params": {
+                            "sender": current_user.username,
+                            "gift_name": _gift_arb_key,
+                            "teqlik": str(result["earned_teqlik"]),
+                        },
                     },
                 },
-            },
-            pref_key="gift_received",
-        ))
+                pref_key="gift_received",
+            )
+        )
     except Exception as _push_exc:
         logger.warning("[WALLET] Push notification başarısız | %s", _push_exc)
 
@@ -410,13 +423,15 @@ async def send_gift(
     try:
         redis = await get_redis()
         key = f"gift:log:{body.stream_id}"
-        log_payload = json.dumps({
-            "gift_event_id": result["gift_event_id"],
-            "gift_name": body.gift_name,
-            "cost_teqlik": result["cost"],
-            "host_share": result["earned_teqlik"],
-            "sender": current_user.username,
-        })
+        log_payload = json.dumps(
+            {
+                "gift_event_id": result["gift_event_id"],
+                "gift_name": body.gift_name,
+                "cost_teqlik": result["cost"],
+                "host_share": result["earned_teqlik"],
+                "sender": current_user.username,
+            }
+        )
         await redis.lpush(key, log_payload)
         await redis.ltrim(key, 0, 199)
         await redis.expire(key, 86400)

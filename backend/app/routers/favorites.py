@@ -1,17 +1,19 @@
 import json
+
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from app.models.enums import ListingStatus
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from app.database import get_db
+from app.models.enums import ListingStatus
 from app.models.favorite import Favorite
 from app.models.like import ListingLike
 from app.models.listing import Listing
 from app.models.user import User
-from app.utils.auth import get_current_user
 from app.services.like_service import LikeService
-from app.core.exceptions import NotFoundException, BadRequestException, ForbiddenException
+from app.utils.auth import get_current_user
 
 router = APIRouter(prefix="/api/favorites", tags=["favorites"])
 
@@ -49,15 +51,17 @@ async def get_favorites(
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    rows = (await db.execute(
-        select(Listing, User, Favorite)
-        .join(Favorite, Favorite.listing_id == Listing.id)
-        .join(User, User.id == Listing.user_id)
-        .where(Favorite.user_id == current_user.id, Listing.status != ListingStatus.DELETED)  # noqa: E712
-        .order_by(Favorite.created_at.desc(), Favorite.id.desc())
-        .limit(limit)
-        .offset(offset)
-    )).all()
+    rows = (
+        await db.execute(
+            select(Listing, User, Favorite)
+            .join(Favorite, Favorite.listing_id == Listing.id)
+            .join(User, User.id == Listing.user_id)
+            .where(Favorite.user_id == current_user.id, Listing.status != ListingStatus.DELETED)
+            .order_by(Favorite.created_at.desc(), Favorite.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
 
     if not rows:
         return []
@@ -66,14 +70,13 @@ async def get_favorites(
 
     like_counts, liked_set = await LikeService.batch_listing_likes(db, listing_ids, current_user.id)
 
-    return [
-        _listing_dict(l, u, likes_count=like_counts.get(l.id, 0), is_liked=l.id in liked_set)
-        for l, u, _ in rows
-    ]
+    return [_listing_dict(l, u, likes_count=like_counts.get(l.id, 0), is_liked=l.id in liked_set) for l, u, _ in rows]
 
 
 @router.get("/{listing_id}")
-async def check_favorite(listing_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def check_favorite(
+    listing_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     fav = await db.scalar(
         select(Favorite).where(Favorite.user_id == current_user.id, Favorite.listing_id == listing_id)
     )
@@ -81,8 +84,10 @@ async def check_favorite(listing_id: int, current_user: User = Depends(get_curre
 
 
 @router.post("/{listing_id}")
-async def add_favorite(listing_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.status != ListingStatus.DELETED))  # noqa: E712
+async def add_favorite(
+    listing_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.status != ListingStatus.DELETED))
     if not listing:
         raise NotFoundException(code="LISTING_NOT_FOUND")
     if listing.user_id == current_user.id:
@@ -104,6 +109,7 @@ async def add_favorite(listing_id: int, current_user: User = Depends(get_current
         await db.rollback()
     try:
         from app.utils.redis_client import get_redis
+
         await (await get_redis()).delete(f"listing:engagement:{listing_id}")
     except Exception:
         pass
@@ -111,7 +117,9 @@ async def add_favorite(listing_id: int, current_user: User = Depends(get_current
 
 
 @router.delete("/{listing_id}")
-async def remove_favorite(listing_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def remove_favorite(
+    listing_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     fav = await db.scalar(
         select(Favorite).where(Favorite.user_id == current_user.id, Favorite.listing_id == listing_id)
     )
@@ -120,6 +128,7 @@ async def remove_favorite(listing_id: int, current_user: User = Depends(get_curr
     await db.commit()
     try:
         from app.utils.redis_client import get_redis
+
         await (await get_redis()).delete(f"listing:engagement:{listing_id}")
     except Exception:
         pass

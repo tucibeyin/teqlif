@@ -1,4 +1,5 @@
 from sqlalchemy import select
+
 from app.core.uow import AbstractUnitOfWork
 from app.models.bid import Bid
 from app.models.direct_sale import DirectSale, DirectSaleOrder
@@ -27,14 +28,16 @@ class GetCommerceActivityQuery:
         res = await self.uow.session.execute(q)
         out = []
         for bid, u in res.all():
-            out.append({
-                "event_type": "bid",
-                "actor": u.username,
-                "value": float(bid.amount),
-                "quantity": 1,
-                "group_title": None,
-                "created_at": bid.created_at,
-            })
+            out.append(
+                {
+                    "event_type": "bid",
+                    "actor": u.username,
+                    "value": float(bid.amount),
+                    "quantity": 1,
+                    "group_title": None,
+                    "created_at": bid.created_at,
+                }
+            )
         return out
 
     async def _fetch_ds_purchases(self, stream_id: int, limit: int) -> list[dict]:
@@ -49,12 +52,14 @@ class GetCommerceActivityQuery:
         res = await self.uow.session.execute(q)
         out = []
         for order, u, title in res.all():
-            out.append({
-                "event_type": "ds_purchase",
-                "actor": u.username,
-                "value": float(order.unit_price),
-                "quantity": order.quantity,
-                "group_title": title,
-                "created_at": order.created_at,
-            })
+            out.append(
+                {
+                    "event_type": "ds_purchase",
+                    "actor": u.username,
+                    "value": float(order.unit_price),
+                    "quantity": order.quantity,
+                    "group_title": title,
+                    "created_at": order.created_at,
+                }
+            )
         return out

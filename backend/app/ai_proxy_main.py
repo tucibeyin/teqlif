@@ -5,9 +5,10 @@ node2 AI Proxy — minimal FastAPI uygulaması.
 Import izolasyonu: database.py / redis_client.py / LiveKit / MinIO import edilmez.
 node1'deki main.py bu dosyayı import etmez; node2'de teqlif.service kurulu değildir.
 """
-from contextlib import asynccontextmanager
-import sentry_sdk
 
+from contextlib import asynccontextmanager
+
+import sentry_sdk
 from fastapi import FastAPI, Header
 from pydantic import BaseModel
 
@@ -42,6 +43,7 @@ if settings.sentry_backend_dsn:
     )
 
 app = FastAPI(lifespan=lifespan)
+
 
 @app.post("/generate")
 async def generate(

@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Literal, Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -10,11 +11,11 @@ class MessageOut(BaseModel):
     sender_username: str
     content: str
     content_type: Literal["text", "voice", "image", "video", "file"] = "text"
-    media_url: Optional[str] = None
-    thumbnail_url: Optional[str] = None
-    duration_secs: Optional[int] = None
-    file_name: Optional[str] = None
-    file_size: Optional[int] = None
+    media_url: str | None = None
+    thumbnail_url: str | None = None
+    duration_secs: int | None = None
+    file_name: str | None = None
+    file_size: int | None = None
     is_read: bool
     created_at: datetime
 
@@ -39,7 +40,7 @@ class MessageRequestOut(ConversationOut):
 class SendMessageIn(BaseModel):
     receiver_id: int
     content: str = Field(..., min_length=1, max_length=1000)
-    listing_id: Optional[int] = None
+    listing_id: int | None = None
 
 
 MediaContentType = Literal["voice", "image", "video", "file"]

@@ -11,8 +11,10 @@ logger = logging.getLogger(__name__)
 LISTING_CACHE_PREFIX = "listing:"
 LISTING_CACHE_TTL = 7 * 86400  # 7 gün (Pasif veya eski ilanlar otomatik temizlensin)
 
-def _serialize_datetime(dt: Optional[datetime]) -> Optional[str]:
+
+def _serialize_datetime(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
+
 
 def _parse_image_urls(image_urls_raw) -> list:
     if image_urls_raw is None:
@@ -24,6 +26,7 @@ def _parse_image_urls(image_urls_raw) -> list:
         return parsed if isinstance(parsed, list) else []
     except (json.JSONDecodeError, TypeError):
         return []
+
 
 def build_listing_snapshot(listing: Listing) -> dict:
     """
@@ -47,7 +50,7 @@ def build_listing_snapshot(listing: Listing) -> dict:
         "video_url": listing.video_url,
         "video_thumbnail_url": listing.video_thumbnail_url,
         "location": listing.location,
-        "status": listing.status.value if hasattr(listing.status, 'value') else str(listing.status),
+        "status": listing.status.value if hasattr(listing.status, "value") else str(listing.status),
         "created_at": _serialize_datetime(listing.created_at),
         "updated_at": _serialize_datetime(listing.updated_at),
         "deactivated_at": _serialize_datetime(listing.deactivated_at),
@@ -83,10 +86,10 @@ async def invalidate_listing(listing_id: int) -> None:
         redis = await get_redis()
         key = f"{LISTING_CACHE_PREFIX}{listing_id}"
         await redis.delete(key)
-        
+
         # Ayrıca recent feed'den de çıkaralım
         await remove_from_recent_feed_cache(listing_id)
-        
+
         logger.debug("[ListingCacheService] İlan Redis'ten silindi: %s", key)
     except Exception as e:
         logger.error("[ListingCacheService] İlan cache'den silinirken hata: %s", e, exc_info=True)

@@ -1,12 +1,13 @@
 from datetime import datetime
-from typing import Optional, List
+from typing import List, Optional
+
 from pydantic import BaseModel
+
 from app.schemas.user import UserMiniOut
 
 
 class StoryAuthorOut(UserMiniOut):
     """Hikayenin sahibine ait özet kullanıcı bilgisi."""
-    pass
 
 
 class StoryItemOut(BaseModel):
@@ -20,11 +21,11 @@ class StoryItemOut(BaseModel):
 
     id: int
     story_type: str  # 'video' | 'live_redirect'
-    video_url: Optional[str] = None
-    thumbnail_url: Optional[str] = None
-    expires_at: Optional[datetime] = None
-    created_at: Optional[datetime] = None
-    stream_id: Optional[int] = None
+    video_url: str | None = None
+    thumbnail_url: str | None = None
+    expires_at: datetime | None = None
+    created_at: datetime | None = None
+    stream_id: int | None = None
     likes_count: int = 0
     is_liked: bool = False
     views_count: int = 0
@@ -43,7 +44,7 @@ class UserStoryGroupResponse(BaseModel):
     """
 
     user: StoryAuthorOut
-    items: List[StoryItemOut]
+    items: list[StoryItemOut]
     latest_activity_at: datetime
 
 
@@ -53,7 +54,7 @@ class StoryViewerOut(BaseModel):
     user_id: int
     username: str
     full_name: str
-    profile_image_thumb_url: Optional[str] = None
+    profile_image_thumb_url: str | None = None
     viewed_at: datetime
 
     model_config = {"from_attributes": True}
@@ -63,14 +64,14 @@ class StoryViewersResponse(BaseModel):
     """Bir hikayeyi görüntüleyen kullanıcıların listesi."""
 
     story_id: int
-    viewers: List[StoryViewerOut]
+    viewers: list[StoryViewerOut]
     total: int
 
 
 class MyStoriesResponse(BaseModel):
     """Giriş yapan kullanıcının kendi aktif hikayelerinin listesi."""
 
-    items: List[StoryItemOut]
+    items: list[StoryItemOut]
     total: int
 
 

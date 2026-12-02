@@ -7,14 +7,15 @@ Yüksek PageRank → takip edilen ama aynı zamanda çok sayıda etkili kişi ta
 Redis: influence_rank:{uid} = int (0–100, yüksek = etkili)  TTL: 7 gün
 Cron: ARQ worker, her Pazar 05:30
 """
+
 from __future__ import annotations
 
 import logging
 
 logger = logging.getLogger(__name__)
 
-_REDIS_TTL = 7 * 86_400   # 7 gün
-_CHUNK     = 1_000          # Redis pipeline chunk boyutu
+_REDIS_TTL = 7 * 86_400  # 7 gün
+_CHUNK = 1_000  # Redis pipeline chunk boyutu
 
 
 async def compute_influence_scores() -> int:
@@ -25,14 +26,13 @@ async def compute_influence_scores() -> int:
     """
     import asyncio
 
-    from app.database import AsyncSessionLocal
-    from app.utils.redis_client import get_redis
     from sqlalchemy import text as sql_text
 
+    from app.database import AsyncSessionLocal
+    from app.utils.redis_client import get_redis
+
     async with AsyncSessionLocal() as db:
-        rows = await db.execute(sql_text(
-            "SELECT follower_id, followed_id FROM follows WHERE status = 'accepted'"
-        ))
+        rows = await db.execute(sql_text("SELECT follower_id, followed_id FROM follows WHERE status = 'accepted'"))
         edges = rows.fetchall()
 
     if not edges:
@@ -40,9 +40,7 @@ async def compute_influence_scores() -> int:
         return 0
 
     loop = asyncio.get_running_loop()
-    scores: dict[int, int] = await loop.run_in_executor(
-        None, _compute_pagerank_sync, edges
-    )
+    scores: dict[int, int] = await loop.run_in_executor(None, _compute_pagerank_sync, edges)
 
     redis = await get_redis()
     items = list(scores.items())
@@ -89,8 +87,8 @@ def _compute_pagerank_sync(edges: list) -> dict[int, int]:
     M_T = (D_inv @ A).T
 
     # Güç iterasyonu
-    alpha    = 0.85
-    r        = np.full(n, 1.0 / n, dtype=np.float64)
+    alpha = 0.85
+    r = np.full(n, 1.0 / n, dtype=np.float64)
     teleport = (1.0 - alpha) / n
     for _ in range(100):
         r_new = alpha * M_T.dot(r) + teleport

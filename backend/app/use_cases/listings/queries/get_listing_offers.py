@@ -1,4 +1,5 @@
 from sqlalchemy import select
+
 from app.core.uow import AbstractUnitOfWork
 from app.models.listing import Listing
 from app.models.listing_offer import ListingOffer
@@ -17,9 +18,7 @@ class GetListingOffersQuery:
         offset: int = 0,
     ) -> list:
         # İlan sahibini doğrula
-        listing_result = await self.uow.session.execute(
-            select(Listing.user_id).where(Listing.id == listing_id)
-        )
+        listing_result = await self.uow.session.execute(select(Listing.user_id).where(Listing.id == listing_id))
         owner_id = listing_result.scalar_one_or_none()
         if owner_id is None:
             return []

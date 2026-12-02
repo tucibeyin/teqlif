@@ -17,9 +17,7 @@ from app.database import Base
 
 class CategoryField(Base):
     __tablename__ = "category_fields"
-    __table_args__ = (
-        Index("ix_category_fields_subcategory_active", "subcategory", "is_active"),
-    )
+    __table_args__ = (Index("ix_category_fields_subcategory_active", "subcategory", "is_active"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     category_key: Mapped[str] = mapped_column(String(60), nullable=False, default="other")
@@ -32,9 +30,7 @@ class CategoryField(Base):
     unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
     depends_on: Mapped[str | None] = mapped_column(String(60), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -65,9 +61,7 @@ class FieldOption(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    field_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("category_fields.id"), nullable=False
-    )
+    field_id: Mapped[int] = mapped_column(Integer, ForeignKey("category_fields.id"), nullable=False)
     value: Mapped[str] = mapped_column(String(80), nullable=False)
     label: Mapped[str] = mapped_column(String(120), nullable=False)
     # NULL → top-level option; 'bmw' → only shown when parent = 'bmw'
@@ -76,10 +70,6 @@ class FieldOption(Base):
     is_exclusive: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     position: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    field: Mapped["CategoryField"] = relationship(
-        "CategoryField", back_populates="options"
-    )
+    field: Mapped["CategoryField"] = relationship("CategoryField", back_populates="options")

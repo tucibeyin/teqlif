@@ -1,4 +1,5 @@
 import logging
+
 from app.core.event_bus import event_bus
 from app.core.events import TokenInvalidatedEvent
 
@@ -20,22 +21,17 @@ class DeviceService:
         logger.info("[DeviceService] Geçersiz token temizleniyor: %s…", event.token[:12])
         try:
             from sqlalchemy import delete
+
             from app.database import AsyncSessionLocal
             from app.models.user_device import UserDevice
 
             async with AsyncSessionLocal() as db:
-                result = await db.execute(
-                    delete(UserDevice).where(UserDevice.fcm_token == event.token)
-                )
+                result = await db.execute(delete(UserDevice).where(UserDevice.fcm_token == event.token))
                 await db.commit()
                 if result.rowcount:
-                    logger.info(
-                        "[DeviceService] UserDevice kaydı silindi | token=%s…", event.token[:12]
-                    )
+                    logger.info("[DeviceService] UserDevice kaydı silindi | token=%s…", event.token[:12])
                 else:
-                    logger.debug(
-                        "[DeviceService] Token zaten yoktu | token=%s…", event.token[:12]
-                    )
+                    logger.debug("[DeviceService] Token zaten yoktu | token=%s…", event.token[:12])
         except Exception as exc:
             logger.error("[DeviceService] Token temizleme hatası: %s", exc)
 

@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import math
 
 from sqlalchemy import text
@@ -9,7 +10,7 @@ from app.core.logger import get_logger
 
 logger = get_logger(__name__)
 
-_BONUS_PCT = 0.10   # +%10 bonus (Seçenek C)
+_BONUS_PCT = 0.10  # +%10 bonus (Seçenek C)
 
 
 class ConvertToTeqlikCommand:
@@ -49,10 +50,7 @@ class ConvertToTeqlikCommand:
 
         # teqlik_balance artırımı
         bal_row = await self._session.execute(
-            text(
-                "UPDATE users SET teqlik_balance = teqlik_balance + :total "
-                "WHERE id = :uid RETURNING teqlik_balance"
-            ),
+            text("UPDATE users SET teqlik_balance = teqlik_balance + :total WHERE id = :uid RETURNING teqlik_balance"),
             {"total": total_teqlik, "uid": user_id},
         )
         new_balance = bal_row.fetchone()[0]
@@ -69,10 +67,7 @@ class ConvertToTeqlikCommand:
         )
         # 2. Sistem (id=0) bonus mint — teqlik_balance atomik olarak güncellenir
         sys_bal_row = await self._session.execute(
-            text(
-                "UPDATE users SET teqlik_balance = teqlik_balance - :delta "
-                "WHERE id = 0 RETURNING teqlik_balance"
-            ),
+            text("UPDATE users SET teqlik_balance = teqlik_balance - :delta WHERE id = 0 RETURNING teqlik_balance"),
             {"delta": bonus_teqlik},
         )
         sys_row = sys_bal_row.fetchone()
@@ -98,7 +93,11 @@ class ConvertToTeqlikCommand:
 
         logger.info(
             "[ConvertToTeqlik] user=%s amount=%s bonus=%s total=%s new_balance=%s",
-            user_id, teqlik_amount, bonus_teqlik, total_teqlik, new_balance,
+            user_id,
+            teqlik_amount,
+            bonus_teqlik,
+            total_teqlik,
+            new_balance,
         )
         return {
             "teqlik_converted": teqlik_amount,
@@ -106,4 +105,3 @@ class ConvertToTeqlikCommand:
             "total_teqlik_added": total_teqlik,
             "new_teqlik_balance": new_balance,
         }
-

@@ -20,10 +20,12 @@ Kullanım:
         await db.commit()   # tek commit noktası
     # İstisna olursa kompanzasyonlar otomatik çalışır
 """
+
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Callable, Coroutine
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from app.core.logger import get_logger
 
@@ -70,14 +72,10 @@ class Saga:
             logger.debug("[SAGA:%s] adım tamamlandı | %s", self.name, step_name)
             return result
         except Exception as exc:
-            logger.error(
-                "[SAGA:%s] adım başarısız | %s | %s", self.name, step_name, exc
-            )
+            logger.error("[SAGA:%s] adım başarısız | %s | %s", self.name, step_name, exc)
             self._failed = True
             await self._compensate()
-            raise SagaError(
-                f"Saga '{self.name}' adım '{step_name}' başarısız: {exc}"
-            ) from exc
+            raise SagaError(f"Saga '{self.name}' adım '{step_name}' başarısız: {exc}") from exc
 
     async def _compensate(self) -> None:
         """Tamamlanan adımları ters sırayla geri al."""
@@ -86,16 +84,16 @@ class Saga:
                 continue
             try:
                 await step.compensate()
-                logger.info(
-                    "[SAGA:%s] kompanzasyon tamamlandı | %s", self.name, step.name
-                )
+                logger.info("[SAGA:%s] kompanzasyon tamamlandı | %s", self.name, step.name)
             except Exception as exc:
                 logger.error(
                     "[SAGA:%s] kompanzasyon BAŞARISIZ | %s | %s",
-                    self.name, step.name, exc,
+                    self.name,
+                    step.name,
+                    exc,
                 )
 
-    async def __aenter__(self) -> "Saga":
+    async def __aenter__(self) -> Saga:
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb) -> bool:

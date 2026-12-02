@@ -16,22 +16,23 @@ Geriye dönük uyumluluk (backward compatibility):
   refactor edilmemiş modüllerin `from app.routers.moderation import ...`
   importları çalışmaya devam eder.
 """
+
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.user import User
-from app.utils.auth import get_current_user
 from app.services.moderation_service import (
+    MOD_CHANNEL,
     ModerationService,
+    kick_key,
+    mod_key,
     # ── Geriye dönük uyumluluk re-exportları ────────────────────────────────
-    mute_key,         # noqa: F401
-    kick_key,         # noqa: F401
-    mod_key,          # noqa: F401
-    MOD_CHANNEL,      # noqa: F401
-    publish_mod_event,  # noqa: F401
+    mute_key,
+    publish_mod_event,
 )
+from app.utils.auth import get_current_user
 
 router = APIRouter(prefix="/api/moderation", tags=["moderation"])
 
@@ -42,6 +43,7 @@ class _TargetIn(BaseModel):
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
+
 
 @router.post("/{stream_id}/mute", status_code=status.HTTP_200_OK)
 async def mute_user(

@@ -2,12 +2,15 @@
 Auction Redis Repository — Açık artırma state yönetimi ve atomik Redis/Lua script işlemlerini izole eder.
 """
 
+from typing import Any, Dict, List, Optional, Tuple
+
+from app.services.moderation_service import mod_key, mute_key
 from app.utils.redis_client import get_redis
-from app.services.moderation_service import mute_key, mod_key
-from typing import Dict, Any, List, Optional, Tuple
+
 
 def auction_key(stream_id: int) -> str:
     return f"auction:{stream_id}"
+
 
 # ── Lua scriptleri ───────────────────────────────────────────────────────────
 
@@ -138,11 +141,11 @@ class AuctionRedisRepository:
         # Redis instance is fetched asynchronously
         pass
 
-    async def get_state(self, stream_id: int) -> Dict[str, str]:
+    async def get_state(self, stream_id: int) -> dict[str, str]:
         redis = await get_redis()
         return await redis.hgetall(auction_key(stream_id))
 
-    async def get_status(self, stream_id: int) -> Optional[str]:
+    async def get_status(self, stream_id: int) -> str | None:
         redis = await get_redis()
         return await redis.hget(auction_key(stream_id), "status")
 
@@ -157,7 +160,7 @@ class AuctionRedisRepository:
         redis = await get_redis()
         await redis.hset(auction_key(stream_id), "status", status)
 
-    async def delete_auction(self, stream_id: int) -> List[str]:
+    async def delete_auction(self, stream_id: int) -> list[str]:
         redis = await get_redis()
         _bidder_set_key = f"auction:bidders:{stream_id}"
         bidders = await redis.smembers(_bidder_set_key)
@@ -180,37 +183,37 @@ class AuctionRedisRepository:
         await redis.expire(bidder_key, ttl)
 
     # ── Lua Script Executions ────────────────────────────────────────────────
-    
-    async def validate_bid(self, stream_id: int, amount: float) -> Tuple[int, str]:
+
+    async def validate_bid(self, stream_id: int, amount: float) -> tuple[int, str]:
         redis = await get_redis()
         val = await redis.eval(_VALIDATE_BID_SCRIPT, 1, auction_key(stream_id), str(amount))
         return int(val[0]), val[1]
 
-    async def execute_bid(self, stream_id: int, amount: float, user_id: int, username: str) -> Tuple[int, str]:
+    async def execute_bid(self, stream_id: int, amount: float, user_id: int, username: str) -> tuple[int, str]:
         redis = await get_redis()
         val = await redis.eval(_BID_SCRIPT, 1, auction_key(stream_id), str(amount), str(user_id), username)
         return int(val[0]), val[1]
 
-    async def request_buy_it_now(self, stream_id: int, user_id: int, username: str) -> Tuple[int, str]:
+    async def request_buy_it_now(self, stream_id: int, user_id: int, username: str) -> tuple[int, str]:
         redis = await get_redis()
         val = await redis.eval(_BUY_IT_NOW_REQUEST_SCRIPT, 1, auction_key(stream_id), str(user_id), username)
         return int(val[0]), val[1]
 
-    async def accept_buy_it_now(self, stream_id: int) -> Tuple[int, str, str, str]:
+    async def accept_buy_it_now(self, stream_id: int) -> tuple[int, str, str, str]:
         redis = await get_redis()
         val = await redis.eval(_BUY_IT_NOW_ACCEPT_SCRIPT, 1, auction_key(stream_id))
         if int(val[0]) == 0:
             return int(val[0]), val[1], "", ""
         return int(val[0]), val[1], val[2], val[3]
 
-    async def reject_buy_it_now(self, stream_id: int) -> Tuple[int, str, str, str]:
+    async def reject_buy_it_now(self, stream_id: int) -> tuple[int, str, str, str]:
         redis = await get_redis()
         val = await redis.eval(_BUY_IT_NOW_REJECT_SCRIPT, 1, auction_key(stream_id))
         if int(val[0]) == 0:
             return int(val[0]), val[1], "", ""
         return int(val[0]), val[1], val[2], val[3]
 
-    async def lock_accept_bid(self, stream_id: int) -> Tuple[int, str, str, str, str]:
+    async def lock_accept_bid(self, stream_id: int) -> tuple[int, str, str, str, str]:
         """Atomik olarak accept_bid kilidi alır; durumu 'accepting' yapar, yeni teklifleri engeller.
         ok=1 → (1, current_bid_str, bidder_id_str, bidder_name_str, original_status_str)
         ok=0 → (0, 'not_active'|'no_bid', '', '', '')
@@ -232,8 +235,11 @@ class AuctionRedisRepository:
 
     async def update_bid_state(self, stream_id: int, current_bid: str, bidder_id: str, bidder_name: str) -> None:
         redis = await get_redis()
-        await redis.hset(auction_key(stream_id), mapping={
-            "current_bid": current_bid,
-            "current_bidder_id": bidder_id,
-            "current_bidder_name": bidder_name,
-        })
+        await redis.hset(
+            auction_key(stream_id),
+            mapping={
+                "current_bid": current_bid,
+                "current_bidder_id": bidder_id,
+                "current_bidder_name": bidder_name,
+            },
+        )

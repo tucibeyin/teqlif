@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BadRequestException
 from app.core.logger import get_logger
 from app.models.user import User
-from app.services.subscription.tier import TEQLIK_PER_STREAM_MINUTE
 from app.models.wallet_ledger import WalletLedger
+from app.services.subscription.tier import TEQLIK_PER_STREAM_MINUTE
 
 logger = get_logger(__name__)
 
@@ -40,9 +40,7 @@ class ConvertStreamMinutesCommand:
         cost = minutes * TEQLIK_PER_STREAM_MINUTE
 
         # FOR UPDATE: eş zamanlı dönüşüm yarışını önler
-        result = await self._session.execute(
-            select(User).where(User.id == user_id).with_for_update()
-        )
+        result = await self._session.execute(select(User).where(User.id == user_id).with_for_update())
         user = result.scalar_one_or_none()
         if user is None:
             raise BadRequestException(code="USER_NOT_FOUND")
@@ -69,7 +67,11 @@ class ConvertStreamMinutesCommand:
 
         logger.info(
             "[ConvertStreamMinutes] user_id=%s dakika=%s maliyet=%s yeni_bakiye=%s bonus=%s",
-            user_id, minutes, cost, user.teqlik_balance, user.stream_minutes_bonus,
+            user_id,
+            minutes,
+            cost,
+            user.teqlik_balance,
+            user.stream_minutes_bonus,
         )
 
         return ConversionResult(

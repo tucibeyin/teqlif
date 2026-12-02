@@ -6,18 +6,21 @@ Sorumluluklar:
   - Davet kodu uygulaması (apply_referral)
   - teqlik ödül transferi (referrer +50, referred +50)
 """
-import random
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, text as sql_text
-from sqlalchemy.exc import IntegrityError
 
-from app.models.user import User
-from app.models.referral import Referral
-from app.models.teqlik_transaction import TeqlikTransaction
+import random
+
+from sqlalchemy import select
+from sqlalchemy import text as sql_text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.exceptions import BadRequestException, NotFoundException
 from app.core.logger import get_logger
-from app.utils.i18n import _get_t
+from app.models.referral import Referral
+from app.models.teqlik_transaction import TeqlikTransaction
+from app.models.user import User
 from app.utils.auth import invalidate_user_session_cache
+from app.utils.i18n import _get_t
 
 logger = get_logger(__name__)
 
@@ -25,11 +28,12 @@ logger = get_logger(__name__)
 _SAFE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _CODE_LEN = 7
 
-REFERRER_BONUS = 150   # davet eden
-REFERRED_BONUS = 150   # davet edilen
+REFERRER_BONUS = 150  # davet eden
+REFERRED_BONUS = 150  # davet edilen
 
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
+
 
 def generate_referral_code() -> str:
     return "".join(random.choices(_SAFE_CHARS, k=_CODE_LEN))
@@ -40,12 +44,9 @@ async def ensure_valid_referral_code(db: AsyncSession, user: User) -> dict:
     Kullanıcının geçerli bir davet kodu var mı kontrol eder.
     Yoksa veya süresi dolmuşsa yeni bir tane üretir (3 gün geçerli).
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if user.referral_code and user.referral_code_expires_at and user.referral_code_expires_at > now:
-        return {
-            "code": user.referral_code,
-            "expires_at": user.referral_code_expires_at.isoformat()
-        }
+        return {"code": user.referral_code, "expires_at": user.referral_code_expires_at.isoformat()}
 
     for _ in range(10):
         code = generate_referral_code()
@@ -57,10 +58,7 @@ async def ensure_valid_referral_code(db: AsyncSession, user: User) -> dict:
             db.add(user)
             await db.commit()
             await db.refresh(user)
-            return {
-                "code": user.referral_code,
-                "expires_at": user.referral_code_expires_at.isoformat()
-            }
+            return {"code": user.referral_code, "expires_at": user.referral_code_expires_at.isoformat()}
     raise RuntimeError("Benzersiz referral kodu üretilemedi")
 
 
@@ -73,13 +71,12 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
       4. Tam onaylıysa referrals tablosuna kayıt ekle, ödülleri dağıt, FCM bildirimi at.
     """
     from app.services.firebase_service import send_push
+
     t = _get_t(lang)
     code = referral_code.strip().upper()
 
     # Daha önce bu kullanıcı bir kod kullandı mı?
-    already = await db.scalar(
-        select(Referral).where(Referral.referred_id == current_user.id)
-    )
+    already = await db.scalar(select(Referral).where(Referral.referred_id == current_user.id))
     if already:
         raise BadRequestException(code="REFERRAL_ALREADY_USED")
 
@@ -92,7 +89,7 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
     if not referrer:
         raise NotFoundException(code="REFERRAL_INVALID")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if not referrer.referral_code_expires_at or referrer.referral_code_expires_at < now:
         raise BadRequestException(code="REFERRAL_EXPIRED")
 
@@ -101,11 +98,7 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
         current_user.pending_referred_by = code
         db.add(current_user)
         await db.commit()
-        return {
-            "ok": True,
-            "is_pending": True,
-            "message": t.get("apiMsgReferralSavedVerify", "")
-        }
+        return {"ok": True, "is_pending": True, "message": t.get("apiMsgReferralSavedVerify", "")}
 
     # Eşzamanlı çift kullanımı önlemek için kullanıcı satırını kilitle ve tekrar kontrol et
     await db.execute(select(User).where(User.id == current_user.id).with_for_update())
@@ -137,22 +130,26 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
             sql_text("UPDATE users SET teqlik_locked_balance = teqlik_locked_balance + :amt WHERE id = :uid"),
             {"amt": REFERRER_BONUS, "uid": referrer.id},
         )
-    db.add(TeqlikTransaction(
-        user_id=referrer.id,
-        amount=REFERRER_BONUS,
-        transaction_type="referral_bonus",
-    ))
+    db.add(
+        TeqlikTransaction(
+            user_id=referrer.id,
+            amount=REFERRER_BONUS,
+            transaction_type="referral_bonus",
+        )
+    )
 
     # Referred +10 teqlik
     await db.execute(
         sql_text("UPDATE users SET teqlik_balance = teqlik_balance + :amt WHERE id = :uid"),
         {"amt": REFERRED_BONUS, "uid": current_user.id},
     )
-    db.add(TeqlikTransaction(
-        user_id=current_user.id,
-        amount=REFERRED_BONUS,
-        transaction_type="welcome_bonus",
-    ))
+    db.add(
+        TeqlikTransaction(
+            user_id=current_user.id,
+            amount=REFERRED_BONUS,
+            transaction_type="welcome_bonus",
+        )
+    )
 
     try:
         await db.commit()
@@ -170,19 +167,25 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
 
     logger.info(
         "[REFERRAL] referrer=%s referred=%s | referrer+%d referred+%d teqlik",
-        referrer.id, current_user.id, REFERRER_BONUS, REFERRED_BONUS,
+        referrer.id,
+        current_user.id,
+        REFERRER_BONUS,
+        REFERRED_BONUS,
     )
 
     # Referans sahibine bildirim gönder
     if referrer.fcm_token:
         try:
             import asyncio
+
             t_ref = _get_t(referrer.locale or "tr")
             asyncio.create_task(
                 send_push(
                     token=referrer.fcm_token,
                     title=t_ref.get("notifReferralTitle", ""),
-                    body=t_ref.get("notifReferralBody", "").format(username=current_user.username, bonus=REFERRER_BONUS),
+                    body=t_ref.get("notifReferralBody", "").format(
+                        username=current_user.username, bonus=REFERRER_BONUS
+                    ),
                     notif_type="referral_bonus",
                 )
             )
@@ -193,12 +196,15 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
     if current_user.fcm_token:
         try:
             import asyncio
+
             t_cur = _get_t(current_user.locale or "tr")
             asyncio.create_task(
                 send_push(
                     token=current_user.fcm_token,
                     title=t_cur.get("notifReferralTitle", ""),
-                    body=t_cur.get("apiMsgReferralSuccess", "").format(referrer_username=referrer.username, your_bonus=REFERRED_BONUS),
+                    body=t_cur.get("apiMsgReferralSuccess", "").format(
+                        referrer_username=referrer.username, your_bonus=REFERRED_BONUS
+                    ),
                     notif_type="welcome_bonus",
                 )
             )
@@ -212,5 +218,7 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
         "referrer_bonus": REFERRER_BONUS,
         "your_bonus": REFERRED_BONUS,
         "new_balance": current_user.teqlik_balance,
-        "message": t.get("apiMsgReferralSuccess", "").format(referrer_username=referrer.username, your_bonus=REFERRED_BONUS),
+        "message": t.get("apiMsgReferralSuccess", "").format(
+            referrer_username=referrer.username, your_bonus=REFERRED_BONUS
+        ),
     }

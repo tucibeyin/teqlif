@@ -2,7 +2,7 @@ import asyncio
 import json
 from typing import Optional
 
-from sqlalchemy import select, or_, func
+from sqlalchemy import func, or_, select
 from sqlalchemy import text as sa_text
 
 from app.core.uow import AbstractUnitOfWork
@@ -13,11 +13,11 @@ from app.models.user import User
 from app.services.ml.ml_service import generate_embedding
 from app.use_cases.search.queries.search_utils import (
     block_filters,
-    listing_dict,
-    stream_dict,
-    sanitize_ts_query,
     build_prefix_tsquery,
+    listing_dict,
     raw_row_to_listing_dict,
+    sanitize_ts_query,
+    stream_dict,
 )
 
 
@@ -25,7 +25,7 @@ class SearchAllQuery:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def execute(self, q: str, offset: int, current_user_id: Optional[int]) -> dict:
+    async def execute(self, q: str, offset: int, current_user_id: int | None) -> dict:
         q = q.strip()
         if not q:
             return {"users": [], "listings": [], "streams": [], "search_type": "text"}
@@ -60,7 +60,7 @@ class SearchAllQuery:
         stream_q = (
             select(LiveStream)
             .where(
-                LiveStream.is_live == True,  # noqa: E712
+                LiveStream.is_live == True,
                 LiveStream.title.ilike(term),
             )
             .order_by(LiveStream.started_at.desc())
@@ -108,6 +108,7 @@ class SearchAllQuery:
                     params["pref_vec"] = pref_str
 
             from app.services.ml.faiss_service import faiss_search as _faiss_search
+
             faiss_ids = await _faiss_search(vector, k=80)
             if faiss_ids:
                 id_list = ",".join(str(i) for i in faiss_ids)
@@ -174,16 +175,20 @@ class SearchAllQuery:
         # ── ClickHouse: Kategori talep trendi (yalnızca ilk sayfa) ───────────
         if offset == 0 and listings:
             from collections import Counter
+
             from app.database_clickhouse import buffer_search_event
+
             cat_counts = Counter(l["category"] for l in listings if l.get("category"))
             if cat_counts:
                 top_cat, _ = cat_counts.most_common(1)[0]
-                asyncio.ensure_future(buffer_search_event(
-                    user_id=current_user_id,
-                    query=q,
-                    category=top_cat,
-                    result_count=len(listings),
-                ))
+                asyncio.ensure_future(
+                    buffer_search_event(
+                        user_id=current_user_id,
+                        query=q,
+                        category=top_cat,
+                        result_count=len(listings),
+                    )
+                )
 
         return {
             "users": users,

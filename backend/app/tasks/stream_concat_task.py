@@ -7,9 +7,12 @@ Bulkhead: WorkerSettingsVideo — queue=video, job_timeout=1800, max_jobs=2.
 Bu görev her çalışmasında LIMIT 2 yayın işler; cron başına 1800sn tavanı
 tek yayına değil toplam işleme süresine uygulanır.
 """
+
 from __future__ import annotations
 
-from app.core.logger import get_logger, capture_exception
+from datetime import UTC
+
+from app.core.logger import capture_exception, get_logger
 
 logger = get_logger(__name__)
 
@@ -17,12 +20,11 @@ logger = get_logger(__name__)
 async def _agent_ok(ctx: dict, job_name: str) -> None:
     try:
         from datetime import datetime, timezone
-        await ctx["redis"].hset(
-            "teqlif:agent:job_ok", job_name,
-            datetime.now(timezone.utc).isoformat()
-        )
+
+        await ctx["redis"].hset("teqlif:agent:job_ok", job_name, datetime.now(UTC).isoformat())
     except Exception:
         pass
+
 
 _LOCK_PREFIX = "lock:concat:"
 _LOCK_TTL_SEC = 3600  # maks 1 saat — ffmpeg için yeterli
@@ -32,11 +34,15 @@ _MAX_RETRY = 3
 async def stream_concat_task(ctx: dict) -> None:
     """Birden fazla part kaydı olan bitmiş yayınları concat eder."""
     try:
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
 
+        from app.database import AsyncSessionLocal
+
         async with AsyncSessionLocal() as session:
-            rows = (await session.execute(text("""
+            rows = (
+                (
+                    await session.execute(
+                        text("""
                 SELECT sr.stream_id, COUNT(*) AS part_count
                 FROM stream_recordings sr
                 JOIN live_streams ls ON ls.id = sr.stream_id
@@ -55,7 +61,13 @@ async def stream_concat_task(ctx: dict) -> None:
                 HAVING COUNT(*) > 1
                 ORDER BY sr.stream_id
                 LIMIT 2
-            """), {"max_retry": _MAX_RETRY})).mappings().all()
+            """),
+                        {"max_retry": _MAX_RETRY},
+                    )
+                )
+                .mappings()
+                .all()
+            )
 
         for row in rows:
             stream_id = row["stream_id"]
@@ -95,11 +107,13 @@ async def _do_concat(stream_id: int) -> None:
 
 async def _mark_retry(stream_id: int, error_msg: str) -> None:
     """FFmpeg veya MinIO hatalarında retry_count artır; limit aşılınca concat_failed yap."""
-    from app.database import AsyncSessionLocal
     from sqlalchemy import text
 
+    from app.database import AsyncSessionLocal
+
     async with AsyncSessionLocal() as session:
-        result = await session.execute(text("""
+        result = await session.execute(
+            text("""
             UPDATE stream_recordings
             SET retry_count   = retry_count + 1,
                 error_message = :error,
@@ -109,11 +123,14 @@ async def _mark_retry(stream_id: int, error_msg: str) -> None:
               AND part_number      IS NOT NULL
               AND status           = 'available'
             RETURNING retry_count
-        """), {"sid": stream_id, "error": error_msg[:500]})
+        """),
+            {"sid": stream_id, "error": error_msg[:500]},
+        )
         max_retry = max((r[0] for r in result.fetchall()), default=0)
 
         if max_retry >= _MAX_RETRY:
-            await session.execute(text("""
+            await session.execute(
+                text("""
                 UPDATE stream_recordings
                 SET status     = 'concat_failed',
                     updated_at = NOW()
@@ -121,14 +138,15 @@ async def _mark_retry(stream_id: int, error_msg: str) -> None:
                   AND is_concat_result = FALSE
                   AND part_number      IS NOT NULL
                   AND status           = 'available'
-            """), {"sid": stream_id})
+            """),
+                {"sid": stream_id},
+            )
             logger.warning(
                 "_run_concat: stream_id=%s kalıcı hata (%d deneme) → concat_failed",
-                stream_id, max_retry,
+                stream_id,
+                max_retry,
             )
-            capture_exception(
-                RuntimeError(f"stream_concat kalıcı hata stream_id={stream_id}: {error_msg[:200]}")
-            )
+            capture_exception(RuntimeError(f"stream_concat kalıcı hata stream_id={stream_id}: {error_msg[:200]}"))
         await session.commit()
 
 
@@ -138,32 +156,43 @@ async def _ffprobe_streams(path: str) -> dict:
     import json as _json
 
     proc = await asyncio.create_subprocess_exec(
-        "ffprobe", "-v", "quiet", "-print_format", "json",
-        "-show_streams", "-show_format", path,
+        "ffprobe",
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
+        "-show_streams",
+        "-show_format",
+        path,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
     )
     out, _ = await proc.communicate()
     info: dict = {
-        "width": 0, "height": 0, "pix_fmt": "",
-        "r_frame_rate": "", "time_base": "",
-        "has_audio": False, "duration": 0.0,
-        "sample_rate": 0, "channels": 0,
+        "width": 0,
+        "height": 0,
+        "pix_fmt": "",
+        "r_frame_rate": "",
+        "time_base": "",
+        "has_audio": False,
+        "duration": 0.0,
+        "sample_rate": 0,
+        "channels": 0,
     }
     try:
         data = _json.loads(out)
         for s in data.get("streams", []):
             if s.get("codec_type") == "video":
-                info["width"]        = s.get("width", 0)
-                info["height"]       = s.get("height", 0)
-                info["pix_fmt"]      = s.get("pix_fmt", "")
+                info["width"] = s.get("width", 0)
+                info["height"] = s.get("height", 0)
+                info["pix_fmt"] = s.get("pix_fmt", "")
                 info["r_frame_rate"] = s.get("r_frame_rate", "")
-                info["time_base"]    = s.get("time_base", "")
-                info["duration"]     = float(s.get("duration") or 0)
+                info["time_base"] = s.get("time_base", "")
+                info["duration"] = float(s.get("duration") or 0)
             elif s.get("codec_type") == "audio":
-                info["has_audio"]   = True
+                info["has_audio"] = True
                 info["sample_rate"] = int(s.get("sample_rate") or 0)
-                info["channels"]    = int(s.get("channels") or 0)
+                info["channels"] = int(s.get("channels") or 0)
         # format.duration: stream-level duration 0 ise container süresini kullan
         if info["duration"] == 0.0:
             fmt_dur = data.get("format", {}).get("duration")
@@ -222,14 +251,23 @@ async def _ffmpeg_concat(
     if all_same and ref["has_audio"]:
         # Hızlı yol: aynı codec, çözünürlük, FPS, audio — doğrudan kopyala
         rc, err = await _run_proc(
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_path,
-            "-c", "copy", "-movflags", "+faststart", out_path,
+            "ffmpeg",
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            list_path,
+            "-c",
+            "copy",
+            "-movflags",
+            "+faststart",
+            out_path,
         )
         if rc == 0:
             return True, ""
-        logger.warning(
-            "_ffmpeg_concat: -c copy başarısız, filter_complex yoluna geçiliyor | %s", err[-200:]
-        )
+        logger.warning("_ffmpeg_concat: -c copy başarısız, filter_complex yoluna geçiliyor | %s", err[-200:])
         if os.path.exists(out_path):
             os.unlink(out_path)
 
@@ -246,15 +284,11 @@ async def _ffmpeg_concat(
             f"pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v{i}]"
         )
         if probe["has_audio"]:
-            filter_parts.append(
-                f"[{i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]"
-            )
+            filter_parts.append(f"[{i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]")
         else:
             # Sessiz part: video süresi kadar anullsrc üret (d=3600 → 1 saatlik donma riski)
             dur = max(probe["duration"], 0.1)
-            filter_parts.append(
-                f"anullsrc=r=48000:cl=stereo:d={dur:.3f}[a{i}]"
-            )
+            filter_parts.append(f"anullsrc=r=48000:cl=stereo:d={dur:.3f}[a{i}]")
 
     stream_labels = "".join(f"[v{i}][a{i}]" for i in range(n))
     filter_complex = ";".join(filter_parts) + f";{stream_labels}concat=n={n}:v=1:a=1[vout][aout]"
@@ -263,11 +297,24 @@ async def _ffmpeg_concat(
     for pf in part_files:
         cmd += ["-i", pf]
     cmd += [
-        "-filter_complex", filter_complex,
-        "-map", "[vout]", "-map", "[aout]",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-        "-c:a", "aac", "-b:a", "128k",
-        "-movflags", "+faststart",
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
         out_path,
     ]
 
@@ -282,13 +329,17 @@ async def _run_concat(stream_id: int) -> None:
     import os
     import tempfile
 
-    from app.database import AsyncSessionLocal
-    from app.config import settings
-    from app.services.storage_service import _get_client_for_internal_url
     from sqlalchemy import text
 
+    from app.config import settings
+    from app.database import AsyncSessionLocal
+    from app.services.storage_service import _get_client_for_internal_url
+
     async with AsyncSessionLocal() as session:
-        parts = (await session.execute(text("""
+        parts = (
+            (
+                await session.execute(
+                    text("""
             SELECT id, minio_key, part_number, host_id, recording_started_at, duration_secs
             FROM stream_recordings
             WHERE stream_id        = :stream_id
@@ -297,7 +348,13 @@ async def _run_concat(stream_id: int) -> None:
               AND status           = 'available'
               AND retry_count      < :max_retry
             ORDER BY part_number ASC
-        """), {"stream_id": stream_id, "max_retry": _MAX_RETRY})).mappings().all()
+        """),
+                    {"stream_id": stream_id, "max_retry": _MAX_RETRY},
+                )
+            )
+            .mappings()
+            .all()
+        )
 
     if len(parts) < 2:
         return
@@ -320,9 +377,7 @@ async def _run_concat(stream_id: int) -> None:
                 return
             local_path = os.path.join(tmpdir, f"part_{p['part_number']}.mp4")
             try:
-                await asyncio.to_thread(
-                    minio.fget_object, settings.minio_bucket, key, local_path
-                )
+                await asyncio.to_thread(minio.fget_object, settings.minio_bucket, key, local_path)
             except Exception as exc:
                 error = f"MinIO indirme hatası part={p['part_number']}: {exc}"
                 logger.error("_run_concat: stream_id=%s %s", stream_id, error)
@@ -348,7 +403,9 @@ async def _run_concat(stream_id: int) -> None:
         try:
             await asyncio.to_thread(
                 minio.fput_object,
-                settings.minio_bucket, concat_key, out_path,
+                settings.minio_bucket,
+                concat_key,
+                out_path,
                 content_type="video/mp4",
             )
         except Exception as exc:
@@ -375,13 +432,17 @@ async def _run_concat(stream_id: int) -> None:
         placeholders = ", ".join(f":id_{i}" for i in range(len(part_ids)))
         params = {f"id_{i}": pid for i, pid in enumerate(part_ids)}
 
-        await session.execute(text(f"""
+        await session.execute(
+            text(f"""
             UPDATE stream_recordings
             SET status = 'merged_and_purged', updated_at = NOW()
             WHERE id IN ({placeholders})
-        """), params)
+        """),
+            params,
+        )
 
-        await session.execute(text("""
+        await session.execute(
+            text("""
             INSERT INTO stream_recordings
                 (stream_id, host_id, minio_key, status, is_concat_result,
                  available_at, transferred_at, recording_started_at,
@@ -390,12 +451,16 @@ async def _run_concat(stream_id: int) -> None:
                 (:stream_id, :host_id, :minio_key, 'available', TRUE,
                  NOW(), NOW(), :rec_started_at,
                  :duration_secs, :encoded_size_bytes, NOW(), NOW())
-        """), {
-            "stream_id": stream_id, "host_id": host_id, "minio_key": concat_key,
-            "rec_started_at": first_started_at,
-            "duration_secs": concat_duration_secs,
-            "encoded_size_bytes": concat_size_bytes,
-        })
+        """),
+            {
+                "stream_id": stream_id,
+                "host_id": host_id,
+                "minio_key": concat_key,
+                "rec_started_at": first_started_at,
+                "duration_secs": concat_duration_secs,
+                "encoded_size_bytes": concat_size_bytes,
+            },
+        )
 
         await session.commit()
 
@@ -408,8 +473,6 @@ async def _run_concat(stream_id: int) -> None:
             await asyncio.to_thread(minio.remove_object, settings.minio_bucket, key)
             logger.debug("_run_concat: part silindi | stream_id=%s key=%s", stream_id, key)
         except Exception as exc:
-            logger.warning(
-                "_run_concat: part silinemedi | stream_id=%s key=%s | %s", stream_id, key, exc
-            )
+            logger.warning("_run_concat: part silinemedi | stream_id=%s key=%s | %s", stream_id, key, exc)
 
     logger.info("_run_concat: stream_id=%s concat tamamlandı → %s", stream_id, concat_key)

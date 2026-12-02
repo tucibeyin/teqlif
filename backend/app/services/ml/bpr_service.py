@@ -16,6 +16,7 @@ Depolama:
   Redis: bpr:rec:{user_id}  →  JSON [listing_id, ...]  TTL=7 gün
 Eğitim: Cumartesi 03:00 (haftalık)
 """
+
 from __future__ import annotations
 
 import json
@@ -33,27 +34,27 @@ logger = logging.getLogger(__name__)
 _MODEL_DIR = Path(__file__).resolve().parents[3] / ".model_cache"
 _MODEL_PATH = _MODEL_DIR / "bpr_model.pkl"
 
-_model_data: Optional[dict] = None
+_model_data: dict | None = None
 _model_lock = threading.Lock()
 
 _REDIS_PREFIX = "bpr:rec:"
-_REDIS_TTL    = 7 * 86400
-_LOCK_KEY     = "lock:ml:train_bpr"
-_LOCK_TTL     = 14_400     # 4 saat — BPR 50 iterasyon, uzun sürebilir
+_REDIS_TTL = 7 * 86400
+_LOCK_KEY = "lock:ml:train_bpr"
+_LOCK_TTL = 14_400  # 4 saat — BPR 50 iterasyon, uzun sürebilir
 
 _WEIGHTS: dict[str, float] = {
     "listing_offer_submit": 10.0,
-    "listing_chat_open":    6.0,
-    "listing_favorite":     5.0,
-    "listing_share":        4.0,
-    "listing_like":         3.0,
-    "detail_dwell":         2.0,
-    "listing_view":         1.0,
-    "listing_impression":   0.3,
+    "listing_chat_open": 6.0,
+    "listing_favorite": 5.0,
+    "listing_share": 4.0,
+    "listing_like": 3.0,
+    "detail_dwell": 2.0,
+    "listing_view": 1.0,
+    "listing_impression": 0.3,
 }
 
 
-def _load_model() -> Optional[dict]:
+def _load_model() -> dict | None:
     global _model_data
     if _model_data is not None:
         return _model_data
@@ -66,7 +67,8 @@ def _load_model() -> Optional[dict]:
                     _model_data = pickle.load(f)
                 logger.info(
                     "[BPR] Model yüklendi | users=%d items=%d",
-                    _model_data["n_users"], _model_data["n_items"],
+                    _model_data["n_users"],
+                    _model_data["n_items"],
                 )
             except Exception as exc:
                 logger.warning("[BPR] Model yüklenemedi: %s", exc)
@@ -77,6 +79,7 @@ async def get_bpr_recommendations(user_id: int) -> list[int]:
     """Redis'ten kullanıcının BPR önerilerini döndürür."""
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         raw = await redis.get(f"{_REDIS_PREFIX}{user_id}")
         if raw:
@@ -94,6 +97,7 @@ async def _cache_all_recommendations(
 ) -> int:
     """Tüm kullanıcıların önerilerini toplu Redis pipeline ile yazar."""
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
 
     user_factors = model.user_factors  # (n_users, factors)
@@ -106,8 +110,8 @@ async def _cache_all_recommendations(
     for start in range(0, n_users, batch_size):
         end = min(start + batch_size, n_users)
         u_indices = list(range(start, end))
-        u_vecs = user_factors[u_indices]        # (batch, factors)
-        scores = u_vecs @ item_factors.T        # (batch, n_items)
+        u_vecs = user_factors[u_indices]  # (batch, factors)
+        scores = u_vecs @ item_factors.T  # (batch, n_items)
 
         pipe = redis.pipeline()
         for local_i, u_idx in enumerate(u_indices):
@@ -131,6 +135,7 @@ async def train_bpr(db_session) -> int:
     Başarılıysa önbelleği günceller ve cached kullanıcı sayısını döndürür.
     """
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     if not await redis.set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL):
         logger.info("[BPR] Kilit alınamadı — başka bir eğitim çalışıyor, atlandı")
@@ -143,11 +148,12 @@ async def train_bpr(db_session) -> int:
 
 async def _train_bpr_impl(db_session) -> int:
     """BPR eğitim uygulaması — kilidi alan train_bpr tarafından çağrılır."""
-    from sqlalchemy import text
     from implicit.bpr import BayesianPersonalizedRanking
+    from sqlalchemy import text
 
     try:
-        rows = await db_session.execute(text("""
+        rows = await db_session.execute(
+            text("""
             SELECT user_id, item_id, interaction_type, COUNT(*) AS cnt
             FROM user_interactions
             WHERE interaction_type = ANY(ARRAY[
@@ -172,7 +178,8 @@ async def _train_bpr_impl(db_session) -> int:
             END) >= 1.0
             ORDER BY MAX(created_at) DESC
             LIMIT 1000000
-        """))
+        """)
+        )
         interactions = rows.fetchall()
     except Exception as exc:
         logger.error("[BPR] Veri çekilemedi: %s", exc)

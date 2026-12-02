@@ -1,4 +1,5 @@
-from sqlalchemy import select, func, or_, and_
+from sqlalchemy import and_, func, or_, select
+
 from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
 from app.models.message_thread import MessageThread
@@ -24,9 +25,7 @@ class ListMessageRequestsQuery:
 
         other_ids = [t.user_b_id if t.user_a_id == uid else t.user_a_id for t in threads]
 
-        users_result = await self.uow.session.execute(
-            select(User).where(User.id.in_(other_ids))
-        )
+        users_result = await self.uow.session.execute(select(User).where(User.id.in_(other_ids)))
         users_map = {u.id: u for u in users_result.scalars().all()}
 
         # Latest message + unread count per thread

@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import math
 from datetime import datetime, timezone
 
@@ -13,14 +14,14 @@ logger = get_logger(__name__)
 
 # gift_name → maliyet (teqlik); 8 katman
 GIFT_COSTS: dict[str, int] = {
-    "clap":          1,
-    "tea":           5,
-    "fire":          10,
-    "diamond":       50,
-    "crown":         100,
+    "clap": 1,
+    "tea": 5,
+    "fire": 10,
+    "diamond": 50,
+    "crown": 100,
     "golden_hammer": 250,
-    "rocket":        500,
-    "trophy":        1000,
+    "rocket": 500,
+    "trophy": 1000,
 }
 
 
@@ -65,10 +66,7 @@ class SendGiftCommand:
 
         # ── Yayın doğrulaması — canlı yayın ve host kontrolü ──────────────────
         stream_row = await self._session.execute(
-            text(
-                "SELECT id, host_id FROM live_streams "
-                "WHERE id = :sid AND is_live = TRUE AND status = 'live'"
-            ),
+            text("SELECT id, host_id FROM live_streams WHERE id = :sid AND is_live = TRUE AND status = 'live'"),
             {"sid": stream_id},
         )
         stream = stream_row.fetchone()
@@ -79,13 +77,13 @@ class SendGiftCommand:
 
         # ── Kazanç hesabı ──────────────────────────────────────────────────────
         # Tier'a göre host payı: tier.py COMMISSION_RATE tek kaynak.
-        host_share_pct  = int(commission_rate(receiver_type) * 100)
-        earned_teqlik   = math.floor(cost * host_share_pct / 100)  # INTEGER
+        host_share_pct = int(commission_rate(receiver_type) * 100)
+        earned_teqlik = math.floor(cost * host_share_pct / 100)  # INTEGER
         platform_teqlik = cost - earned_teqlik
 
         # ── Deterministik kilit sırası (deadlock önleme) ───────────────────────
         # LEAST(sender, host) önce kilitlenir; aynı sıra her zaman aynı yönde.
-        first_id  = min(sender_id, receiver_id)
+        first_id = min(sender_id, receiver_id)
         second_id = max(sender_id, receiver_id)
 
         await self._session.execute(
@@ -187,10 +185,7 @@ class SendGiftCommand:
 
         # 3. Sistem (id=0): +platform_teqlik — teqlik_balance atomik olarak güncellenir
         sys_bal_row = await self._session.execute(
-            text(
-                "UPDATE users SET teqlik_balance = teqlik_balance + :delta "
-                "WHERE id = 0 RETURNING teqlik_balance"
-            ),
+            text("UPDATE users SET teqlik_balance = teqlik_balance + :delta WHERE id = 0 RETURNING teqlik_balance"),
             {"delta": platform_teqlik},
         )
         sys_row = sys_bal_row.fetchone()
@@ -220,7 +215,12 @@ class SendGiftCommand:
 
         logger.info(
             "[SendGift] Başarılı | sender=%s receiver=%s gift=%s cost=%s earned=%s platform=%s",
-            sender_id, receiver_id, gift_name, cost, earned_teqlik, platform_teqlik,
+            sender_id,
+            receiver_id,
+            gift_name,
+            cost,
+            earned_teqlik,
+            platform_teqlik,
         )
 
         return {
@@ -239,6 +239,7 @@ class SendGiftCommand:
         """Redis Token Bucket 2/sn — Fail-Safe (Redis çökerse DB atomik kontrole düşer)."""
         try:
             from app.utils.redis_client import get_redis
+
             redis = await get_redis()
             key = f"rate:gift:{sender_id}"
             count = await redis.incr(key)
@@ -246,10 +247,12 @@ class SendGiftCommand:
                 await redis.expire(key, 1)
             if count > 2:
                 from app.core.exceptions import TooManyRequestsException
+
                 raise TooManyRequestsException(code="GIFT_RATE_LIMIT")
         except Exception as exc:
             # TooManyRequestsException'ı yeniden fırlat
             from app.core.exceptions import TooManyRequestsException
+
             if isinstance(exc, TooManyRequestsException):
                 raise
             # Redis bağlantı hatası → Fail-Safe: DB atomik kontrole devam

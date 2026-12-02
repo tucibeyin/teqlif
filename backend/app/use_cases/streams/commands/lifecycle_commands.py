@@ -1,13 +1,14 @@
 import json
 
-from sqlalchemy import select
 from fastapi import BackgroundTasks
+from sqlalchemy import select
+
+from app.core.exceptions import DatabaseException, NotFoundException
+from app.core.logger import capture_exception, get_logger
 from app.core.uow import AbstractUnitOfWork
-from app.core.exceptions import NotFoundException, DatabaseException
-from app.models.stream import LiveStream
 from app.models.enums import StreamStatus
+from app.models.stream import LiveStream
 from app.models.user import User
-from app.core.logger import get_logger, capture_exception
 
 logger = get_logger(__name__)
 
@@ -23,17 +24,21 @@ async def _publish_recording_event(
     """Agent'a kayıt başlat sinyali gönderir (fire-and-forget)."""
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
-        payload = json.dumps({
-            "stream_id": stream_id,
-            "room_name": room_name,
-            "host_id": host_id,
-            "source_node_id": source_node_id,
-        })
+        payload = json.dumps(
+            {
+                "stream_id": stream_id,
+                "room_name": room_name,
+                "host_id": host_id,
+                "source_node_id": source_node_id,
+            }
+        )
         await redis.publish(_RECORDING_CHANNEL, payload)
         logger.info("[STREAMS] Recording eventi yayınlandı | stream_id=%d", stream_id)
     except Exception as exc:
         logger.warning("[STREAMS] Recording eventi yayınlanamadı | stream_id=%d | %s", stream_id, exc)
+
 
 class ConfirmLiveCommand:
     def __init__(self, uow: AbstractUnitOfWork):
@@ -59,6 +64,7 @@ class ConfirmLiveCommand:
             except Exception as exc:
                 try:
                     from app.use_cases.streams.stream_utils import delete_livekit_room
+
                     await delete_livekit_room(stream.room_name)
                     await self.uow.session.delete(stream)
                     await self.uow.session.commit()
@@ -69,6 +75,7 @@ class ConfirmLiveCommand:
         # is_live Redis cache — kalp yolundaki Postgres SELECT'i kaldırır
         try:
             from app.utils.redis_client import get_redis
+
             _redis = await get_redis()
             await _redis.set(f"stream:is_live:{stream.id}", "1", ex=12 * 3600)
         except Exception:
@@ -77,18 +84,20 @@ class ConfirmLiveCommand:
         # Host meşgul presence — yayın sırasında gelen aramaları CallPolicy engeller
         try:
             from app.services.call_presence import set_presence
+
             await set_presence(stream.host_id, "live_streaming", stream.id, [])
         except Exception as _exc:
             logger.warning("[STREAMS] call_presence set hatası | stream_id=%s | %s", stream.id, _exc)
 
         from app.use_cases.streams.stream_utils import notify_followers_task
-        background_tasks.add_task(
-            notify_followers_task,
-            user.id, user.username, stream.title, stream.id
-        )
+
+        background_tasks.add_task(notify_followers_task, user.id, user.username, stream.title, stream.id)
         background_tasks.add_task(
             _publish_recording_event,
-            stream.id, stream.room_name, stream.host_id, stream.source_node_id,
+            stream.id,
+            stream.room_name,
+            stream.host_id,
+            stream.source_node_id,
         )
         logger.info("[STREAMS] Yayın yayına alındı ve bildirimler tetiklendi | stream_id=%s", stream_id)
         return {"message": "Yayın canlıya alındı"}
@@ -112,6 +121,7 @@ class CancelPendingStreamCommand:
                 raise NotFoundException(code="PENDING_STREAM_NOT_FOUND")
 
             from app.use_cases.streams.stream_utils import delete_livekit_room
+
             await delete_livekit_room(stream.room_name)
 
             await self.uow.session.delete(stream)

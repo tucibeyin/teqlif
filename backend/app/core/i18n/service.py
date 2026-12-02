@@ -61,7 +61,8 @@ class I18nService:
             # seconds_remaining → readable_time dönüşümü burada
             if "seconds_remaining" in kwargs and "readable_time" not in kwargs:
                 kwargs["readable_time"] = cls.format_duration(
-                    int(kwargs.pop("seconds_remaining")), lang  # type: ignore[arg-type]
+                    int(kwargs.pop("seconds_remaining")),
+                    lang,  # type: ignore[arg-type]
                 )
             try:
                 return template.format(**kwargs)

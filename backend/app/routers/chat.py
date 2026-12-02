@@ -9,55 +9,57 @@ Geriye dönük uyumluluk re-exportları:
   _publish_chat, chat_pubsub_listener, moderation_pubsub_listener
   → stream_service.py ve main.py bu isimleri buradan import eder.
 """
+
 import asyncio
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from sqlalchemy import select, func, text as sql_text
+from sqlalchemy import func, select
+from sqlalchemy import text as sql_text
 
-from app.models.enums import UserStatus
 from app.constants import ws_types as WS
-from app.core.defender import register_ws_session, release_ws_session, MAX_CONCURRENT_SESSIONS
-from app.core.logger import get_logger
+from app.core.defender import MAX_CONCURRENT_SESSIONS, register_ws_session, release_ws_session
 from app.core.log_context import user_id_var
-from app.core.ws_manager import ws_manager, safe_send_json
+from app.core.logger import get_logger
+from app.core.ws_manager import safe_send_json, ws_manager
 from app.database import AsyncSessionLocal
-from app.models.user import User
-from app.models.stream import LiveStream
-from app.models.purchase import Purchase
-from app.use_cases.chat.chat_utils import (
-    publish_chat,
-    chat_pubsub_listener,        # noqa: F401 — main.py bu ismi buradan import eder
-    moderation_pubsub_listener,  # noqa: F401 — main.py bu ismi buradan import eder
-)
-from app.use_cases.chat.commands.chat_commands import ChatCommands, _SYSTEM_JOIN_THRESHOLD
 from app.models.block import UserBlock
+from app.models.enums import UserStatus
+from app.models.purchase import Purchase
+from app.models.stream import LiveStream
+from app.models.user import User
 from app.services.moderation_service import kick_key, mute_key
-from app.utils.auth import decode_token, _decode_token_version
-from app.utils.redis_client import get_redis
 from app.services.subscription.tier import has_subscription
+from app.use_cases.chat.chat_utils import (
+    chat_pubsub_listener,
+    moderation_pubsub_listener,
+    publish_chat,
+)
+from app.use_cases.chat.commands.chat_commands import _SYSTEM_JOIN_THRESHOLD, ChatCommands
+from app.utils.auth import _decode_token_version, decode_token
+from app.utils.redis_client import get_redis
 
 # ── WebSocket sabitleri ───────────────────────────────────────────────────────
-_WS_AUTH_TIMEOUT_SECS    = 5.0   # ilk auth mesajı için bekleme süresi
+_WS_AUTH_TIMEOUT_SECS = 5.0  # ilk auth mesajı için bekleme süresi
 _WS_RECEIVE_TIMEOUT_SECS = 40.0  # ping timeout — istemciden max bekleme
-_MAX_MESSAGE_CHARS       = 500   # chat mesajı max karakter
-_MAX_PIN_CHARS           = 200   # host pin max karakter
-_PIN_TTL_SECS            = 86_400  # Redis'te pin saklama süresi (24 saat)
+_MAX_MESSAGE_CHARS = 500  # chat mesajı max karakter
+_MAX_PIN_CHARS = 200  # host pin max karakter
+_PIN_TTL_SECS = 86_400  # Redis'te pin saklama süresi (24 saat)
 
 # ── WebSocket kapatma kodları ────────────────────────────────────────────────
-_WS_CODE_UNAUTHORIZED    = 4001  # geçersiz token veya aktif olmayan kullanıcı
-_WS_CODE_KICKED          = 4003  # yayından atılmış kullanıcı
-_WS_CODE_SESSION_LIMIT   = 4008  # eş zamanlı oturum limiti aşıldı
-_WS_CODE_SERVER_ERROR    = 1011  # beklenmeyen sunucu hatası
+_WS_CODE_UNAUTHORIZED = 4001  # geçersiz token veya aktif olmayan kullanıcı
+_WS_CODE_KICKED = 4003  # yayından atılmış kullanıcı
+_WS_CODE_SESSION_LIMIT = 4008  # eş zamanlı oturum limiti aşıldı
+_WS_CODE_SERVER_ERROR = 1011  # beklenmeyen sunucu hatası
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 # ── Balina Radarı ─────────────────────────────────────────────────────────────
-_WHALE_THRESHOLD_TL  = 5_000.0   # Son 30 gün harcama eşiği
+_WHALE_THRESHOLD_TL = 5_000.0  # Son 30 gün harcama eşiği
 _WHALE_LOOKBACK_DAYS = 30
-_WHALE_CACHE_TTL     = 3_600     # Aynı (kullanıcı, yayın) için tekrar uyarı engeli (saniye)
+_WHALE_CACHE_TTL = 3_600  # Aynı (kullanıcı, yayın) için tekrar uyarı engeli (saniye)
 
 
 async def _check_whale_status(
@@ -81,7 +83,7 @@ async def _check_whale_status(
         pass  # Redis yoksa devam et, duplicate gönderim kabul edilebilir
 
     try:
-        cutoff = datetime.now(timezone.utc) - timedelta(days=_WHALE_LOOKBACK_DAYS)
+        cutoff = datetime.now(UTC) - timedelta(days=_WHALE_LOOKBACK_DAYS)
         async with AsyncSessionLocal() as db:
             host_row = await db.execute(select(User.user_type).where(User.id == host_id))
             host_type = host_row.scalar_one_or_none()
@@ -101,14 +103,21 @@ async def _check_whale_status(
 
         tier = "VIP"
         host_topic = f"chat:{stream_id}:u{host_id}"
-        await ws_manager.publish("chat_broadcast", host_topic, {
-            "type": WS.WHALE_ALERT,
-            "username": username,
-            "tier": tier,
-        })
+        await ws_manager.publish(
+            "chat_broadcast",
+            host_topic,
+            {
+                "type": WS.WHALE_ALERT,
+                "username": username,
+                "tier": tier,
+            },
+        )
         logger.info(
             "[WHALE] Alert gönderildi | stream=%s user=%s tier=%s total=%.0f",
-            stream_id, username, tier, total,
+            stream_id,
+            username,
+            tier,
+            total,
         )
 
         try:
@@ -137,10 +146,16 @@ async def _handle_ws_message(
     msg_type = payload.get("type")
     if msg_type == WS.MESSAGE:
         await _handle_chat_message(
-            websocket=websocket, payload=payload, svc=svc,
-            stream_id=stream_id, user_id=user_id, username=username,
-            profile_image_url=profile_image_url, is_host=is_host,
-            host_id=host_id, room_name=room_name,
+            websocket=websocket,
+            payload=payload,
+            svc=svc,
+            stream_id=stream_id,
+            user_id=user_id,
+            username=username,
+            profile_image_url=profile_image_url,
+            is_host=is_host,
+            host_id=host_id,
+            room_name=room_name,
         )
     elif msg_type == WS.HOST_PIN and is_host:
         await _handle_host_pin(stream_id=stream_id, payload=payload, username=username)
@@ -172,16 +187,22 @@ async def _handle_chat_message(
         content=content,
     )
     if result is None:
-        await safe_send_json(websocket, {
-            "type": "error",
-            "code": "muted",
-        })
+        await safe_send_json(
+            websocket,
+            {
+                "type": "error",
+                "code": "muted",
+            },
+        )
         return
     if result.get("is_rate_limited"):
-        await safe_send_json(websocket, {
-            "type": "error",
-            "code": "rate_limited",
-        })
+        await safe_send_json(
+            websocket,
+            {
+                "type": "error",
+                "code": "rate_limited",
+            },
+        )
         return
     if result.get("is_hidden"):
         # Shadowban / küfür: mesajı sadece gönderene yolla (ghost)
@@ -191,6 +212,7 @@ async def _handle_chat_message(
     # ── Chat hızı sayacı (SwipeLive momentum için) ────────────────────────────
     try:
         from app.utils.redis_client import get_redis
+
         _redis = await get_redis()
         _tick_key = f"stream:chat_tick:{stream_id}"
         await _redis.incr(_tick_key)
@@ -206,26 +228,33 @@ async def _handle_chat_message(
     if delta != 0:
         viewer_count = ws_manager.subscriber_count(f"chat:{stream_id}")
         new_score = await hype_manager.add_delta(
-            stream_id, delta,
+            stream_id,
+            delta,
             user_id=user_id,
             viewer_count=max(1, viewer_count),
         )
         try:
-            await publish_chat(stream_id, {
-                "type": WS.HYPE_UPDATE,
-                "score": round(new_score),
-            })
+            await publish_chat(
+                stream_id,
+                {
+                    "type": WS.HYPE_UPDATE,
+                    "score": round(new_score),
+                },
+            )
         except Exception as exc:
             logger.warning("[Hype] Broadcast başarısız | stream=%s | %s", stream_id, exc)
 
         # Auto-Highlight: oda için ilk kez 90 barajı geçildiyse 15s video çek
         if room_name and host_id and await hype_manager.should_highlight(stream_id, new_score):
             from app.core.task_queue import get_pool
+
             _pool = get_pool()
             if _pool:
                 await _pool.enqueue_job(
                     "capture_hype_highlight",
-                    room_name, stream_id, host_id,
+                    room_name,
+                    stream_id,
+                    host_id,
                     _queue_name="video",
                     _job_id=f"highlight:{stream_id}",
                 )
@@ -238,9 +267,13 @@ async def _handle_chat_message(
             await hype_manager.mark_alerted(stream_id)
             host_topic = f"chat:{stream_id}:u{host_id}"
             try:
-                await ws_manager.publish("chat_broadcast", host_topic, {
-                    "type": WS.HYPE_ALERT,
-                })
+                await ws_manager.publish(
+                    "chat_broadcast",
+                    host_topic,
+                    {
+                        "type": WS.HYPE_ALERT,
+                    },
+                )
             except Exception as exc:
                 logger.warning("[Hype] Host alert gönderilemedi | stream=%s | %s", stream_id, exc)
 
@@ -260,15 +293,19 @@ async def _handle_host_pin(*, stream_id: int, payload: dict, username: str) -> N
             await redis.delete(pin_key)
     except Exception as exc:
         logger.warning("[CHAT WS] Pin Redis yazma hatası | %s", exc)
-    await publish_chat(stream_id, {
-        "type": WS.HOST_PIN,
-        "content": pin_content,
-        "username": username,
-    })
+    await publish_chat(
+        stream_id,
+        {
+            "type": WS.HOST_PIN,
+            "content": pin_content,
+            "username": username,
+        },
+    )
+
 
 # Geriye dönük uyumluluk: streams.py / stream_service.py gibi modüller
 # `from app.routers.chat import _publish_chat` şeklinde import edebilir.
-_publish_chat = publish_chat  # noqa: F401
+_publish_chat = publish_chat
 
 
 # ── WebSocket endpoint ────────────────────────────────────────────────────────
@@ -280,19 +317,21 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
     except Exception as exc:
         logger.error(
             "[CHAT WS] accept() başarısız | stream_id=%s | %s",
-            stream_id, exc, exc_info=True,
+            stream_id,
+            exc,
+            exc_info=True,
         )
         return
 
-# ── 2. İlk mesajdan token al (5s timeout) ────────────────────────────────
+    # ── 2. İlk mesajdan token al (5s timeout) ────────────────────────────────
     try:
         raw = await asyncio.wait_for(websocket.receive_json(), timeout=_WS_AUTH_TIMEOUT_SECS)
         token = raw.get("token", "") if isinstance(raw, dict) else ""
     except WebSocketDisconnect:
-        # İstemci (kullanıcı) bağlantıyı zaten kopardı. 
+        # İstemci (kullanıcı) bağlantıyı zaten kopardı.
         # Kapatılacak bir socket kalmadığı için sessizce çık.
         return
-    except (asyncio.TimeoutError, Exception):
+    except (TimeoutError, Exception):
         # 5 saniye dolduysa veya başka bir hata olduysa bağlantıyı BİZ kapatıyoruz.
         try:
             await websocket.close(code=_WS_CODE_UNAUTHORIZED)
@@ -332,7 +371,9 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
                 _cached_tv = _ud.get("token_version")
                 if _cached_status == UserStatus.ACTIVE and _cached_tv is not None:
                     if _decode_token_version(token) != _cached_tv:
-                        logger.warning("[CHAT WS] Geçersiz token_version (cache) | user_id=%s stream_id=%s", user_id, stream_id)
+                        logger.warning(
+                            "[CHAT WS] Geçersiz token_version (cache) | user_id=%s stream_id=%s", user_id, stream_id
+                        )
                         await websocket.close(code=_WS_CODE_UNAUTHORIZED)
                         return
                     username = _ud.get("username")
@@ -359,9 +400,7 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
                 username = user.username
                 profile_image_url = user.profile_image_thumb_url or user.profile_image_url
 
-            stream_result = await db.execute(
-                select(LiveStream).where(LiveStream.id == stream_id)
-            )
+            stream_result = await db.execute(select(LiveStream).where(LiveStream.id == stream_id))
             stream = stream_result.scalar_one_or_none()
             if stream:
                 if not stream.is_live:
@@ -378,10 +417,12 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
             # Bilateral block → auto-mute, aynı DB oturumunda (ikinci bağlantı yok)
             if not is_host and host_id:
                 block = await db.scalar(
-                    select(UserBlock).where(
+                    select(UserBlock)
+                    .where(
                         (UserBlock.blocker_id == host_id) & (UserBlock.blocked_id == user_id)
                         | (UserBlock.blocker_id == user_id) & (UserBlock.blocked_id == host_id)
-                    ).limit(1)
+                    )
+                    .limit(1)
                 )
                 if block:
                     try:
@@ -391,18 +432,25 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
                         await _mrc.expire(_mk, 86400)  # TTL: yayın bitince otomatik temizlenir
                         logger.info(
                             "[CHAT WS] Auto-mute uygulandı | stream_id=%s user_id=%s host_id=%s",
-                            stream_id, user_id, host_id,
+                            stream_id,
+                            user_id,
+                            host_id,
                         )
                     except Exception as exc:
                         logger.warning(
                             "[CHAT WS] Auto-mute Redis yazma başarısız | stream_id=%s user_id=%s | %s",
-                            stream_id, user_id, exc,
+                            stream_id,
+                            user_id,
+                            exc,
                         )
 
     except Exception as exc:
         logger.error(
             "[CHAT WS] DB doğrulama hatası | stream_id=%s user_id=%s | %s",
-            stream_id, user_id, exc, exc_info=True,
+            stream_id,
+            user_id,
+            exc,
+            exc_info=True,
         )
         try:
             await websocket.close(code=_WS_CODE_SERVER_ERROR)
@@ -418,13 +466,16 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
                 await websocket.close(code=_WS_CODE_KICKED)
                 logger.info(
                     "[CHAT WS] Kicklenen kullanıcı engellendi | stream_id=%s user_id=%s",
-                    stream_id, user_id,
+                    stream_id,
+                    user_id,
                 )
                 return
         except Exception as exc:
             logger.warning(
                 "[CHAT WS] Kick Redis kontrolü başarısız | stream_id=%s user_id=%s | %s",
-                stream_id, user_id, exc,
+                stream_id,
+                user_id,
+                exc,
             )
 
     # ── 5. Token klonlama / eş zamanlı oturum koruması ──────────────────────
@@ -433,9 +484,11 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
         await release_ws_session(user_id)
         await websocket.close(code=_WS_CODE_SESSION_LIMIT)
         logger.warning(
-            "[CHAT WS] Eş zamanlı oturum limiti aşıldı | stream_id=%s user_id=%s | "
-            "count=%s limit=%s",
-            stream_id, user_id, session_count, MAX_CONCURRENT_SESSIONS,
+            "[CHAT WS] Eş zamanlı oturum limiti aşıldı | stream_id=%s user_id=%s | count=%s limit=%s",
+            stream_id,
+            user_id,
+            session_count,
+            MAX_CONCURRENT_SESSIONS,
         )
         return
 
@@ -446,7 +499,9 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
     ws_manager.connect(websocket, user_topic)
     logger.info(
         "[CHAT WS] BAĞLANDI | stream_id=%s user_id=%s | oda_abonesi=%s",
-        stream_id, user_id, ws_manager.subscriber_count(chat_topic),
+        stream_id,
+        user_id,
+        ws_manager.subscriber_count(chat_topic),
     )
 
     svc = ChatCommands()
@@ -459,23 +514,20 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
             if current_viewer_count < _SYSTEM_JOIN_THRESHOLD:
                 await publish_chat(stream_id, {"type": WS.SYSTEM_JOIN, "username": username})
             if host_id:
-                asyncio.create_task(
-                    _check_whale_status(user_id, username, stream_id, host_id)
-                )
+                asyncio.create_task(_check_whale_status(user_id, username, stream_id, host_id))
 
         # ── 8. Geçmiş mesajlar, mevcut izleyici sayısı ve mod durumu ─────────
         try:
             history_raw = await svc.load_history(stream_id)
             # Ghost mesajları filtrele: is_hidden=True olanları sadece kendi sahibi görür
-            history = [
-                m for m in history_raw
-                if not m.get("is_hidden") or m.get("username") == username
-            ]
+            history = [m for m in history_raw if not m.get("is_hidden") or m.get("username") == username]
             if history:
                 await safe_send_json(websocket, {"type": WS.HISTORY, "messages": history})
 
             if room_name:
-                count = current_viewer_count if current_viewer_count is not None else await svc.get_viewer_count(stream_id)
+                count = (
+                    current_viewer_count if current_viewer_count is not None else await svc.get_viewer_count(stream_id)
+                )
                 await safe_send_json(websocket, {"type": WS.VIEWER_COUNT, "count": count})
 
             if not is_host:
@@ -484,7 +536,8 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
                     await safe_send_json(websocket, {"type": WS.MOD_STATUS, "is_mod": True})
                     logger.info(
                         "[CHAT WS] Moderatör bağlandı — mod_status gönderildi | stream_id=%s user_id=%s",
-                        stream_id, user_id,
+                        stream_id,
+                        user_id,
                     )
 
             # Aktif pin varsa yeni bağlanana gönder
@@ -500,12 +553,13 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
         except Exception as exc:
             logger.warning(
                 "[CHAT WS] Geçmiş/sayaç/mod_status gönderilemedi | stream_id=%s | %s",
-                stream_id, exc,
+                stream_id,
+                exc,
             )
 
         # ── 9. Mesaj döngüsü (Gateway üzerinden) ─────────────────────────────
         from app.core.ws_gateway import ws_gateway as gateway
-        
+
         async def on_message(payload: dict):
             await _handle_ws_message(
                 websocket=websocket,
@@ -533,14 +587,18 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
     except Exception as exc:
         logger.warning(
             "[CHAT WS] BEKLENMEYEN HATA | stream_id=%s user_id=%s | %s",
-            stream_id, user_id, exc,
+            stream_id,
+            user_id,
+            exc,
         )
     finally:
         ws_manager.disconnect(websocket, chat_topic, user_topic)
         await release_ws_session(user_id)
         logger.info(
             "[CHAT WS] AYRILDI | stream_id=%s user_id=%s | oda_abonesi=%s",
-            stream_id, user_id, ws_manager.subscriber_count(chat_topic),
+            stream_id,
+            user_id,
+            ws_manager.subscriber_count(chat_topic),
         )
         if not is_host and room_name:
             await svc.remove_viewer(stream_id, room_name, username)

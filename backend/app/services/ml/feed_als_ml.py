@@ -15,6 +15,7 @@ Confidence ağırlıkları:
   bid_hesitation (user_events)       → 3.0  (fiyat yazdı ama göndermedi — güçlü sinyal)
   skip                               → 0.05  (negatif örnek, düşük ağırlık)
 """
+
 from __future__ import annotations
 
 import logging
@@ -32,14 +33,15 @@ logger = logging.getLogger(__name__)
 _USER_VEC_KEY = "feed:als:user_vec:{uid}"
 _ITEM_VEC_KEY = "feed:als:item_vec:{lid}"
 _SUBCAT_VEC_KEY = "feed:als:subcat_vec:{key}"  # key = "category|subcategory"
-_ALS_TTL        = 90_000   # 25 saat — günlük yeniden eğitimden önce bayatlamasın
-_MIN_ROWS       = 15       # Bu kadar satır yoksa eğitimi atla
-_PIPELINE_CHUNK = 1_000    # Redis buffer bloat önleme: pipeline başına max komut
-_LOCK_KEY       = "lock:ml:train_feed_als"
-_LOCK_TTL       = 10_800   # 3 saat — ALS eğitimi bu süreden uzun sürmez
+_ALS_TTL = 90_000  # 25 saat — günlük yeniden eğitimden önce bayatlamasın
+_MIN_ROWS = 15  # Bu kadar satır yoksa eğitimi atla
+_PIPELINE_CHUNK = 1_000  # Redis buffer bloat önleme: pipeline başına max komut
+_LOCK_KEY = "lock:ml:train_feed_als"
+_LOCK_TTL = 10_800  # 3 saat — ALS eğitimi bu süreden uzun sürmez
 
 
 # ── Public API ─────────────────────────────────────────────────────────────────
+
 
 async def get_als_scores(
     user_id: int,
@@ -55,6 +57,7 @@ async def get_als_scores(
         return {}
 
     from app.utils.redis_client import get_redis_binary
+
     redis = await get_redis_binary()
 
     user_bytes = await redis.get(_USER_VEC_KEY.format(uid=user_id))
@@ -109,6 +112,7 @@ async def train_feed_als(db_session=None) -> None:
         return
 
     from app.utils.redis_client import get_redis_binary as get_redis
+
     redis = await get_redis()
     if not await redis.set(_LOCK_KEY, b"1", nx=True, ex=_LOCK_TTL):
         logger.info("[FeedALS] Kilit alınamadı — başka bir eğitim çalışıyor, atlandı")
@@ -123,6 +127,7 @@ async def _train_feed_als_impl(db_session=None) -> None:
     """Feed ALS eğitim uygulaması — kilidi alan train_feed_als tarafından çağrılır."""
     import implicit
     import scipy.sparse as sp
+
     from app.database_clickhouse import get_clickhouse_client
     from app.utils.redis_client import get_redis_binary as get_redis
 
@@ -205,13 +210,7 @@ async def _train_feed_als_impl(db_session=None) -> None:
     data, row_idx, col_idx = [], [], []
     for uid, lid, clicks, long_dwells, short_dwells, skips in valid_rows:
         hesitations = hes_map.get((uid, lid), 0)
-        confidence = (
-            1.0 * clicks
-            + 1.2 * long_dwells
-            + 0.5 * short_dwells
-            + 3.0 * hesitations
-            + 0.05 * skips
-        )
+        confidence = 1.0 * clicks + 1.2 * long_dwells + 0.5 * short_dwells + 3.0 * hesitations + 0.05 * skips
         confidence = max(confidence, 0.01)
         data.append(confidence)
         row_idx.append(u2i[uid])
@@ -258,17 +257,22 @@ async def _train_feed_als_impl(db_session=None) -> None:
 
     logger.info(
         "[FeedALS] Eğitim tamamlandı | users=%d listings=%d factors=%d",
-        n_users, n_items, factors,
+        n_users,
+        n_items,
+        factors,
     )
 
     # Subcategory centroid vektörleri — cold-start ilanlar için
     if db_session is not None:
         try:
             from sqlalchemy import text as _text
-            sc_rows = await db_session.execute(_text(
-                "SELECT id, category, subcategory FROM listings "
-                "WHERE id = ANY(:ids) AND subcategory IS NOT NULL"
-            ), {"ids": list(l2i.keys())})
+
+            sc_rows = await db_session.execute(
+                _text(
+                    "SELECT id, category, subcategory FROM listings WHERE id = ANY(:ids) AND subcategory IS NOT NULL"
+                ),
+                {"ids": list(l2i.keys())},
+            )
             subcat_map: dict[str, list[np.ndarray]] = {}
             itf_arr = np.asarray(model.item_factors, dtype=np.float32)
             for lid, cat, subcat in sc_rows.all():

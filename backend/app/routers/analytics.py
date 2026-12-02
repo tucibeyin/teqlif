@@ -1,35 +1,45 @@
+import asyncio
 import json
 import logging
 import math
-import asyncio
-from datetime import datetime as _dt, timedelta as _td
-from fastapi import APIRouter, Depends, Request, BackgroundTasks, Query
-from pydantic import BaseModel, Field
-from sqlalchemy import select, func, text as sql_text
-from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Any, Dict, Optional, List
+from datetime import UTC
+from datetime import datetime as _dt
+from datetime import timedelta as _td
+from typing import Any, Dict, List, Optional
 
-from app.models.enums import ListingStatus
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy import text as sql_text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import (
+    AppException,
+    ForbiddenException,
+    InsufficientFundsException,
+    NotFoundException,
+    ServiceException,
+)
 from app.database import get_db
+from app.database_clickhouse import get_buffered_user_event_stats, get_clickhouse_client
+from app.models.ad_campaign import AdCampaign
 from app.models.analytics import AnalyticsEvent
 from app.models.auction import Auction
+from app.models.enums import ListingStatus
 from app.models.listing import Listing
+from app.models.market_index import ExchangeRates
 from app.models.purchase import Purchase
 from app.models.stream import LiveStream
 from app.models.teqlik_transaction import TeqlikTransaction
 from app.models.user import User
 from app.schemas.analytics import AnalyticsEventCreate, FeedEventBatch, SearchEventCreate
-from app.utils.auth import decode_token, get_current_user, invalidate_user_session_cache
-from app.utils.redis_client import get_redis
-from app.core.exceptions import AppException, InsufficientFundsException, ServiceException, ForbiddenException, NotFoundException
 from app.services import credit_service
 from app.services.credit_service import CreditFeature
-from app.services.subscription.tier import has_subscription
-from app.database_clickhouse import get_clickhouse_client, get_buffered_user_event_stats
-from app.models.market_index import ExchangeRates
-from app.models.ad_campaign import AdCampaign
 from app.services.ml.ner_service import extract_ner
+from app.services.subscription.tier import has_subscription
+from app.utils.auth import decode_token, get_current_user, invalidate_user_session_cache
 from app.utils.i18n import _get_t, get_locale
+from app.utils.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
@@ -41,9 +51,10 @@ class InteractionPayload(BaseModel):
     item_id: int
     item_type: str = Field(max_length=20)
     interaction_type: str = Field(max_length=30)
-    duration_seconds: Optional[float] = None
-    price_point: Optional[float] = None
-    metadata: Optional[Dict[str, Any]] = None
+    duration_seconds: float | None = None
+    price_point: float | None = None
+    metadata: dict[str, Any] | None = None
+
 
 async def _is_analytics_opted_out(user_id: int | None, db: AsyncSession | None = None) -> bool:
     """Kullanıcı analytics opt-out'u etkinleştirdiyse True döner. Redis cache önce kontrol edilir."""
@@ -69,6 +80,7 @@ async def _is_analytics_opted_out(user_id: int | None, db: AsyncSession | None =
 
 async def _save_event_async(data: AnalyticsEventCreate, user_id: int | None, ip_address: str | None):
     from app.database import AsyncSessionLocal
+
     try:
         async with AsyncSessionLocal() as session:
             event = AnalyticsEvent(
@@ -87,12 +99,10 @@ async def _save_event_async(data: AnalyticsEventCreate, user_id: int | None, ip_
     except Exception as exc:
         logger.error("[ANALYTICS] Error saving event: %s", exc)
 
+
 @router.post("/track", status_code=202)
 async def track_event(
-    data: AnalyticsEventCreate,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db)
+    data: AnalyticsEventCreate, request: Request, background_tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)
 ):
     """
     Receives tracking events from web or mobile clients.
@@ -110,6 +120,7 @@ async def track_event(
 
     # Extract and mask IP address (KVKK: son oktet sıfırlanır)
     from app.core.ip_utils import mask_ip
+
     forwarded = request.headers.get("X-Forwarded-For")
     if forwarded:
         ip_address = mask_ip(forwarded.split(",")[0].strip())
@@ -126,7 +137,7 @@ async def track_event(
 
 
 class InteractionBatchPayload(BaseModel):
-    events: List[InteractionPayload] = Field(max_length=50)
+    events: list[InteractionPayload] = Field(max_length=50)
 
 
 @router.post("/interactions/batch", status_code=202)
@@ -154,19 +165,22 @@ async def track_interactions_batch(
         return {"status": "opted_out"}
 
     from datetime import datetime, timezone
-    now = datetime.now(timezone.utc).isoformat()
+
+    now = datetime.now(UTC).isoformat()
     records = [
-        json.dumps({
-            "user_id": user_id,
-            "item_id": e.item_id,
-            "item_type": e.item_type,
-            "interaction_type": e.interaction_type,
-            "duration_seconds": e.duration_seconds,
-            "price_point": e.price_point,
-            "metadata": e.metadata,
-            "subcategory": getattr(e, "subcategory", "") or "",
-            "timestamp": now,
-        })
+        json.dumps(
+            {
+                "user_id": user_id,
+                "item_id": e.item_id,
+                "item_type": e.item_type,
+                "interaction_type": e.interaction_type,
+                "duration_seconds": e.duration_seconds,
+                "price_point": e.price_point,
+                "metadata": e.metadata,
+                "subcategory": getattr(e, "subcategory", "") or "",
+                "timestamp": now,
+            }
+        )
         for e in batch.events
     ]
 
@@ -202,6 +216,7 @@ async def track_interaction(
         return {"status": "opted_out"}
 
     from datetime import datetime, timezone
+
     record = {
         "user_id": user_id,
         "item_id": payload.item_id,
@@ -211,7 +226,7 @@ async def track_interaction(
         "price_point": payload.price_point,
         "metadata": payload.metadata,
         "subcategory": getattr(payload, "subcategory", "") or "",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
 
     try:
@@ -227,7 +242,9 @@ async def track_interaction(
             if count in {3, 5, 10, 20}:
                 try:
                     from arq import create_pool
+
                     from app.worker import WorkerSettings
+
                     pool = await create_pool(WorkerSettings.redis_settings)
                     # Interaction queue'yu hemen flush et, ardından embedding hesapla
                     await pool.enqueue_job("flush_interactions_to_db")
@@ -260,6 +277,7 @@ async def track_interaction(
                     await redis.expire(spike_key, 86400)  # 24h TTL
                 if spike_count == 3:
                     from app.core.task_queue import get_pool as _get_pool
+
                     _pool = _get_pool()
                     if _pool:
                         await _pool.enqueue_job(
@@ -279,6 +297,7 @@ async def track_interaction(
 
 
 # ── Satıcı Yayın Raporu ───────────────────────────────────────────────────────
+
 
 def _build_recommendation(avg_budget: float | None, hesitation_count: int, unique_users: int, t: dict) -> str:
     """
@@ -332,6 +351,7 @@ async def get_seller_report(
         _sr_cached = await _sr_redis.get(_sr_cache_key)
         if _sr_cached:
             import json as _sr_json
+
             data = _sr_json.loads(_sr_cached)
             if data.get("host_id") == current_user.id:
                 data.pop("host_id", None)
@@ -349,7 +369,8 @@ async def get_seller_report(
 
     # Yayın süresi (dakika)
     from datetime import datetime, timezone
-    ended = stream.ended_at or datetime.now(timezone.utc)
+
+    ended = stream.ended_at or datetime.now(UTC)
     duration_minutes = max(0, int((ended - stream.started_at).total_seconds() / 60))
 
     # ── 2. Bu yayındaki tüm açık artırmaları çek ─────────────────────────────
@@ -370,16 +391,18 @@ async def get_seller_report(
         dur = 0
         if a.ended_at and a.started_at:
             dur = max(0, int((a.ended_at - a.started_at).total_seconds() / 60))
-        auction_items.append({
-            "item_name": a.item_name,
-            "start_price": a.start_price,
-            "final_price": a.final_price,
-            "winner_username": a.winner_username,
-            "bid_count": a.bid_count,
-            "is_bought_it_now": a.is_bought_it_now,
-            "duration_minutes": dur,
-            "sold": a.winner_username is not None,
-        })
+        auction_items.append(
+            {
+                "item_name": a.item_name,
+                "start_price": a.start_price,
+                "final_price": a.final_price,
+                "winner_username": a.winner_username,
+                "bid_count": a.bid_count,
+                "is_bought_it_now": a.is_bought_it_now,
+                "duration_minutes": dur,
+                "sold": a.winner_username is not None,
+            }
+        )
 
     auction_summary = {
         "total_auctions": len(auctions),
@@ -402,6 +425,7 @@ async def get_seller_report(
 
     try:
         from app.database_clickhouse import get_clickhouse_client
+
         ch = await get_clickhouse_client()
 
         if listing_ids:
@@ -515,13 +539,13 @@ async def get_seller_report(
     if _sr_redis:
         try:
             import json as _sr_json
+
             ttl = 604800 if stream.ended_at else 120
             cacheable = dict(response, host_id=current_user.id)
             await _sr_redis.setex(_sr_cache_key, ttl, _sr_json.dumps(cacheable))
         except Exception:
             pass
     return response
-
 
 
 @router.get("/reactivation-credits")
@@ -545,11 +569,11 @@ async def reactivation_credits(
             "can_afford": current_user.teqlik_balance >= reactivation_cost,
             "within_window_count": 0,
         }
-    used      = await credit_service.get_used(CreditFeature.REACTIVATION, current_user.id, current_user.premium_since)
-    limit     = credit_service.free_limit(CreditFeature.REACTIVATION, current_user.user_type)
+    used = await credit_service.get_used(CreditFeature.REACTIVATION, current_user.id, current_user.premium_since)
+    limit = credit_service.free_limit(CreditFeature.REACTIVATION, current_user.user_type)
     remaining = max(0, limit - used)
-    is_free   = remaining > 0
-    cost      = 0 if is_free else reactivation_cost
+    is_free = remaining > 0
+    cost = 0 if is_free else reactivation_cost
     can_afford = is_free or current_user.teqlik_balance >= reactivation_cost
     renewal_date: str | None = None
     if current_user.premium_since:
@@ -557,13 +581,16 @@ async def reactivation_credits(
 
     within_window_count = 0
     try:
-        ww_r = await db.execute(sql_text("""
+        ww_r = await db.execute(
+            sql_text("""
             SELECT COUNT(*) FROM listings
             WHERE user_id = :uid
               AND status = 'active'
               AND reactivated_at IS NOT NULL
               AND reactivated_at >= NOW() - INTERVAL '30 days'
-        """), {"uid": current_user.id})
+        """),
+            {"uid": current_user.id},
+        )
         within_window_count = ww_r.scalar() or 0
     except Exception:
         pass
@@ -583,10 +610,7 @@ async def reactivation_credits(
     }
 
 
-
-
 # ── Sektörel Pazar Trendleri ──────────────────────────────────────────────────
-
 
 
 @router.get("/market-trends")
@@ -603,12 +627,13 @@ async def market_trends(
     """
     try:
         t = _get_t(get_locale(current_user, request))
-        
+
         redis = await get_redis()
         cache_key = f"cache:market_trends_global_{get_locale(current_user, request)}"
         cached_data = await redis.get(cache_key)
         if cached_data:
             import json
+
             return json.loads(cached_data)
     except Exception:
         redis = None
@@ -618,6 +643,7 @@ async def market_trends(
     peak_hours: list[dict] = []
     try:
         from app.database_clickhouse import get_clickhouse_client
+
         ch = await get_clickhouse_client()
         ch_result = await ch.query(
             """
@@ -681,13 +707,15 @@ async def market_trends(
         cat_result = await db.execute(cat_q)
         for row in cat_result.fetchall():
             key = row.category or "other"
-            trending_categories.append({
-                "key": key,
-                "label": t.get(f"cat_{key}", key.capitalize()),
-                "recent_count": int(row.recent_cnt),
-                "prev_count": int(row.prev_cnt),
-                "growth_pct": float(row.growth_pct) if row.growth_pct is not None else None,
-            })
+            trending_categories.append(
+                {
+                    "key": key,
+                    "label": t.get(f"cat_{key}", key.capitalize()),
+                    "recent_count": int(row.recent_cnt),
+                    "prev_count": int(row.prev_cnt),
+                    "growth_pct": float(row.growth_pct) if row.growth_pct is not None else None,
+                }
+            )
     except Exception as exc:
         logger.warning("[MarketTrends] trending_categories başarısız: %s", exc)
         await db.rollback()
@@ -705,9 +733,7 @@ async def market_trends(
         spend_result = await db.execute(spend_q)
         row = spend_result.fetchone()
         if row and row.recent_avg and row.prev_avg and float(row.prev_avg) > 0:
-            avg_spend_growth = round(
-                ((float(row.recent_avg) - float(row.prev_avg)) / float(row.prev_avg)) * 100, 1
-            )
+            avg_spend_growth = round(((float(row.recent_avg) - float(row.prev_avg)) / float(row.prev_avg)) * 100, 1)
         elif row and row.recent_avg:
             avg_spend_growth = 0.0
     except Exception as exc:
@@ -722,6 +748,7 @@ async def market_trends(
     if redis and cache_key:
         try:
             import json
+
             await redis.setex(cache_key, 90000, json.dumps(response_data))
         except Exception as e:
             logger.warning("[MarketTrends] Redis cache set hatası: %s", e)
@@ -729,15 +756,13 @@ async def market_trends(
     return response_data
 
 
-
-
 @router.get("/sub-insights")
 async def pro_insights(
     request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
+    start_date: str | None = Query(None),
+    end_date: str | None = Query(None),
 ):
     """
     Pro satıcıya özel kapsamlı analitik paketi.
@@ -753,8 +778,8 @@ async def pro_insights(
     _locale = get_locale(current_user, request)
     _t = _get_t(_locale)
 
-    _sd = _dt.strptime(start_date, '%Y-%m-%d') if start_date else None
-    _ed = (_dt.strptime(end_date, '%Y-%m-%d') + _td(days=1)) if end_date else None
+    _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
+    _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
 
     # ── Cache Check (skip when date filters applied) ─────────────────────────
     redis = None
@@ -765,18 +790,18 @@ async def pro_insights(
         cached_data = await redis.get(cache_key) if not (start_date or end_date) else None
         if cached_data:
             import json as _json
+
             return _json.loads(cached_data)
     except Exception:
         redis = None
         cache_key = None
 
-    response_data = await SubInsightsUseCase(
-        db=db, uid=uid, t=_t, sd=_sd, ed=_ed
-    ).execute()
+    response_data = await SubInsightsUseCase(db=db, uid=uid, t=_t, sd=_sd, ed=_ed).execute()
 
     if redis and cache_key:
         try:
             import orjson as _orjson
+
             await redis.setex(cache_key, 90000, _orjson.dumps(response_data).decode())
         except Exception as e:
             logger.warning("[ProInsights] Redis cache set hatası: %s", e)
@@ -805,6 +830,7 @@ async def best_stream_time(
         _bst_cached = await _bst_redis.get(cache_key)
         if _bst_cached:
             import json as _bj
+
             return _bj.loads(_bst_cached)
     except Exception:
         _bst_redis = None
@@ -819,7 +845,8 @@ async def best_stream_time(
         t.get("day6", "Cumartesi"),
     ]
 
-    result = await db.execute(sql_text("""
+    result = await db.execute(
+        sql_text("""
         WITH stream_auctions AS (
             SELECT
                 ls.id                                                                     AS stream_id,
@@ -845,30 +872,34 @@ async def best_stream_time(
         HAVING COUNT(*) >= 2
         ORDER BY conv_rate DESC, total_wins DESC
         LIMIT 5
-    """), {"uid": uid})
+    """),
+        {"uid": uid},
+    )
 
     rows = result.fetchall()
     slots = []
     for r in rows:
         utc_dow = int(r.utc_dow)
         utc_hour = int(r.utc_hour)
-        
+
         # Legacy values corresponding to Istanbul timezone (UTC+3)
         tr_hour = (utc_hour + 3) % 24
         tr_dow = utc_dow
         if utc_hour + 3 >= 24:
             tr_dow = (utc_dow + 1) % 7
 
-        slots.append({
-            "day": _DAYS[tr_dow],
-            "hour_range": f"{tr_hour:02d}:00 - {tr_hour+3:02d}:00",
-            "utc_day_of_week": utc_dow,
-            "utc_hour_start": utc_hour,
-            "stream_count": int(r.stream_count),
-            "conversion_rate": round(float(r.conv_rate) * 100, 1),
-            "total_wins": int(r.total_wins),
-            "confidence": "high" if int(r.stream_count) >= 5 else ("medium" if int(r.stream_count) >= 3 else "low"),
-        })
+        slots.append(
+            {
+                "day": _DAYS[tr_dow],
+                "hour_range": f"{tr_hour:02d}:00 - {tr_hour + 3:02d}:00",
+                "utc_day_of_week": utc_dow,
+                "utc_hour_start": utc_hour,
+                "stream_count": int(r.stream_count),
+                "conversion_rate": round(float(r.conv_rate) * 100, 1),
+                "total_wins": int(r.total_wins),
+                "confidence": "high" if int(r.stream_count) >= 5 else ("medium" if int(r.stream_count) >= 3 else "low"),
+            }
+        )
     if not slots:
         response_bst = {"slots": [], "recommendation": t.get("proNotEnoughStreamData", "")}
     else:
@@ -877,12 +908,16 @@ async def best_stream_time(
             "slots": slots,
             "recommendation": t.get(
                 "proBestStreamRec",
-                "{day} {hours} saatlerinde %{rate} dönüşüm oranıyla en iyi performansı gösteriyorsunuz."
-            ).replace("{day}", best["day"]).replace("{hours}", best["hour_range"]).replace("{rate}", f"{best['conversion_rate']:.1f}"),
+                "{day} {hours} saatlerinde %{rate} dönüşüm oranıyla en iyi performansı gösteriyorsunuz.",
+            )
+            .replace("{day}", best["day"])
+            .replace("{hours}", best["hour_range"])
+            .replace("{rate}", f"{best['conversion_rate']:.1f}"),
         }
 
     try:
         import json as _bj
+
         await _bst_redis.setex(cache_key, 90000, _bj.dumps(response_bst))
     except Exception:
         pass
@@ -903,7 +938,8 @@ async def conversion_breakdown(
     uid = current_user.id
     t = _get_t(get_locale(current_user, request))
 
-    result = await db.execute(sql_text("""
+    result = await db.execute(
+        sql_text("""
         SELECT
             COALESCE(l.category, 'other')                                              AS category,
             COUNT(a.id)                                                                AS total_auctions,
@@ -919,7 +955,9 @@ async def conversion_breakdown(
         GROUP BY l.category
         HAVING COUNT(a.id) > 0
         ORDER BY conv_rate DESC, total_auctions DESC
-    """), {"uid": uid})
+    """),
+        {"uid": uid},
+    )
 
     rows = result.fetchall()
     return [
@@ -937,6 +975,7 @@ async def conversion_breakdown(
 
 # ── Feed Telemetri ────────────────────────────────────────────────────────────
 
+
 @router.post("/feed-events", status_code=204)
 async def ingest_feed_events(
     batch: FeedEventBatch,
@@ -953,7 +992,7 @@ async def ingest_feed_events(
 
     from datetime import datetime, timezone
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     uid = current_user.id
 
     events = [
@@ -982,6 +1021,7 @@ async def ingest_feed_events(
 
 
 # ── SwipeLive Davranış Eventleri ─────────────────────────────────────────────
+
 
 class SwipeLiveEventItem(BaseModel):
     stream_id: int = 0
@@ -1016,18 +1056,17 @@ async def ingest_swipe_live_events(
     if not batch.events:
         return
 
-    from app.models.listing import Listing
     from datetime import datetime, timezone
+
+    from app.models.listing import Listing
 
     listing_ids = {e.listing_id for e in batch.events if e.listing_id and not e.listing_condition}
     condition_map: dict[int, str] = {}
     if listing_ids:
-        rows_cond = await db.execute(
-            select(Listing.id, Listing.condition).where(Listing.id.in_(listing_ids))
-        )
+        rows_cond = await db.execute(select(Listing.id, Listing.condition).where(Listing.id.in_(listing_ids)))
         condition_map = {r.id: (r.condition or "") for r in rows_cond}
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     uid = current_user.id
     pg_events = [
         AnalyticsEvent(
@@ -1060,6 +1099,7 @@ async def ingest_swipe_live_events(
 
 # ── Feed Performans İstatistikleri (Pro) ──────────────────────────────────────
 
+
 @router.get("/my-feed-stats")
 async def my_feed_stats(
     request: Request,
@@ -1078,7 +1118,7 @@ async def my_feed_stats(
     result = await db.execute(
         select(Listing.id, Listing.title).where(
             Listing.user_id == current_user.id,
-            Listing.status != ListingStatus.DELETED,  # noqa: E712
+            Listing.status != ListingStatus.DELETED,
         )
     )
     listings = result.fetchall()
@@ -1107,18 +1147,20 @@ async def my_feed_stats(
             ORDER BY impressions DESC
         """
         rows = await ch.query(query)
-        stats: List[Dict] = []
+        stats: list[dict] = []
         for row in rows.result_rows:
             lid, impressions, clicks, skips, ctr, avg_dwell = row
-            stats.append({
-                "listing_id": lid,
-                "title": listing_map.get(lid, "—"),
-                "impressions": impressions,
-                "clicks": clicks,
-                "skips": skips,
-                "ctr": float(ctr),
-                "avg_dwell_ms": int(avg_dwell),
-            })
+            stats.append(
+                {
+                    "listing_id": lid,
+                    "title": listing_map.get(lid, "—"),
+                    "impressions": impressions,
+                    "clicks": clicks,
+                    "skips": skips,
+                    "ctr": float(ctr),
+                    "avg_dwell_ms": int(avg_dwell),
+                }
+            )
     except Exception as exc:
         logger.error("[my-feed-stats] ClickHouse sorgu hatası: %s", exc, exc_info=True)
         return {"stats": [], "totals": {"impressions": 0, "clicks": 0, "skips": 0, "ctr": 0.0, "avg_dwell_ms": 0}}
@@ -1140,11 +1182,29 @@ async def my_feed_stats(
 
 # ── A6: Arama Intent Sınıflandırması ─────────────────────────────────────────
 
-_TRANSACTIONAL_TOKENS = frozenset({
-    "al", "sat", "alıyorum", "satıyorum", "acil", "acilen", "tl", "fiyat",
-    "fiyatı", "ikinci", "el", "sıfır", "kutusunda", "indirim", "kampanya",
-    "ucuz", "uygun", "pazarlık", "takas",
-})
+_TRANSACTIONAL_TOKENS = frozenset(
+    {
+        "al",
+        "sat",
+        "alıyorum",
+        "satıyorum",
+        "acil",
+        "acilen",
+        "tl",
+        "fiyat",
+        "fiyatı",
+        "ikinci",
+        "el",
+        "sıfır",
+        "kutusunda",
+        "indirim",
+        "kampanya",
+        "ucuz",
+        "uygun",
+        "pazarlık",
+        "takas",
+    }
+)
 
 
 def _classify_search_intent(query: str, category: str, result_count: int) -> str:
@@ -1157,6 +1217,7 @@ def _classify_search_intent(query: str, category: str, result_count: int) -> str
     """
     try:
         from app.services.ml.ner_service import extract_ner
+
         ner = extract_ner(query, "", category or "")
         if ner.get("brand") or ner.get("model_name"):
             return "navigational"
@@ -1174,6 +1235,7 @@ def _classify_search_intent(query: str, category: str, result_count: int) -> str
 
 
 # ── Arama Olayı Kayıt ─────────────────────────────────────────────────────────
+
 
 @router.post("/track-search", status_code=204)
 async def track_search(
@@ -1201,6 +1263,7 @@ async def track_search(
 
     try:
         from app.database_clickhouse import buffer_search_event
+
         await buffer_search_event(
             user_id=user_id,
             query=body.query.strip(),
@@ -1228,12 +1291,13 @@ async def track_search(
 
 # ── Video ROI (video vs fotoğraf CTR) ─────────────────────────────────────────
 
+
 @router.get("/video-roi")
 async def video_roi(
     request: Request,
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
-    category: Optional[str] = Query(None),
+    start_date: str | None = Query(None),
+    end_date: str | None = Query(None),
+    category: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1251,18 +1315,22 @@ async def video_roi(
         _vroi_cached = await _vroi_redis.get(_vroi_cache_key)
         if _vroi_cached:
             import json as _vroi_json
+
             return _vroi_json.loads(_vroi_cached)
     except Exception:
         _vroi_redis = None
 
-    _sd = _dt.strptime(start_date, '%Y-%m-%d') if start_date else None
-    _ed = (_dt.strptime(end_date, '%Y-%m-%d') + _td(days=1)) if end_date else None
-    _ts_cond = (f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
-                if (_sd and _ed) else "AND timestamp >= now() - INTERVAL 30 DAY")
+    _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
+    _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
+    _ts_cond = (
+        f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
+        if (_sd and _ed)
+        else "AND timestamp >= now() - INTERVAL 30 DAY"
+    )
 
     listing_q = select(Listing.id, Listing.title, Listing.video_url, Listing.image_urls, Listing.image_url).where(
         Listing.user_id == current_user.id,
-        Listing.status != ListingStatus.DELETED,  # noqa: E712
+        Listing.status != ListingStatus.DELETED,
     )
     if category:
         listing_q = listing_q.where(Listing.category == category)
@@ -1275,7 +1343,9 @@ async def video_roi(
         imgs = r.image_urls if isinstance(r.image_urls, list) else []
         return imgs[0] if imgs else (r.image_url or "")
 
-    listing_map = {str(r.id): {"title": r.title, "has_video": bool(r.video_url), "image_url": _first_image(r)} for r in listings}
+    listing_map = {
+        str(r.id): {"title": r.title, "has_video": bool(r.video_url), "image_url": _first_image(r)} for r in listings
+    }
     listing_ids = list(listing_map.keys())
 
     try:
@@ -1316,16 +1386,18 @@ async def video_roi(
         for row in per_listing.result_rows:
             lid, ct, imp, clk, ctr = row
             info = listing_map.get(lid, {})
-            
-            by_listing.append({
-                "listing_id": lid,
-                "title": info.get("title", "—"),
-                "image_url": info.get("image_url", ""),
-                "content_type": ct,
-                "impressions": imp,
-                "clicks": clk,
-                "ctr": float(ctr),
-            })
+
+            by_listing.append(
+                {
+                    "listing_id": lid,
+                    "title": info.get("title", "—"),
+                    "image_url": info.get("image_url", ""),
+                    "content_type": ct,
+                    "impressions": imp,
+                    "clicks": clk,
+                    "ctr": float(ctr),
+                }
+            )
     except Exception as exc:
         logger.error("[video-roi] ClickHouse sorgu hatası: %s", exc, exc_info=True)
         return {"video": {}, "photo": {}, "by_listing": []}
@@ -1338,6 +1410,7 @@ async def video_roi(
     if _vroi_redis:
         try:
             import json as _vroi_json
+
             await _vroi_redis.setex(_vroi_cache_key, 14400, _vroi_json.dumps(result_vroi))
         except Exception:
             pass
@@ -1346,12 +1419,13 @@ async def video_roi(
 
 # ── Galeri Analizi (fotoğraf swipe derinliği) ─────────────────────────────────
 
+
 @router.get("/gallery-stats")
 async def gallery_stats(
     request: Request,
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
-    category: Optional[str] = Query(None),
+    start_date: str | None = Query(None),
+    end_date: str | None = Query(None),
+    category: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1370,18 +1444,22 @@ async def gallery_stats(
         _gs_cached = await _gs_redis.get(_gs_cache_key)
         if _gs_cached:
             import json as _gs_json
+
             return _gs_json.loads(_gs_cached)
     except Exception:
         _gs_redis = None
 
-    _sd = _dt.strptime(start_date, '%Y-%m-%d') if start_date else None
-    _ed = (_dt.strptime(end_date, '%Y-%m-%d') + _td(days=1)) if end_date else None
-    _ts_cond = (f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
-                if (_sd and _ed) else "AND timestamp >= now() - INTERVAL 30 DAY")
+    _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
+    _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
+    _ts_cond = (
+        f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
+        if (_sd and _ed)
+        else "AND timestamp >= now() - INTERVAL 30 DAY"
+    )
 
     listing_q = select(Listing.id, Listing.title, Listing.image_urls).where(
         Listing.user_id == current_user.id,
-        Listing.status != ListingStatus.DELETED,  # noqa: E712
+        Listing.status != ListingStatus.DELETED,
     )
     if category:
         listing_q = listing_q.where(Listing.category == category)
@@ -1391,6 +1469,7 @@ async def gallery_stats(
         return {"stats": []}
 
     import json as _json
+
     listing_map = {r.id: r.title for r in listings}
     listing_ids = [r.id for r in listings]
     photo_count_map: dict[int, int] = {}
@@ -1422,15 +1501,17 @@ async def gallery_stats(
             total_photos = photo_count_map.get(int(lid), 1)
             avg_d = float(avg_depth or 0)
             depth_pct = round(min(100.0, avg_d / total_photos * 100), 1) if total_photos > 0 else 0.0
-            stats.append({
-                "listing_id": lid,
-                "title": listing_map.get(int(lid), "—"),
-                "views": int(views),
-                "avg_swipe_depth": avg_d,
-                "max_swipe_depth": int(max_depth or 0),
-                "total_photos": total_photos,
-                "depth_pct": depth_pct,
-            })
+            stats.append(
+                {
+                    "listing_id": lid,
+                    "title": listing_map.get(int(lid), "—"),
+                    "views": int(views),
+                    "avg_swipe_depth": avg_d,
+                    "max_swipe_depth": int(max_depth or 0),
+                    "total_photos": total_photos,
+                    "depth_pct": depth_pct,
+                }
+            )
     except Exception as exc:
         logger.error("[gallery-stats] ClickHouse sorgu hatası: %s", exc, exc_info=True)
         return {"stats": []}
@@ -1439,6 +1520,7 @@ async def gallery_stats(
     if _gs_redis:
         try:
             import json as _gs_json
+
             await _gs_redis.setex(_gs_cache_key, 14400, _gs_json.dumps(result_gs))
         except Exception:
             pass
@@ -1447,12 +1529,13 @@ async def gallery_stats(
 
 # ── Video Performansı (tamamlanma oranı) ──────────────────────────────────────
 
+
 @router.get("/video-performance")
 async def video_performance(
     request: Request,
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
-    category: Optional[str] = Query(None),
+    start_date: str | None = Query(None),
+    end_date: str | None = Query(None),
+    category: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1471,18 +1554,22 @@ async def video_performance(
         _vp_cached = await _vp_redis.get(_vp_cache_key)
         if _vp_cached:
             import json as _vp_json
+
             return _vp_json.loads(_vp_cached)
     except Exception:
         _vp_redis = None
 
-    _sd = _dt.strptime(start_date, '%Y-%m-%d') if start_date else None
-    _ed = (_dt.strptime(end_date, '%Y-%m-%d') + _td(days=1)) if end_date else None
-    _ts_cond = (f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
-                if (_sd and _ed) else "AND timestamp >= now() - INTERVAL 30 DAY")
+    _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
+    _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
+    _ts_cond = (
+        f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
+        if (_sd and _ed)
+        else "AND timestamp >= now() - INTERVAL 30 DAY"
+    )
 
     listing_q = select(Listing.id, Listing.title).where(
         Listing.user_id == current_user.id,
-        Listing.status != ListingStatus.DELETED,  # noqa: E712
+        Listing.status != ListingStatus.DELETED,
         Listing.video_url.isnot(None),
     )
     if category:
@@ -1516,13 +1603,15 @@ async def video_performance(
         stats = []
         for row in rows.result_rows:
             lid, plays, avg_pct, full_rate = row
-            stats.append({
-                "listing_id": lid,
-                "title": listing_map.get(int(lid), "—"),
-                "play_count": int(plays),
-                "avg_completion_pct": float(avg_pct or 0),
-                "full_watch_rate_pct": round(float(full_rate or 0), 1),
-            })
+            stats.append(
+                {
+                    "listing_id": lid,
+                    "title": listing_map.get(int(lid), "—"),
+                    "play_count": int(plays),
+                    "avg_completion_pct": float(avg_pct or 0),
+                    "full_watch_rate_pct": round(float(full_rate or 0), 1),
+                }
+            )
     except Exception as exc:
         logger.error("[video-performance] ClickHouse sorgu hatası: %s", exc, exc_info=True)
         return {"stats": []}
@@ -1531,6 +1620,7 @@ async def video_performance(
     if _vp_redis:
         try:
             import json as _vp_json
+
             await _vp_redis.setex(_vp_cache_key, 14400, _vp_json.dumps(result_vp))
         except Exception:
             pass
@@ -1539,11 +1629,12 @@ async def video_performance(
 
 # ── Talep Radar (arama trendleri) ─────────────────────────────────────────────
 
+
 @router.get("/demand-radar")
 async def demand_radar(
     request: Request,
     days: int = Query(default=7, ge=1, le=30),
-    category: Optional[str] = Query(default=None),
+    category: str | None = Query(default=None),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -1559,6 +1650,7 @@ async def demand_radar(
         cached = await redis.get(cache_key)
         if cached:
             import json
+
             return json.loads(cached)
     except Exception:
         redis = None
@@ -1625,8 +1717,7 @@ async def demand_radar(
             "top_queries": [{"query": r[0], "count": int(r[1])} for r in top_queries.result_rows],
             "by_category": [{"category": r[0] or "diğer", "count": int(r[1])} for r in by_category.result_rows],
             "by_subcategory": [
-                {"category": r[0], "subcategory": r[1], "count": int(r[2])}
-                for r in by_subcategory.result_rows
+                {"category": r[0], "subcategory": r[1], "count": int(r[2])} for r in by_subcategory.result_rows
             ],
             "daily_volume": [{"day": str(r[0]), "count": int(r[1])} for r in daily_volume.result_rows],
         }
@@ -1634,6 +1725,7 @@ async def demand_radar(
         if redis and cache_key:
             try:
                 import json
+
                 await redis.setex(cache_key, 90000, json.dumps(response_data))
             except Exception:
                 pass
@@ -1645,6 +1737,7 @@ async def demand_radar(
 
 
 # ── PRO Metrik Endpointleri ───────────────────────────────────────────────────
+
 
 @router.get("/sub/metrics")
 async def get_pro_metrics(
@@ -1667,15 +1760,18 @@ async def get_pro_metrics(
         cached = await redis.get(cache_key)
         if cached:
             import json as _j
+
             return _j.loads(cached)
     except Exception:
         redis = None
 
     from app.use_cases.analytics.sub_metrics_use_case import SubMetricsUseCase
+
     result = await SubMetricsUseCase(db=db, uid=uid).execute()
 
     try:
         import json as _j
+
         await redis.setex(cache_key, 90000, _j.dumps(result))
     except Exception:
         pass
@@ -1684,6 +1780,7 @@ async def get_pro_metrics(
 
 
 # ── Rakip Fiyat Radarı ───────────────────────────────────────────────────────
+
 
 @router.get("/competitor-radar/{listing_id}")
 async def competitor_radar(
@@ -1708,14 +1805,13 @@ async def competitor_radar(
         _cr_cached = await _cr_redis.get(_cr_cache_key)
         if _cr_cached:
             import json as _cr_json
+
             return _cr_json.loads(_cr_cached)
     except Exception:
         _cr_redis = None
         _cr_cache_key = None
 
-    listing = await db.scalar(
-        select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id)
-    )
+    listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id))
     if not listing:
         raise NotFoundException()
 
@@ -1725,7 +1821,9 @@ async def competitor_radar(
     subcat = listing.subcategory or ""
     if listing.embedding is None:
         # Embedding yoksa kategori + subcategory bazlı karşılaştırmaya dön
-        rows = (await db.execute(sql_text("""
+        rows = (
+            await db.execute(
+                sql_text("""
             SELECT id, title, price, user_id, image_url, image_urls
             FROM listings
             WHERE status = 'active'
@@ -1734,12 +1832,21 @@ async def competitor_radar(
               AND (:subcat = '' OR subcategory = :subcat)
             ORDER BY ABS(price - :price) ASC
             LIMIT 20
-        """), {"cat": listing.category, "lid": listing_id,
-               "uid": current_user.id, "price": float(listing.price),
-               "subcat": subcat})).fetchall()
+        """),
+                {
+                    "cat": listing.category,
+                    "lid": listing_id,
+                    "uid": current_user.id,
+                    "price": float(listing.price),
+                    "subcat": subcat,
+                },
+            )
+        ).fetchall()
     else:
         emb_str = "[" + ",".join(f"{v:.6f}" for v in listing.embedding) + "]"
-        rows = (await db.execute(sql_text("""
+        rows = (
+            await db.execute(
+                sql_text("""
             SELECT l.id, l.title, l.price, l.user_id, l.image_url, l.image_urls
             FROM listings l
             WHERE l.status = 'active'
@@ -1750,8 +1857,10 @@ async def competitor_radar(
               AND (l.embedding <=> CAST(:emb AS vector)) < 0.45
             ORDER BY l.embedding <=> CAST(:emb AS vector)
             LIMIT 20
-        """), {"lid": listing_id, "uid": current_user.id, "emb": emb_str,
-               "subcat": subcat})).fetchall()
+        """),
+                {"lid": listing_id, "uid": current_user.id, "emb": emb_str, "subcat": subcat},
+            )
+        ).fetchall()
 
     if not rows:
         return {"signal": "no_data", "competitors": [], "stats": {}}
@@ -1784,19 +1893,17 @@ async def competitor_radar(
     diff_pct = round(((my_price - avg_price) / avg_price) * 100, 1)
 
     import json as _json
+
     def _parse_imgs(raw_str):
-        if not raw_str: return []
-        try: return _json.loads(raw_str)
-        except: return []
+        if not raw_str:
+            return []
+        try:
+            return _json.loads(raw_str)
+        except:
+            return []
 
     competitors = [
-        {
-            "id": r[0], 
-            "title": r[1][:40], 
-            "price": float(r[2]),
-            "image_url": r[4],
-            "image_urls": _parse_imgs(r[5])
-        }
+        {"id": r[0], "title": r[1][:40], "price": float(r[2]), "image_url": r[4], "image_urls": _parse_imgs(r[5])}
         for r in rows[:8]
     ]
 
@@ -1817,6 +1924,7 @@ async def competitor_radar(
     if _cr_redis and _cr_cache_key:
         try:
             import json as _cr_json
+
             await _cr_redis.setex(_cr_cache_key, 1800, _cr_json.dumps(_cr_result))  # 30 dk
         except Exception:
             pass
@@ -1826,12 +1934,13 @@ async def competitor_radar(
 
 # ── Satış Hızı ───────────────────────────────────────────────────────────────
 
+
 @router.get("/category-velocity")
 async def category_velocity(
     request: Request,
     category: str = Query(..., min_length=1),
-    subcategory: Optional[str] = Query(None),
-    listing_id: Optional[int] = Query(None),
+    subcategory: str | None = Query(None),
+    listing_id: int | None = Query(None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1844,7 +1953,9 @@ async def category_velocity(
     _subcat = subcategory or ""
 
     # Ortalama satış süresi (oluşturma → kazanılan auction)
-    velocity_row = (await db.execute(sql_text("""
+    velocity_row = (
+        await db.execute(
+            sql_text("""
         SELECT
             COUNT(*) AS total_sold,
             ROUND(AVG(EXTRACT(EPOCH FROM (a.ended_at - l.created_at)) / 86400.0)::numeric, 1) AS avg_days,
@@ -1862,10 +1973,15 @@ async def category_velocity(
           AND (:subcat = '' OR l.subcategory = :subcat)
           AND a.ended_at > NOW() - INTERVAL '90 days'
           AND l.price IS NOT NULL
-    """), {"cat": category, "subcat": _subcat})).fetchone()
+    """),
+            {"cat": category, "subcat": _subcat},
+        )
+    ).fetchone()
 
     # Fiyat hassasiyeti — ucuz vs pahalı ilanların satış hızı farkı
-    price_sens = (await db.execute(sql_text("""
+    price_sens = (
+        await db.execute(
+            sql_text("""
         SELECT
             CASE WHEN l.price <= pct.p50 THEN 'ucuz' ELSE 'pahalı' END AS bucket,
             ROUND(AVG(EXTRACT(EPOCH FROM (a.ended_at - l.created_at)) / 86400.0)::numeric, 1) AS avg_days,
@@ -1888,15 +2004,21 @@ async def category_velocity(
           AND a.ended_at > NOW() - INTERVAL '90 days'
           AND l.price IS NOT NULL
         GROUP BY bucket
-    """), {"cat": category, "subcat": _subcat})).fetchall()
+    """),
+            {"cat": category, "subcat": _subcat},
+        )
+    ).fetchall()
 
     # Mevcut aktif rakip sayısı
-    active_count = await db.scalar(sql_text("""
+    active_count = await db.scalar(
+        sql_text("""
         SELECT COUNT(*) FROM listings
         WHERE category = :cat AND status = 'active'
           AND (:subcat = '' OR subcategory = :subcat)
           AND id != COALESCE(:lid, 0)
-    """), {"cat": category, "subcat": _subcat, "lid": listing_id or 0})
+    """),
+        {"cat": category, "subcat": _subcat, "lid": listing_id or 0},
+    )
 
     total_sold = int(velocity_row[0]) if velocity_row and velocity_row[0] else 0
     avg_days = float(velocity_row[1]) if velocity_row and velocity_row[1] else None
@@ -1906,10 +2028,9 @@ async def category_velocity(
     p25 = float(velocity_row[5]) if velocity_row and velocity_row[5] else None
     p75 = float(velocity_row[6]) if velocity_row and velocity_row[6] else None
 
-    price_sensitivity = [
-        {"bucket": r[0], "avg_days": float(r[1]), "count": int(r[2])}
-        for r in price_sens
-    ] if price_sens else []
+    price_sensitivity = (
+        [{"bucket": r[0], "avg_days": float(r[1]), "count": int(r[2])} for r in price_sens] if price_sens else []
+    )
 
     # Öneri metni
     t = _get_t(get_locale(current_user, request))
@@ -1940,11 +2061,12 @@ async def category_velocity(
 
 # ── A5: Kategori Talep Tahmini ────────────────────────────────────────────────
 
+
 @router.get("/demand-trends")
 async def demand_trends(
     weeks: int = Query(default=8, ge=4, le=16),
-    category: Optional[str] = Query(default=None),
-    subcategory: Optional[str] = Query(default=None),
+    category: str | None = Query(default=None),
+    subcategory: str | None = Query(default=None),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -1956,14 +2078,16 @@ async def demand_trends(
 
     try:
         from app.database_clickhouse import get_clickhouse_client
+
         ch = await get_clickhouse_client()
         if ch is None:
             raise ServiceException(code="ANALYTICS_SERVICE_ERROR")
 
         import re as _re
+
         _safe = lambda s: _re.sub(r"[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ\-_]", "", s) if s else ""
-        cat_safe  = _safe(category)
-        sub_safe  = _safe(subcategory)
+        cat_safe = _safe(category)
+        sub_safe = _safe(subcategory)
 
         extra_filters = ""
         group_by_col = "category"
@@ -1989,13 +2113,16 @@ async def demand_trends(
         """)
 
         from collections import defaultdict
+
         cat_weeks: dict[str, list[dict]] = defaultdict(list)
         for cat, week, cnt, zero in result.result_rows:
-            cat_weeks[str(cat)].append({
-                "week": str(week)[:10],
-                "count": int(cnt),
-                "zero": int(zero),
-            })
+            cat_weeks[str(cat)].append(
+                {
+                    "week": str(week)[:10],
+                    "count": int(cnt),
+                    "zero": int(zero),
+                }
+            )
 
         trends = []
         for cat, weekly in cat_weeks.items():
@@ -2003,13 +2130,13 @@ async def demand_trends(
                 continue
             weekly.sort(key=lambda x: x["week"])
             counts = [w["count"] for w in weekly]
-            zeros  = [w["zero"] for w in weekly]
+            zeros = [w["zero"] for w in weekly]
 
             first, last = counts[0], counts[-1]
-            prev  = counts[-2] if len(counts) >= 2 else last
+            prev = counts[-2] if len(counts) >= 2 else last
 
             pct_change = round((last - first) / max(first, 1) * 100, 1)
-            momentum   = round(last / max(prev, 1), 2)
+            momentum = round(last / max(prev, 1), 2)
             avg_zero_ratio = round(sum(zeros) / max(sum(counts), 1) * 100, 1)
 
             if pct_change >= 20:

@@ -11,38 +11,35 @@ Algoritma:
 
 Cold start: user_interests boşsa global popüler ilanlar gösterilir.
 """
+
 from __future__ import annotations
 
+import base64
 import json
+import logging
 import math
 import random
-import logging
-import base64
 from datetime import datetime
 from typing import Optional
 
 import numpy as np
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.uow import AbstractUnitOfWork
+from app.models.ad_campaign import AdCampaign
 from app.models.enums import ListingStatus
-from app.utils.redis_client import get_redis
-from app.use_cases.listings.queries.listing_utils import _card_dict, _fetch_seller_meta
-from app.services.like_service import LikeService
-from app.services.ml.feed_als_ml import get_als_scores
 from app.models.listing import Listing
 from app.models.user import User
-from app.models.ad_campaign import AdCampaign
-from sqlalchemy import select
-
-from app.core.uow import AbstractUnitOfWork
-
-
+from app.services.like_service import LikeService
+from app.services.ml.feed_als_ml import get_als_scores
+from app.use_cases.listings.queries.listing_utils import _card_dict, _fetch_seller_meta
+from app.utils.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
 
 PAGE_SIZE = 20
-FEED_CACHE_TTL = 300   # 5 dakika
+FEED_CACHE_TTL = 300  # 5 dakika
 INTEREST_CACHE_TTL = 900  # 15 dakika
 
 # Sponsored ilan pozisyonları (0-indexed) — 3., 8., 13. slot
@@ -51,11 +48,15 @@ AD_SLOTS = [2, 7, 12]
 
 # ── Kategori ağırlık hesabı ───────────────────────────────────────────────────
 
+
 class FeedQueries:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def get_user_interests(self, user_id: int,) -> dict[str, float]:
+    async def get_user_interests(
+        self,
+        user_id: int,
+    ) -> dict[str, float]:
         """Kullanıcının category → score sözlüğünü döndürür (subcategory IS NULL satırlar). Redis'ten okur, yoksa DB'den."""
         redis = await get_redis()
         cache_key = f"interests:{user_id}"
@@ -64,7 +65,9 @@ class FeedQueries:
             return json.loads(cached)
 
         rows = await self.uow.session.execute(
-            text("SELECT category, score FROM user_interests WHERE user_id = :uid AND subcategory IS NULL ORDER BY score DESC"),
+            text(
+                "SELECT category, score FROM user_interests WHERE user_id = :uid AND subcategory IS NULL ORDER BY score DESC"
+            ),
             {"uid": user_id},
         )
         interests = {row.category: row.score for row in rows}
@@ -118,11 +121,11 @@ class FeedQueries:
         except Exception:
             return "0.0"
 
-
     # ── Ana feed sorgusu ──────────────────────────────────────────────────────────
 
-    async def get_personalized_feed(self, 
-        user_id: Optional[int],
+    async def get_personalized_feed(
+        self,
+        user_id: int | None,
         page: int,
         seed: str,
     ) -> list[dict]:
@@ -153,25 +156,30 @@ class FeedQueries:
             user_embedding = _user.preference_embedding if _user else None
             max_budget = _user.max_budget if _user else None
             listing_ids = await self._score_and_rank(
-                user_id, interests, offset, PAGE_SIZE, seed,
+                user_id,
+                interests,
+                offset,
+                PAGE_SIZE,
+                seed,
                 excluded_ids=excluded_ids,
                 user_embedding=user_embedding,
                 max_budget=max_budget,
             )
         else:
-            listing_ids = await self._popular_feed(offset, PAGE_SIZE, )
+            listing_ids = await self._popular_feed(
+                offset,
+                PAGE_SIZE,
+            )
 
         if not listing_ids:
             return []
 
         # İlanları + kullanıcı bilgilerini çek
-        where_clause = [Listing.id.in_(listing_ids), Listing.status == ListingStatus.ACTIVE]  # noqa: E712
+        where_clause = [Listing.id.in_(listing_ids), Listing.status == ListingStatus.ACTIVE]
         if user_id:
             where_clause.append(Listing.user_id != user_id)
         rows_result = await self.uow.session.execute(
-            select(Listing, User)
-            .join(User, User.id == Listing.user_id)
-            .where(*where_clause)
+            select(Listing, User).join(User, User.id == Listing.user_id).where(*where_clause)
         )
         rows = {listing.id: (listing, user) for listing, user in rows_result.all()}
 
@@ -186,11 +194,16 @@ class FeedQueries:
             if lid not in rows:
                 continue
             listing, user = rows[lid]
-            result.append(_card_dict(
-                listing, user, counts.get(lid, 0), lid in liked_set,
-                seller_badge=badge_map.get(user.id),
-                is_trending=listing.id in trending_lids,
-            ))
+            result.append(
+                _card_dict(
+                    listing,
+                    user,
+                    counts.get(lid, 0),
+                    lid in liked_set,
+                    seller_badge=badge_map.get(user.id),
+                    is_trending=listing.id in trending_lids,
+                )
+            )
 
         # Görüldü olarak işaretle (arka planda, hata olursa sessizce geç)
         if user_id and result:
@@ -206,8 +219,8 @@ class FeedQueries:
 
         return result
 
-
-    async def _score_and_rank(self,
+    async def _score_and_rank(
+        self,
         user_id: int,
         interests: dict[str, float],
         offset: int,
@@ -250,12 +263,28 @@ class FeedQueries:
         hour = datetime.now().hour
         if user_embedding is not None and len(user_embedding) > 0:
             freshness_w = 0.22 if 6 <= hour <= 10 else 0.15
-            social_w    = 0.12 if 19 <= hour <= 23 else 0.08
-            cat_w, quality_w, content_quality_w, explore_w, host_w, conv_w, seen_w = 0.22, 0.15, 0.08, 0.04, 0.04, 0.06, 0.25
+            social_w = 0.12 if 19 <= hour <= 23 else 0.08
+            cat_w, quality_w, content_quality_w, explore_w, host_w, conv_w, seen_w = (
+                0.22,
+                0.15,
+                0.08,
+                0.04,
+                0.04,
+                0.06,
+                0.25,
+            )
         else:
             freshness_w = 0.28 if 6 <= hour <= 10 else 0.20
-            social_w    = 0.14 if 19 <= hour <= 23 else 0.10
-            cat_w, quality_w, content_quality_w, explore_w, host_w, conv_w, seen_w = 0.32, 0.18, 0.08, 0.05, 0.05, 0.08, 0.30
+            social_w = 0.14 if 19 <= hour <= 23 else 0.10
+            cat_w, quality_w, content_quality_w, explore_w, host_w, conv_w, seen_w = (
+                0.32,
+                0.18,
+                0.08,
+                0.05,
+                0.05,
+                0.08,
+                0.30,
+            )
         subcat_w = 0.08
 
         # Condition tercih terimi (Redis → normalize edilmiş SQL CASE)
@@ -267,10 +296,7 @@ class FeedQueries:
         top_cat_names = [c for c, _ in top_cats]
 
         # Affinity skoru için CASE ifadesi
-        cat_cases = " ".join(
-            f"WHEN l.category = '{cat}' THEN {score:.4f}"
-            for cat, score in top_cats
-        )
+        cat_cases = " ".join(f"WHEN l.category = '{cat}' THEN {score:.4f}" for cat, score in top_cats)
         cat_affinity_expr = f"CASE {cat_cases} ELSE 0.0 END"
 
         # Subcategory affinity — top-8 (category|subcategory) çifti
@@ -285,7 +311,9 @@ class FeedQueries:
             subcat_affinity_expr = "0.0"
 
         # Exploration bonusu — top-5 dışı
-        exploration_expr = f"CASE WHEN l.category NOT IN ({','.join(repr(c) for c in top_cat_names)}) THEN 0.3 ELSE 0.0 END"
+        exploration_expr = (
+            f"CASE WHEN l.category NOT IN ({','.join(repr(c) for c in top_cat_names)}) THEN 0.3 ELSE 0.0 END"
+        )
 
         influence_w = 0.03
 
@@ -293,18 +321,18 @@ class FeedQueries:
         influence_values_sql = "VALUES (-1, 0.0::float)"
         try:
             redis = await get_redis()
-            seller_res = await self.uow.session.execute(text(
-                "SELECT DISTINCT l.user_id FROM listings l "
-                "WHERE l.status = 'active' "
-                "AND l.user_id != :uid AND l.category = ANY(:cats) LIMIT 120"
-            ), {"uid": user_id, "cats": top_cat_names})
+            seller_res = await self.uow.session.execute(
+                text(
+                    "SELECT DISTINCT l.user_id FROM listings l "
+                    "WHERE l.status = 'active' "
+                    "AND l.user_id != :uid AND l.category = ANY(:cats) LIMIT 120"
+                ),
+                {"uid": user_id, "cats": top_cat_names},
+            )
             seller_ids = [r[0] for r in seller_res.all()]
             if seller_ids:
                 raw_ranks = await redis.mget(*[f"influence_rank:{sid}" for sid in seller_ids])
-                pairs = [
-                    f"({sid}, {int(rv) / 100.0:.4f})"
-                    for sid, rv in zip(seller_ids, raw_ranks) if rv is not None
-                ]
+                pairs = [f"({sid}, {int(rv) / 100.0:.4f})" for sid, rv in zip(seller_ids, raw_ranks) if rv is not None]
                 if pairs:
                     influence_values_sql = "VALUES " + ", ".join(pairs)
         except Exception:
@@ -312,10 +340,7 @@ class FeedQueries:
 
         # Filtreler
         ni_filter = f"AND l.id NOT IN ({','.join(str(i) for i in excluded_ids)})" if excluded_ids else ""
-        hesitated_sql = (
-            f"({','.join(str(i) for i in hesitated_ids)})"
-            if hesitated_ids else "(0)"
-        )
+        hesitated_sql = f"({','.join(str(i) for i in hesitated_ids)})" if hesitated_ids else "(0)"
 
         # Python greedy diversity için yeterli aday havuzu çek
         pool_size = min((limit + offset) * 4, 400)
@@ -344,8 +369,10 @@ class FeedQueries:
             # FAISS → pgvector SQL taramasını bypass et
             _faiss_used = False
             try:
-                from app.services.ml.faiss_service import faiss_search
                 import numpy as _np
+
+                from app.services.ml.faiss_service import faiss_search
+
                 _fvec = _np.array(user_embedding, dtype=_np.float32)
                 faiss_ids_score = await faiss_search(_fvec, k=80)
                 if faiss_ids_score:
@@ -541,7 +568,6 @@ class FeedQueries:
 
         return diverse_ids[offset : offset + limit]
 
-
     async def _popular_feed(self, offset: int, limit: int, exclude_user_id: int | None = None) -> list[int]:
         """Cold start ve misafir kullanıcılar için en popüler ilanlar.
 
@@ -574,16 +600,19 @@ class FeedQueries:
                 return ids
         return []
 
-
-    async def _mark_impressions(self, user_id: int, listing_ids: list[int],) -> None:
+    async def _mark_impressions(
+        self,
+        user_id: int,
+        listing_ids: list[int],
+    ) -> None:
         """Gösterilen ilanları listing_impressions tablosuna yazar (upsert)."""
         if not listing_ids:
             return
-            
+
         # 1. DEADLOCK ÇÖZÜMÜ: ID'leri benzersiz yapıp küçükten büyüğe sıralıyoruz.
         # Böylece Postgres kilitleri her zaman aynı sırayla (örn: 1 -> 2 -> 3) alır ve kilitlenme olmaz.
         sorted_lids = sorted(list(set(listing_ids)))
-        
+
         try:
             await self.uow.session.execute(
                 text("""
@@ -601,11 +630,14 @@ class FeedQueries:
 
     # ── For-You Feed (pgvector cosine distance) ──────────────────────────────────
 
-    FORYOU_CACHE_TTL = 900    # 15 dakika — yeni etkileşimler daha hızlı yansısın
-    FORYOU_POOL_SIZE = 500    # Önceden hesaplanan ID havuzu (25 sayfa x 20 ilan)
+    FORYOU_CACHE_TTL = 900  # 15 dakika — yeni etkileşimler daha hızlı yansısın
+    FORYOU_POOL_SIZE = 500  # Önceden hesaplanan ID havuzu (25 sayfa x 20 ilan)
 
-
-    async def get_foryou_feed(self, user_id: int, page: int,) -> list[dict]:
+    async def get_foryou_feed(
+        self,
+        user_id: int,
+        page: int,
+    ) -> list[dict]:
         """
         Embedding tabanlı 'Sana Özel' akışı.
 
@@ -626,7 +658,7 @@ class FeedQueries:
                 await redis.setex(cache_key, self.FORYOU_CACHE_TTL, json.dumps(all_ids))
 
         start = page * PAGE_SIZE
-        listing_ids = all_ids[start: start + PAGE_SIZE]
+        listing_ids = all_ids[start : start + PAGE_SIZE]
 
         if not listing_ids:
             return []
@@ -636,8 +668,8 @@ class FeedQueries:
             .join(User, User.id == Listing.user_id)
             .where(
                 Listing.id.in_(listing_ids),
-                Listing.status == ListingStatus.ACTIVE,  # noqa: E712
-                Listing.status != ListingStatus.DELETED,  # noqa: E712
+                Listing.status == ListingStatus.ACTIVE,
+                Listing.status != ListingStatus.DELETED,
                 Listing.user_id != user_id,
             )
         )
@@ -645,18 +677,25 @@ class FeedQueries:
         counts, liked_set = await LikeService.batch_listing_likes(self.uow.session, listing_ids, user_id)
 
         foryou_uids = list({rows[lid][1].id for lid in listing_ids if lid in rows})
-        badge_map_fy, trending_cats_fy, trending_lids_fy, trust_map_fy, influence_map_fy = await _fetch_seller_meta(foryou_uids)
+        badge_map_fy, trending_cats_fy, trending_lids_fy, trust_map_fy, influence_map_fy = await _fetch_seller_meta(
+            foryou_uids
+        )
 
         result = []
         for lid in listing_ids:
             if lid not in rows:
                 continue
             listing, user = rows[lid]
-            result.append(_card_dict(
-                listing, user, counts.get(lid, 0), lid in liked_set,
-                seller_badge=badge_map_fy.get(user.id),
-                is_trending=listing.id in trending_lids_fy,
-            ))
+            result.append(
+                _card_dict(
+                    listing,
+                    user,
+                    counts.get(lid, 0),
+                    lid in liked_set,
+                    seller_badge=badge_map_fy.get(user.id),
+                    is_trending=listing.id in trending_lids_fy,
+                )
+            )
 
         # Organik ilanları listing_impressions'a yaz (sponsored hariç)
         organic_ids = [r["id"] for r in result]
@@ -675,7 +714,6 @@ class FeedQueries:
                 logger.warning("[Feed] Sponsored enjeksiyonu atlandı: %s", exc)
 
         return result
-
 
     async def _compute_foryou_ids(self, user_id: int, limit: int) -> list[int]:
         """
@@ -710,6 +748,7 @@ class FeedQueries:
             cold_start_vec = None
             try:
                 from app.services.ml.kmeans_service import get_cold_start_embedding
+
                 interests = await self.get_user_interests(user_id)
                 if interests:
                     cold_start_vec = get_cold_start_embedding(interests)
@@ -719,10 +758,9 @@ class FeedQueries:
             if cold_start_vec is not None:
                 try:
                     from sqlalchemy import update as _sa_update
+
                     await self.uow.session.execute(
-                        _sa_update(User)
-                        .where(User.id == user_id)
-                        .values(preference_embedding=cold_start_vec)
+                        _sa_update(User).where(User.id == user_id).values(preference_embedding=cold_start_vec)
                     )
                     await self.uow.session.commit()
                 except Exception:
@@ -770,6 +808,7 @@ class FeedQueries:
         item2vec_pool_sql = ""
         try:
             from app.services.ml.item2vec_service import get_similar_from_redis
+
             recent_rows = await self.uow.session.execute(
                 text("""
                     SELECT item_id FROM user_interactions
@@ -816,6 +855,7 @@ class FeedQueries:
         bpr_pool_sql = ""
         try:
             from app.services.ml.bpr_service import get_bpr_recommendations
+
             bpr_ids_raw = await get_bpr_recommendations(user_id)
             bpr_ids = [i for i in bpr_ids_raw if i not in set(excluded_ids)][:25]
             if bpr_ids:
@@ -850,6 +890,7 @@ class FeedQueries:
         """
         try:
             from app.services.ml.faiss_service import faiss_search
+
             faiss_ids = await faiss_search(pref_vec, k=limit * 2)
             if faiss_ids:
                 faiss_ids_str = ",".join(str(i) for i in faiss_ids)
@@ -981,8 +1022,7 @@ class FeedQueries:
             }
         else:
             final_scores = {
-                lid: sql_scores.get(lid, 0.0) + (0.10 if lid in trending_velocity_ids else 0.0)
-                for lid in candidate_ids
+                lid: sql_scores.get(lid, 0.0) + (0.10 if lid in trending_velocity_ids else 0.0) for lid in candidate_ids
             }
 
         # Thompson Sampling: her kategori için dinamik slot sayısı
@@ -991,6 +1031,7 @@ class FeedQueries:
         ts_scores: dict[str, float] = {}
         try:
             from app.services.ml.thompson_sampling import sample_category_priorities
+
             ts_scores = await sample_category_priorities(user_id, all_cats)
         except Exception as _ts_exc:
             logger.debug("[ForYou] Thompson Sampling atlandı: %s", _ts_exc)
@@ -1019,13 +1060,11 @@ class FeedQueries:
 
         return diverse_ids[:limit]
 
-
     # ── Sponsored İlan Enjeksiyonu ────────────────────────────────────────────────
 
-    _AD_FREQ_CAP = 3        # bir kullanıcı aynı reklamı 24 saatte max 3 kez görür
-    _AD_FREQ_TTL = 86400    # saniye (24 saat)
+    _AD_FREQ_CAP = 3  # bir kullanıcı aynı reklamı 24 saatte max 3 kez görür
+    _AD_FREQ_TTL = 86400  # saniye (24 saat)
     _CAT_MATCH_BOOST = 2.5  # kullanıcı ilgi kategorisiyle örtüşen reklama skor çarpanı
-
 
     async def _get_user_top_categories(self, user_id: int, n: int = 5) -> list[str]:
         """Kullanıcının son 30 gündeki izlenim geçmişinden en çok ilgi duyduğu kategorileri döndürür.
@@ -1055,8 +1094,8 @@ class FeedQueries:
             await redis.set(cache_key, json.dumps(cats), ex=3600)
         return cats
 
-
-    async def _get_sponsored_listings(self,
+    async def _get_sponsored_listings(
+        self,
         user_id: int | None = None,
         exclude_user_id: int | None = None,
     ) -> list[dict]:
@@ -1094,8 +1133,8 @@ class FeedQueries:
             .where(
                 AdCampaign.id.in_(campaign_ids),
                 AdCampaign.status == "active",
-                Listing.status == ListingStatus.ACTIVE,   # noqa: E712
-                Listing.status != ListingStatus.DELETED,  # noqa: E712
+                Listing.status == ListingStatus.ACTIVE,
+                Listing.status != ListingStatus.DELETED,
                 *([Listing.user_id != exclude_user_id] if exclude_user_id else []),
             )
         )
@@ -1112,9 +1151,11 @@ class FeedQueries:
 
                 async def _purge_stale(ids: list[int]) -> None:
                     try:
+                        from sqlalchemy import select as _select
+
                         from app.database import AsyncSessionLocal
                         from app.models.ad_campaign import AdCampaign as _AC
-                        from sqlalchemy import select as _select
+
                         async with AsyncSessionLocal() as db:
                             res = await db.execute(
                                 _select(_AC.id).where(
@@ -1138,10 +1179,7 @@ class FeedQueries:
         if user_id:
             freq_keys = [f"ad_freq:{user_id}:{c.id}" for c, _, _ in candidates]
             counts = await redis.mget(*freq_keys)
-            candidates = [
-                row for row, cnt in zip(candidates, counts)
-                if cnt is None or int(cnt) < self._AD_FREQ_CAP
-            ]
+            candidates = [row for row, cnt in zip(candidates, counts) if cnt is None or int(cnt) < self._AD_FREQ_CAP]
             if not candidates:
                 return []
 
@@ -1149,7 +1187,11 @@ class FeedQueries:
         user_cats: set[str] = set()
         if user_id:
             try:
-                user_cats = set(await self._get_user_top_categories(user_id, ))
+                user_cats = set(
+                    await self._get_user_top_categories(
+                        user_id,
+                    )
+                )
             except Exception:
                 pass
 
@@ -1175,11 +1217,16 @@ class FeedQueries:
             selected_rows = top
 
         sponsor_uids = [user.id for _, _, user in selected_rows[:n_slots]]
-        badge_map_sp, trending_cats_sp, trending_lids_sp, trust_map_sp, influence_map_sp = await _fetch_seller_meta(sponsor_uids)
+        badge_map_sp, trending_cats_sp, trending_lids_sp, trust_map_sp, influence_map_sp = await _fetch_seller_meta(
+            sponsor_uids
+        )
 
         return [
             _card_dict(
-                listing, user, 0, False,
+                listing,
+                user,
+                0,
+                False,
                 is_sponsored=True,
                 campaign_id=campaign.id,
                 seller_badge=badge_map_sp.get(user.id),
@@ -1187,7 +1234,6 @@ class FeedQueries:
             )
             for campaign, listing, user in selected_rows[:n_slots]
         ]
-
 
     def _inject_ads(self, organic: list[dict], ads: list[dict]) -> list[dict]:
         """
@@ -1206,23 +1252,22 @@ class FeedQueries:
             result.insert(pos, ad)
         return result
 
-
     # ── Son İlanlar — Karışık Feed ────────────────────────────────────────────────
 
     _RECENT_PAGE_SIZE = 20
-    _INTEREST_SLOTS   = [5, 10, 15]   # ilgi enjeksiyonu pozisyonları (0-indexed, insert)
+    _INTEREST_SLOTS = [5, 10, 15]  # ilgi enjeksiyonu pozisyonları (0-indexed, insert)
 
-
-    async def get_mixed_recent_feed(self,
-        user_id: Optional[int],
+    async def get_mixed_recent_feed(
+        self,
+        user_id: int | None,
         page: int,
-        since_id: Optional[int] = None,
-        max_id: Optional[int] = None,
+        since_id: int | None = None,
+        max_id: int | None = None,
         exclude_ids: list[int] | None = None,
     ) -> list[dict]:
         """
         'Son İlanlar' karışık feed.
-        
+
         Redis Cache + Delta Fetching Mimarisini kullanır:
           - Delta (since_id): ZREVRANGEBYSCORE feed:recent +inf (since_id
           - Infinite Scroll (max_id): ZREVRANGEBYSCORE feed:recent (max_id -inf LIMIT 0 20
@@ -1230,12 +1275,13 @@ class FeedQueries:
           - Cache Refill: SQL'den veri çekildiğinde lazy olarak Redis'e geri yazılır.
         """
         import asyncio
+
         from app.utils.redis_client import get_redis
-        
+
         redis = await get_redis()
         base_ids = []
         is_fallback = False
-        
+
         # -- Backend Seen Tracker --
         seen_key = f"feed:seen:{user_id}" if user_id else None
         if user_id:
@@ -1246,17 +1292,21 @@ class FeedQueries:
                 if seen_raw:
                     seen_ids = [int(x) for x in seen_raw]
                     exclude_ids = list(set((exclude_ids or []) + seen_ids))
-        
+
         # 1. Redis'ten çekmeyi dene
         if since_id:
             # Sadece yeni verileri çek (pull-to-refresh)
             # ZREVRANGEBYSCORE key max min -> +inf ile (since_id aralığı
-            raw_ids = await redis.zrevrangebyscore("feed:recent", "+inf", f"({since_id}", start=0, num=self._RECENT_PAGE_SIZE)
+            raw_ids = await redis.zrevrangebyscore(
+                "feed:recent", "+inf", f"({since_id}", start=0, num=self._RECENT_PAGE_SIZE
+            )
             if raw_ids:
                 base_ids = [int(x) for x in raw_ids]
         elif max_id:
             # Eski verilere iniyoruz (scroll down)
-            raw_ids = await redis.zrevrangebyscore("feed:recent", f"({max_id}", "-inf", start=0, num=self._RECENT_PAGE_SIZE)
+            raw_ids = await redis.zrevrangebyscore(
+                "feed:recent", f"({max_id}", "-inf", start=0, num=self._RECENT_PAGE_SIZE
+            )
             if raw_ids:
                 base_ids = [int(x) for x in raw_ids]
         else:
@@ -1270,24 +1320,24 @@ class FeedQueries:
         # Aslında excluded_ids user-specific, cache genel. Bu yüzden cache'ten gelen ID'leri filtreleyeceğiz.
         if base_ids and exclude_ids:
             base_ids = [lid for lid in base_ids if lid not in exclude_ids]
-            
+
         # 2. Redis'te veri yoksa veya yetersizse DB Fallback
         # since_id hariç: Redis sayfa dolduramadıysa da DB'ye düş.
         # feed:recent ZSET eksik olabilir (service layer bypass'lı eklenen ilanlar
         # push_to_recent_feed_cache'i tetiklemez). Lazy refill ZSET'i tamamlar.
         if not base_ids or (not since_id and len(base_ids) < self._RECENT_PAGE_SIZE):
             is_fallback = True
-            
+
             uid_clause = ""
             params: dict = {"lim": self._RECENT_PAGE_SIZE}
             if user_id:
                 params["uid"] = user_id
                 uid_clause = "AND l.user_id != :uid"
-                
+
             excl_clause = ""
             if exclude_ids:
                 excl_clause = f"AND l.id NOT IN ({','.join(str(i) for i in exclude_ids)})"
-                
+
             id_clause = ""
             offset_clause = ""
             if since_id:
@@ -1302,10 +1352,10 @@ class FeedQueries:
                     params["off"] = page * self._RECENT_PAGE_SIZE
                     offset_clause = "OFFSET :off"
                 # Authenticated: exclude_ids seen pozisyonunu tutuyor, OFFSET gerekmez
-                
+
             order_clause = "ORDER BY l.id DESC"
             if since_id:
-                 order_clause = "ORDER BY l.id ASC" # Yeni ilanları eskiden yeniye alacağız (sonra ters çeviririz)
+                order_clause = "ORDER BY l.id ASC"  # Yeni ilanları eskiden yeniye alacağız (sonra ters çeviririz)
 
             sql = f"""
                 SELECT l.id
@@ -1319,16 +1369,16 @@ class FeedQueries:
                 LIMIT :lim
                 {offset_clause}
             """
-            
+
             base_result = await self.uow.session.execute(text(sql), params)
             base_ids = [r.id for r in base_result]
-            
+
             if since_id:
-                 base_ids.reverse() # Arayüze en yeniden eskiye dönsün diye
+                base_ids.reverse()  # Arayüze en yeniden eskiye dönsün diye
 
             if not base_ids:
                 return [], None
-                
+
         # 3. İlan datalarını DB'den (veya data cache'den) al
         rows_result = await self.uow.session.execute(
             select(Listing, User)
@@ -1340,12 +1390,12 @@ class FeedQueries:
             )
         )
         rows = {listing.id: (listing, user) for listing, user in rows_result.all()}
-        
+
         # Sadece session'a ait olmayan listing'leri filtrele (DB'den gelse de auth varsa filtrelemek gerekebilir)
         if user_id:
-             base_ids = [lid for lid in base_ids if lid in rows and rows[lid][0].user_id != user_id]
+            base_ids = [lid for lid in base_ids if lid in rows and rows[lid][0].user_id != user_id]
         else:
-             base_ids = [lid for lid in base_ids if lid in rows]
+            base_ids = [lid for lid in base_ids if lid in rows]
 
         # next_cursor: organik minimum ID (interest enjeksiyonundan önce).
         # since_id delta fetch'te cursor güncellenmez (zaten en üste eklenir).
@@ -1354,26 +1404,33 @@ class FeedQueries:
         counts, liked_set = await LikeService.batch_listing_likes(self.uow.session, base_ids, user_id)
 
         recent_uids = list({rows[lid][1].id for lid in base_ids if lid in rows})
-        badge_map_r, trending_cats_r, trending_lids_r, trust_map_r, influence_map_r = await _fetch_seller_meta(recent_uids)
+        badge_map_r, trending_cats_r, trending_lids_r, trust_map_r, influence_map_r = await _fetch_seller_meta(
+            recent_uids
+        )
 
         result = [
-            _card_dict(listing, user, counts.get(lid, 0), lid in liked_set,
-                       seller_badge=badge_map_r.get(user.id),
-                       is_trending=listing.id in trending_lids_r)
+            _card_dict(
+                listing,
+                user,
+                counts.get(lid, 0),
+                lid in liked_set,
+                seller_badge=badge_map_r.get(user.id),
+                is_trending=listing.id in trending_lids_r,
+            )
             for lid in base_ids
             if lid in rows
             for listing, user in [rows[lid]]
         ]
-        
+
         # 4. Lazy Cache Refill (Sadece Fallback yapıldıysa)
         if is_fallback and result:
-             try:
-                 # Bulduğumuz active ilanları feed:recent'e score=id olarak ekliyoruz
-                 mapping = {str(r["id"]): r["id"] for r in result}
-                 if mapping:
-                     await redis.zadd("feed:recent", mapping)
-             except Exception as e:
-                 logger.error(f"[FeedQueries] Lazy Cache Refill hatası: {e}")
+            try:
+                # Bulduğumuz active ilanları feed:recent'e score=id olarak ekliyoruz
+                mapping = {str(r["id"]): r["id"] for r in result}
+                if mapping:
+                    await redis.zadd("feed:recent", mapping)
+            except Exception as e:
+                logger.error(f"[FeedQueries] Lazy Cache Refill hatası: {e}")
 
         # ── İlgi enjeksiyonu (since_id=delta fetch hariç) ────────────────────────
         # since_id: yalnızca gerçekten yeni ilanlar isteniyor; interest enjeksiyonu
@@ -1386,7 +1443,10 @@ class FeedQueries:
                 # Flutter artık kendi hesaplamıyor → min_id kısıtlaması gerekmiyor.
                 _all_excl = list(set(base_ids + (exclude_ids or [])))
                 interest_items = await self._fetch_interest_items(
-                    user_id, top_cats, _all_excl, len(self._INTEREST_SLOTS),
+                    user_id,
+                    top_cats,
+                    _all_excl,
+                    len(self._INTEREST_SLOTS),
                 )
                 result = self._inject_at_slots(result, interest_items, self._INTEREST_SLOTS)
 
@@ -1419,8 +1479,8 @@ class FeedQueries:
 
         return result, next_cursor
 
-
-    async def _fetch_interest_items(self,
+    async def _fetch_interest_items(
+        self,
         user_id: int,
         categories: list[str],
         exclude_ids: list[int],
@@ -1457,25 +1517,31 @@ class FeedQueries:
             .join(User, User.id == Listing.user_id)
             .where(
                 Listing.id.in_(ids),
-                Listing.status == ListingStatus.ACTIVE,    # noqa: E712
-                Listing.status != ListingStatus.DELETED,  # noqa: E712
+                Listing.status == ListingStatus.ACTIVE,
+                Listing.status != ListingStatus.DELETED,
             )
         )
         rows = {listing.id: (listing, user) for listing, user in rows_result.all()}
         counts, liked_set = await LikeService.batch_listing_likes(self.uow.session, ids, user_id)
 
         interest_uids = list({rows[lid][1].id for lid in ids if lid in rows})
-        badge_map_i, trending_cats_i, trending_lids_i, trust_map_i, influence_map_i = await _fetch_seller_meta(interest_uids)
+        badge_map_i, trending_cats_i, trending_lids_i, trust_map_i, influence_map_i = await _fetch_seller_meta(
+            interest_uids
+        )
 
         return [
-            _card_dict(listing, user, counts.get(lid, 0), lid in liked_set,
-                       seller_badge=badge_map_i.get(user.id),
-                       is_trending=listing.id in trending_lids_i)
+            _card_dict(
+                listing,
+                user,
+                counts.get(lid, 0),
+                lid in liked_set,
+                seller_badge=badge_map_i.get(user.id),
+                is_trending=listing.id in trending_lids_i,
+            )
             for lid in ids
             if lid in rows
             for listing, user in [rows[lid]]
         ]
-
 
     def _inject_at_slots(self, organic: list[dict], items: list[dict], slots: list[int]) -> list[dict]:
         """items'ı slots pozisyonlarına enjekte eder; önceki insertlerin kaydırmasını hesaba katar."""
@@ -1488,7 +1554,6 @@ class FeedQueries:
             pos = min(slots[i] + i, len(result))
             result.insert(pos, item)
         return result
-
 
     # ── Cache invalidation ────────────────────────────────────────────────────────
 

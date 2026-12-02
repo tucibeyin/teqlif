@@ -56,9 +56,7 @@ async def load_active_campaigns_to_redis() -> int:
     Döndürür: yüklenen kampanya sayısı
     """
     async with AsyncSessionLocal() as db:
-        result = await db.execute(
-            select(AdCampaign).where(AdCampaign.status == "active")
-        )
+        result = await db.execute(select(AdCampaign).where(AdCampaign.status == "active"))
         campaigns = result.scalars().all()
 
     if not campaigns:
@@ -82,7 +80,7 @@ async def load_active_campaigns_to_redis() -> int:
     return len(campaigns)
 
 
-async def _reload_campaign_to_redis(campaign_id: int) -> Optional[int]:
+async def _reload_campaign_to_redis(campaign_id: int) -> int | None:
     """
     Tek bir kampanyayı PostgreSQL'den okuyup Redis'e yükler.
     Döndürür: cpc_bid (başarılıysa) veya None (kampanya yoksa/bitişse).
@@ -126,7 +124,7 @@ async def record_ad_click(campaign_id: int, user_id: int) -> bool:
     cpc_key = _CPC_KEY.format(campaign_id)
 
     # cpc_bid'i Redis'ten oku; key yoksa PostgreSQL'den sıcak yükle
-    cpc_str: Optional[str] = await redis.get(cpc_key)
+    cpc_str: str | None = await redis.get(cpc_key)
     if cpc_str is None:
         logger.warning(
             "[AdService] cpc key Redis'te yok — PostgreSQL'den yeniden yükleniyor: %d",
@@ -146,9 +144,7 @@ async def record_ad_click(campaign_id: int, user_id: int) -> bool:
 
     if result is None:
         # budget key yok — kampanya belki daha önce tamamlandı
-        logger.warning(
-            "[AdService] budget key Redis'te yok: campaign_id=%d", campaign_id
-        )
+        logger.warning("[AdService] budget key Redis'te yok: campaign_id=%d", campaign_id)
         return False
 
     new_budget = int(result)
@@ -167,6 +163,7 @@ async def record_ad_click(campaign_id: int, user_id: int) -> bool:
             logger.warning("[AdService] spent_budget DB sync başarısız: campaign=%d %s", campaign_id, exc)
 
     import asyncio
+
     asyncio.create_task(_sync_spent())
 
     if new_budget <= 0:
@@ -176,7 +173,7 @@ async def record_ad_click(campaign_id: int, user_id: int) -> bool:
                 update(AdCampaign)
                 .where(
                     AdCampaign.id == campaign_id,
-                    AdCampaign.status == "active",   # idempotency guard
+                    AdCampaign.status == "active",  # idempotency guard
                 )
                 .values(status="completed", spent_budget=AdCampaign.total_budget)
                 .returning(AdCampaign.id)
@@ -191,9 +188,7 @@ async def record_ad_click(campaign_id: int, user_id: int) -> bool:
             pipe.delete(cpc_key)
             pipe.srem("ad_campaigns:active", str(campaign_id))
             await pipe.execute()
-            logger.info(
-                "[AdService] Kampanya tamamlandı (bütçe tükendi): id=%d", campaign_id
-            )
+            logger.info("[AdService] Kampanya tamamlandı (bütçe tükendi): id=%d", campaign_id)
 
     return True
 
@@ -282,9 +277,7 @@ async def resume_campaign(campaign_id: int, seller_id: int) -> bool:
 
     # Güncel bütçeyi Redis'e yükle
     async with AsyncSessionLocal() as db:
-        campaign = await db.scalar(
-            select(AdCampaign).where(AdCampaign.id == campaign_id)
-        )
+        campaign = await db.scalar(select(AdCampaign).where(AdCampaign.id == campaign_id))
     if campaign:
         remaining = max(0, campaign.total_budget - campaign.spent_budget)
         redis = await get_redis()

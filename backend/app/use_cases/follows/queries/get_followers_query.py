@@ -13,10 +13,8 @@ class GetFollowersQuery:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def execute(self, user_id: int, current_user: Optional[User]) -> list[dict]:
-        target = await self.uow.session.scalar(
-            select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE)
-        )
+    async def execute(self, user_id: int, current_user: User | None) -> list[dict]:
+        target = await self.uow.session.scalar(select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE))
 
         if target and target.is_private:
             is_own = current_user and current_user.id == user_id

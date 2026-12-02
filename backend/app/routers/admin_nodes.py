@@ -16,13 +16,13 @@ router = APIRouter(prefix="/api/admin/nodes", tags=["admin-nodes"])
 
 
 @router.get("", dependencies=[Depends(check_admin_access)])
-async def list_nodes() -> List[Dict[str, Any]]:
+async def list_nodes() -> list[dict[str, Any]]:
     """Cluster'daki tüm aktif node'ların anlık metriklerini döner."""
     return await orchestrator.get_all_metrics()
 
 
 @router.get("/{node_id}", dependencies=[Depends(check_admin_access)])
-async def get_node(node_id: str) -> Dict[str, Any]:
+async def get_node(node_id: str) -> dict[str, Any]:
     """Belirtilen node'un anlık metriklerini döner."""
     m = await orchestrator.get_node_metrics(node_id)
     if not m:

@@ -9,28 +9,30 @@ Her endpoint sadece:
 İş mantığı, DB sorguları ve yetki kontrolleri tamamen
 app.services.user_service.UserService'e taşınmıştır.
 """
+
 import math
-from typing import Optional, List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text as sa_text
+from starlette.responses import Response
 
-from app.models.enums import UserStatus
+from app.core.exceptions import NotFoundException
+from app.core.read_cache import cache_get, cache_get_etag, cache_set, etag_normalize, invalidate_cache
+from app.core.uow import SqlAlchemyUnitOfWork
 from app.database import get_db, get_uow
-from app.models.user import User
+from app.models.enums import UserStatus
 from app.models.referral import Referral
+from app.models.user import User
 from app.schemas.block import BlockedUserOut, BlockStatusOut
-from app.utils.auth import get_current_user, bearer_scheme, decode_token
+from app.services.referral_service import apply_referral
 from app.use_cases.users.commands.block_commands import BlockUserCommand, UnblockUserCommand
 from app.use_cases.users.queries.get_blocked_users import GetBlockedUsersQuery
 from app.use_cases.users.queries.get_user_profile import GetUserProfileQuery
-from app.core.uow import SqlAlchemyUnitOfWork
-from app.services.referral_service import apply_referral
-from app.core.read_cache import cache_get, cache_set, invalidate_cache, cache_get_etag, etag_normalize
-from app.core.exceptions import NotFoundException
-from starlette.responses import Response
+from app.utils.auth import bearer_scheme, decode_token, get_current_user
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -43,21 +45,20 @@ class ApplyReferralBody(BaseModel):
 async def _optional_user(
     credentials=Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
-) -> Optional[User]:
+) -> User | None:
     if not credentials:
         return None
     user_id = decode_token(credentials.credentials)
     if not user_id:
         return None
-    result = await db.execute(
-        select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE)  # noqa: E712
-    )
+    result = await db.execute(select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE))
     return result.scalar_one_or_none()
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
-@router.get("/blocked", response_model=List[BlockedUserOut])
+
+@router.get("/blocked", response_model=list[BlockedUserOut])
 async def list_blocked_users(
     current_user: User = Depends(get_current_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
@@ -72,6 +73,7 @@ async def block_user(
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     from app.use_cases.users.block_user_use_case import BlockUserUseCase
+
     return await BlockUserUseCase(uow).execute(username, current_user)
 
 
@@ -92,6 +94,7 @@ async def apply_referral_code(
     db: AsyncSession = Depends(get_db),
 ):
     from app.utils.i18n import get_locale
+
     lang = get_locale(request=request)
     # get_current_user → CurrentUserDTO; servis ORM instance bekliyor
     db_user = await db.get(User, current_user.id)
@@ -101,6 +104,7 @@ async def apply_referral_code(
 
 
 from app.services.referral_service import ensure_valid_referral_code
+
 
 @router.get("/my-referral")
 async def my_referral(
@@ -113,13 +117,9 @@ async def my_referral(
     if db_user is None:
         raise NotFoundException(code="USER_NOT_FOUND")
     ref_data = await ensure_valid_referral_code(db, db_user)
-    
-    total_invited = await db.scalar(
-        select(func.count()).where(Referral.referrer_id == current_user.id)
-    )
-    already_used = await db.scalar(
-        select(Referral).where(Referral.referred_id == current_user.id)
-    )
+
+    total_invited = await db.scalar(select(func.count()).where(Referral.referrer_id == current_user.id))
+    already_used = await db.scalar(select(Referral).where(Referral.referred_id == current_user.id))
     return {
         "referral_code": ref_data["code"],
         "expires_at": ref_data["expires_at"],
@@ -146,10 +146,12 @@ async def get_suggested_sellers(
       4. Sıralama: kategori_eşleşme × ilan_sayısı_skoru × satıcı_kalitesi
     """
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     cached_interests = await redis.get(f"interests:{current_user.id}")
     if cached_interests:
         import json as _json
+
         interests = _json.loads(cached_interests)
     else:
         rows = await db.execute(
@@ -218,7 +220,11 @@ async def get_suggested_sellers(
     base_params = {"uid": current_user.id, "lim": fetch_lim, **cat_params}
 
     result = await db.execute(
-        sa_text(base_query.format(follow_filter="AND u.id NOT IN (SELECT followed_id FROM follows WHERE follower_id = :uid)")),
+        sa_text(
+            base_query.format(
+                follow_filter="AND u.id NOT IN (SELECT followed_id FROM follows WHERE follower_id = :uid)"
+            )
+        ),
         base_params,
     )
     rows_out = result.fetchall()
@@ -278,7 +284,7 @@ async def get_suggested_sellers(
 async def get_user_profile(
     request: Request,
     username: str,
-    current_user: Optional[User] = Depends(_optional_user),
+    current_user: User | None = Depends(_optional_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     _cache_params = {"username": username, "viewer_id": current_user.id if current_user else 0}

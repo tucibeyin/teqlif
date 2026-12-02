@@ -1,8 +1,10 @@
-from sqlalchemy import select, func, case, desc, nullslast
+from sqlalchemy import case, desc, func, nullslast, select
+
 from app.core.uow import AbstractUnitOfWork
-from app.models.listing import Listing
 from app.models.enums import ListingStatus
+from app.models.listing import Listing
 from app.models.user import User
+
 
 class GetSwipeFeedQuery:
     def __init__(self, uow: AbstractUnitOfWork):
@@ -22,10 +24,7 @@ class GetSwipeFeedQuery:
         if preferred_categories:
             # Preferred kategoriler önce (rank 0..N), diğerleri sonra — ikincil: quality DESC, random
             cat_rank = case(
-                *[
-                    (Listing.category == cat, idx)
-                    for idx, cat in enumerate(preferred_categories)
-                ],
+                *[(Listing.category == cat, idx) for idx, cat in enumerate(preferred_categories)],
                 else_=len(preferred_categories),
             )
             order_clauses = [cat_rank, nullslast(desc(Listing.quality_score)), func.random()]

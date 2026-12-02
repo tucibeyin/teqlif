@@ -1,10 +1,14 @@
 import asyncio
-from datetime import datetime, timezone
-from sqlalchemy import select, delete as sa_delete, update as sa_update, or_, and_
-from app.core.uow import AbstractUnitOfWork
+from datetime import UTC, datetime, timezone
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import update as sa_update
+
 from app.core.logger import get_logger
-from app.models.message_thread import MessageThread
+from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
+from app.models.message_thread import MessageThread
 from app.services.relationship_service import RelationshipStateService
 
 logger = get_logger(__name__)
@@ -44,7 +48,7 @@ class DeleteConversationCommand:
             if not thread:
                 return
 
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             if uid == thread.user_a_id:
                 thread.deleted_at_a = now
             else:
@@ -66,7 +70,8 @@ class DeleteConversationCommand:
             # ── Her iki taraf da sildi: tüm veriyi hard-delete et ──
             logger.info(
                 "[DeleteConversation] Karşılıklı silme — hard-delete başlatıldı | user_a=%s user_b=%s",
-                user_a_id, user_b_id,
+                user_a_id,
+                user_b_id,
             )
 
             # Medya URL'lerini commit öncesi topla
@@ -78,12 +83,7 @@ class DeleteConversationCommand:
                     )
                 )
             )
-            media_urls = [
-                url
-                for row in media_rows
-                for url in (row.media_url, row.thumbnail_url)
-                if url
-            ]
+            media_urls = [url for row in media_rows for url in (row.media_url, row.thumbnail_url) if url]
 
             # Tüm mesajları hard-delete et
             await self.uow.session.execute(
@@ -104,11 +104,10 @@ class DeleteConversationCommand:
 
         # Taze bağımsız session: kapalı UoW session'ını asla kullanma (IllegalStateChangeError)
         from app.database import AsyncSessionLocal
+
         rel_state = None
         async with AsyncSessionLocal() as fresh_session:
-            rel_state = await RelationshipStateService.recompute_and_cache(
-                user_a_id, user_b_id, fresh_session
-            )
+            rel_state = await RelationshipStateService.recompute_and_cache(user_a_id, user_b_id, fresh_session)
 
         if media_urls:
             asyncio.create_task(_purge_media(media_urls))

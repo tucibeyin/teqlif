@@ -9,19 +9,20 @@ Stream key: ds:events:{stream_id}
   TTL      : 24 saat (satış yaşam döngüsüyle eş)
   Max len  : 100 event
 """
+
 from __future__ import annotations
 
 import json
 import time
 
-from app.utils.redis_client import get_redis
 from app.core.logger import get_logger
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
 _STREAM_PREFIX = "ds:events"
-_MAX_LEN       = 100
-_TTL_SECONDS   = 86_400  # 24 saat
+_MAX_LEN = 100
+_TTL_SECONDS = 86_400  # 24 saat
 
 
 def _stream_key(stream_id: int) -> str:

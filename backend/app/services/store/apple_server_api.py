@@ -9,11 +9,12 @@ durumunu sorgulayabilir. Bu 3-katmanlı reconciliation mimarisinin pull bacağı
 
 Referans: https://developer.apple.com/documentation/appstoreserverapi
 """
+
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -42,9 +43,9 @@ _ACTIVE_STATUSES = {STATUS_ACTIVE, STATUS_BILLING_RETRY, STATUS_GRACE_PERIOD}
 class SubscriptionStatus:
     original_transaction_id: str
     product_id: str
-    status: int           # Apple status kodu (1-5)
+    status: int  # Apple status kodu (1-5)
     expires_at: datetime | None
-    environment: str      # "Production" | "Sandbox"
+    environment: str  # "Production" | "Sandbox"
 
     @property
     def is_active(self) -> bool:
@@ -136,7 +137,9 @@ async def get_subscription_status(
     if resp.status_code != 200:
         logger.warning(
             "[AppleServerAPI] Beklenmedik HTTP %s | orig_tx=%s body=%s",
-            resp.status_code, original_transaction_id, resp.text[:200],
+            resp.status_code,
+            original_transaction_id,
+            resp.text[:200],
         )
         return None
 
@@ -159,11 +162,7 @@ async def get_subscription_status(
 
             product_id = tx_claims.get("productId", "")
             expires_ms = tx_claims.get("expiresDate", 0)
-            expires_at = (
-                datetime.fromtimestamp(expires_ms / 1000, tz=timezone.utc)
-                if expires_ms
-                else None
-            )
+            expires_at = datetime.fromtimestamp(expires_ms / 1000, tz=UTC) if expires_ms else None
             environment = tx_claims.get("environment", "Production")
             orig_tx = str(tx_claims.get("originalTransactionId", original_transaction_id))
 
@@ -181,8 +180,8 @@ async def get_subscription_status(
             elif candidate.is_active and not best.is_active:
                 best = candidate
             elif candidate.is_active == best.is_active:
-                if (candidate.expires_at or datetime.min.replace(tzinfo=timezone.utc)) > (
-                    best.expires_at or datetime.min.replace(tzinfo=timezone.utc)
+                if (candidate.expires_at or datetime.min.replace(tzinfo=UTC)) > (
+                    best.expires_at or datetime.min.replace(tzinfo=UTC)
                 ):
                     best = candidate
 

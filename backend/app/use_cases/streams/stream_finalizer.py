@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 
 
 def _parse_dt(val) -> datetime:
@@ -10,20 +10,21 @@ def _parse_dt(val) -> datetime:
             return datetime.fromisoformat(val)
         except (ValueError, TypeError):
             pass
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
-from sqlalchemy import text, update, delete as sa_delete
-from sqlalchemy.ext.asyncio import AsyncSession
+
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants import ws_types as WS
+from app.core.logger import capture_exception, get_logger
+from app.models.enums import StreamStatus
 from app.models.stream import LiveStream, LiveStreamViewer
 from app.models.stream_chat_message import StreamChatMessage
-from app.models.enums import StreamStatus
-from app.constants import ws_types as WS
-from app.utils.redis_client import get_redis
-from app.core.logger import get_logger
-from app.core.logger import capture_exception
 from app.use_cases.chat.chat_utils import chat_key
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
@@ -51,17 +52,19 @@ async def dump_chat_to_db(stream_id: int, db: AsyncSession) -> bool:
             content = (msg.get("content") or "").strip()
             if not content:
                 continue
-            rows.append({
-                "stream_id":  stream_id,
-                "user_id":    msg.get("user_id"),
-                "username":   msg.get("username", ""),
-                "avatar_url": msg.get("profile_image_url"),
-                "content":    content,
-                "is_host":    msg.get("is_host", False),
-                "is_mod":     msg.get("is_mod", False),
-                "is_hidden":  msg.get("is_hidden", False),
-                "created_at": _parse_dt(msg.get("created_at")),
-            })
+            rows.append(
+                {
+                    "stream_id": stream_id,
+                    "user_id": msg.get("user_id"),
+                    "username": msg.get("username", ""),
+                    "avatar_url": msg.get("profile_image_url"),
+                    "content": content,
+                    "is_host": msg.get("is_host", False),
+                    "is_mod": msg.get("is_mod", False),
+                    "is_hidden": msg.get("is_hidden", False),
+                    "created_at": _parse_dt(msg.get("created_at")),
+                }
+            )
 
         if not rows:
             return True
@@ -87,7 +90,7 @@ async def finalize_stream(stream: LiveStream, db: AsyncSession) -> None:
     Çağıranlar: EndStreamCommand, force_close_stream, admin_end_stream.
     """
     redis = await get_redis()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # 1. İstatistik snapshot — Redis silinmeden önce
     live_count = await redis.get(f"live:viewers:{stream.id}")
@@ -106,8 +109,7 @@ async def finalize_stream(stream: LiveStream, db: AsyncSession) -> None:
     stream.ended_at = now
 
     if stream.started_at:
-        started = stream.started_at if stream.started_at.tzinfo else \
-            stream.started_at.replace(tzinfo=timezone.utc)
+        started = stream.started_at if stream.started_at.tzinfo else stream.started_at.replace(tzinfo=UTC)
         duration_secs = max(0, int((now - started).total_seconds()))
         duration_mins = -(-duration_secs // 60)  # ceil integer division
         if duration_mins > 0:
@@ -142,6 +144,7 @@ async def finalize_stream(stream: LiveStream, db: AsyncSession) -> None:
     # 5. LiveKit room sil (idempotent — 404 sessizce geçilir)
     try:
         from app.use_cases.streams.stream_utils import delete_livekit_room
+
         await delete_livekit_room(stream.room_name)
     except Exception:
         pass
@@ -169,6 +172,7 @@ async def finalize_stream(stream: LiveStream, db: AsyncSession) -> None:
     # 6b. Hype state temizle (score, highlight flag, alert cooldown)
     try:
         from app.core.hype_manager import hype_manager
+
         await hype_manager.remove_stream(stream.id)
     except Exception:
         logger.warning("finalize_stream: Hype state temizlenemedi | stream_id=%s", stream.id, exc_info=True)
@@ -176,6 +180,7 @@ async def finalize_stream(stream: LiveStream, db: AsyncSession) -> None:
     # 6c. Host call presence temizle — yayın bitince aramalara açık olsun
     try:
         from app.services.call_presence import clear_presence
+
         await clear_presence(stream.host_id)
     except Exception:
         logger.warning("finalize_stream: call_presence clear hatası | stream_id=%s", stream.id, exc_info=True)
@@ -191,11 +196,13 @@ async def finalize_stream(stream: LiveStream, db: AsyncSession) -> None:
 
     # 8. WS bildirimi
     try:
-        from app.use_cases.chat.chat_utils import publish_chat
         from app.core.ws_manager import ws_manager
+        from app.use_cases.chat.chat_utils import publish_chat
+
         await publish_chat(stream.id, {"type": WS.STREAM_ENDED})
         await ws_manager.publish(
-            "chat_broadcast", "global",
+            "chat_broadcast",
+            "global",
             {"type": WS.STREAM_ENDED, "stream_id": stream.id},
         )
     except Exception:

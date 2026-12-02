@@ -1,18 +1,23 @@
 from sqlalchemy import text
-from app.core.uow import AbstractUnitOfWork
-from app.core.logger import get_logger, fire_and_forget
+
 from app.core.exceptions import BadRequestException, ForbiddenException, InsufficientFundsException, NotFoundException
-from app.models.teqlik_transaction import TeqlikTransaction  # noqa: F401
+from app.core.logger import fire_and_forget, get_logger
+from app.core.uow import AbstractUnitOfWork
+from app.models.teqlik_transaction import TeqlikTransaction
 
 logger = get_logger(__name__)
 
+
 class TransferTeqlikCommand:
     """CQRS Command: Kullanıcılar arası teqlik (bakiye) transferi yapar."""
+
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
     async def execute(self, sender_id: int, receiver_id: int, amount: int) -> dict:
-        logger.info("[TransferTeqlikCommand] Başlatıldı | sender=%s receiver=%s amount=%s", sender_id, receiver_id, amount)
+        logger.info(
+            "[TransferTeqlikCommand] Başlatıldı | sender=%s receiver=%s amount=%s", sender_id, receiver_id, amount
+        )
 
         if amount <= 0:
             logger.warning("[TransferTeqlikCommand] Geçersiz miktar | amount=%s", amount)
@@ -69,19 +74,30 @@ class TransferTeqlikCommand:
                 if result.fetchone() is None:
                     raise InsufficientFundsException()
 
-            t1_data = {"user_id": sender_id, "amount": -amount, "transaction_type": "transfer_out", "reference_id": receiver_id}
-            t2_data = {"user_id": receiver_id, "amount": amount, "transaction_type": "transfer_in", "reference_id": sender_id}
+            t1_data = {
+                "user_id": sender_id,
+                "amount": -amount,
+                "transaction_type": "transfer_out",
+                "reference_id": receiver_id,
+            }
+            t2_data = {
+                "user_id": receiver_id,
+                "amount": amount,
+                "transaction_type": "transfer_in",
+                "reference_id": sender_id,
+            }
 
             await self.uow.transactions.create(obj_in=t1_data)
             await self.uow.transactions.create(obj_in=t2_data)
 
-        logger.info("[TransferTeqlikCommand] Başarılı | sender=%s receiver=%s amount=%s", sender_id, receiver_id, amount)
+        logger.info(
+            "[TransferTeqlikCommand] Başarılı | sender=%s receiver=%s amount=%s", sender_id, receiver_id, amount
+        )
 
         try:
             from app.utils.telegram import send_telegram_message as _tg
-            fire_and_forget(_tg(
-                f"💸 Transfer\n#{sender_id} → #{receiver_id} | {amount} teqlik"
-            ))
+
+            fire_and_forget(_tg(f"💸 Transfer\n#{sender_id} → #{receiver_id} | {amount} teqlik"))
         except Exception:
             pass
 

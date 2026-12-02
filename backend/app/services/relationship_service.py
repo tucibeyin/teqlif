@@ -7,40 +7,40 @@ Sonuç Redis'e yazılır; her iki tarafa 'relationship_changed' WS eventi yayıl
 
 Kural: başka hiçbir dosyada can_call veya relationship broadcast mantığı olmaz.
 """
+
 import asyncio
 import json
 from dataclasses import dataclass, field
 from typing import Optional
 
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
-from sqlalchemy import or_, and_
-
-from app.models.follow import Follow
 from app.models.block import UserBlock
+from app.models.follow import Follow
 from app.models.message_thread import MessageThread
 from app.services.dm_broadcast import broadcast_dm
 from app.utils.redis_client import get_redis
 
 # ── Reason sabitleri (backward compat için buradan import edilebilir) ─────────
-_REASON_NO_FOLLOW     = "no_follow"
-_REASON_PENDING       = "pending"
+_REASON_NO_FOLLOW = "no_follow"
+_REASON_PENDING = "pending"
 _REASON_CALL_DISABLED = "call_disabled"
-_REASON_USER_BUSY     = "user_busy"
-_REASON_BLOCKED       = "blocked"
-_REASON_DECLINED      = "declined"
+_REASON_USER_BUSY = "user_busy"
+_REASON_BLOCKED = "blocked"
+_REASON_DECLINED = "declined"
 
 _REL_TTL = 3600  # Redis TTL: 1 saat
 
 
 # ── Pure hesaplama fonksiyonu ─────────────────────────────────────────────────
 
+
 def _compute_can_message(
     sender_is_initiator: bool,
     target_follows_sender: bool,
-    thread_status: Optional[str],
-) -> tuple[bool, Optional[str]]:
+    thread_status: str | None,
+) -> tuple[bool, str | None]:
     """
     sender → target mesaj gönderebilir mi?
     declined dışında her durumda izin var.
@@ -56,9 +56,9 @@ def _compute_can_message(
 def _compute_can_call(
     viewer_follows_target: bool,
     target_follows_viewer: bool,
-    thread_status: Optional[str],
+    thread_status: str | None,
     call_allowed: bool,
-) -> tuple[bool, Optional[str]]:
+) -> tuple[bool, str | None]:
     """
     caller=viewer, callee=target perspektifinden can_call hesaplar.
     Returns (can_call, reason) — reason is None when can_call=True.
@@ -86,29 +86,30 @@ def _compute_can_call(
 
 # ── State nesnesi ─────────────────────────────────────────────────────────────
 
+
 @dataclass
 class PairRelationshipState:
-    uid_a: int          # always min(u1, u2)
-    uid_b: int          # always max(u1, u2)
+    uid_a: int  # always min(u1, u2)
+    uid_b: int  # always max(u1, u2)
 
     a_follows_b: bool
     b_follows_a: bool
-    thread_status: Optional[str]   # None | pending | accepted | declined
-    initiator_id: Optional[int]
+    thread_status: str | None  # None | pending | accepted | declined
+    initiator_id: int | None
     call_allowed: bool
 
-    can_call_ab: bool              # uid_a → uid_b arayabilir mi
-    reason_ab: Optional[str]
-    perm_editable_for_a: bool      # call toggle bar göster/gizle
+    can_call_ab: bool  # uid_a → uid_b arayabilir mi
+    reason_ab: str | None
+    perm_editable_for_a: bool  # call toggle bar göster/gizle
 
-    can_call_ba: bool              # uid_b → uid_a arayabilir mi
-    reason_ba: Optional[str]
+    can_call_ba: bool  # uid_b → uid_a arayabilir mi
+    reason_ba: str | None
     perm_editable_for_b: bool
 
-    can_message_ab: bool           # uid_a → uid_b mesaj gönderebilir mi
-    reason_msg_ab: Optional[str]
-    can_message_ba: bool           # uid_b → uid_a mesaj gönderebilir mi
-    reason_msg_ba: Optional[str]
+    can_message_ab: bool  # uid_a → uid_b mesaj gönderebilir mi
+    reason_msg_ab: str | None
+    can_message_ba: bool  # uid_b → uid_a mesaj gönderebilir mi
+    reason_msg_ba: str | None
 
     def payload_for(self, viewer_id: int) -> dict:
         """viewer'a gönderilecek 'relationship_changed' WS payload'ı."""
@@ -172,8 +173,8 @@ def _build_state(
     uid_b: int,
     a_follows_b: bool,
     b_follows_a: bool,
-    thread_status: Optional[str],
-    initiator_id: Optional[int],
+    thread_status: str | None,
+    initiator_id: int | None,
     call_allowed: bool,
 ) -> PairRelationshipState:
     can_call_ab, reason_ab = _compute_can_call(a_follows_b, b_follows_a, thread_status, call_allowed)
@@ -192,28 +193,38 @@ def _build_state(
         editable = False
 
     return PairRelationshipState(
-        uid_a=uid_a, uid_b=uid_b,
-        a_follows_b=a_follows_b, b_follows_a=b_follows_a,
-        thread_status=thread_status, initiator_id=initiator_id, call_allowed=call_allowed,
-        can_call_ab=can_call_ab, reason_ab=reason_ab, perm_editable_for_a=editable,
-        can_call_ba=can_call_ba, reason_ba=reason_ba, perm_editable_for_b=editable,
-        can_message_ab=can_message_ab, reason_msg_ab=reason_msg_ab,
-        can_message_ba=can_message_ba, reason_msg_ba=reason_msg_ba,
+        uid_a=uid_a,
+        uid_b=uid_b,
+        a_follows_b=a_follows_b,
+        b_follows_a=b_follows_a,
+        thread_status=thread_status,
+        initiator_id=initiator_id,
+        call_allowed=call_allowed,
+        can_call_ab=can_call_ab,
+        reason_ab=reason_ab,
+        perm_editable_for_a=editable,
+        can_call_ba=can_call_ba,
+        reason_ba=reason_ba,
+        perm_editable_for_b=editable,
+        can_message_ab=can_message_ab,
+        reason_msg_ab=reason_msg_ab,
+        can_message_ba=can_message_ba,
+        reason_msg_ba=reason_msg_ba,
     )
 
 
 # ── Servis ────────────────────────────────────────────────────────────────────
 
-class RelationshipStateService:
 
+class RelationshipStateService:
     @staticmethod
     def compute(
         uid_a: int,
         uid_b: int,
         a_follows_b: bool,
         b_follows_a: bool,
-        thread_status: Optional[str],
-        initiator_id: Optional[int],
+        thread_status: str | None,
+        initiator_id: int | None,
         call_allowed: bool,
     ) -> PairRelationshipState:
         """Pure hesaplama — DB/Redis erişimi yok. Değerler zaten eldeyse kullan."""
@@ -239,16 +250,19 @@ class RelationshipStateService:
         )
 
         is_blocked = await session.scalar(
-            select(UserBlock).where(
+            select(UserBlock)
+            .where(
                 or_(
                     and_(UserBlock.blocker_id == a, UserBlock.blocked_id == b),
                     and_(UserBlock.blocker_id == b, UserBlock.blocked_id == a),
                 )
-            ).limit(1)
+            )
+            .limit(1)
         )
 
         state = _build_state(
-            uid_a=a, uid_b=b,
+            uid_a=a,
+            uid_b=b,
             a_follows_b=follows_ab is not None,
             b_follows_a=follows_ba is not None,
             thread_status=thread.status if thread else None,
@@ -277,7 +291,7 @@ class RelationshipStateService:
         await r.set(_redis_key(state.uid_a, state.uid_b), json.dumps(state.to_redis_dict()), ex=_REL_TTL)
 
     @staticmethod
-    async def get_cached(uid_a: int, uid_b: int) -> Optional[PairRelationshipState]:
+    async def get_cached(uid_a: int, uid_b: int) -> PairRelationshipState | None:
         """Redis'ten okur. Cache miss'te None döner."""
         r = await get_redis()
         raw = await r.get(_redis_key(min(uid_a, uid_b), max(uid_a, uid_b)))
@@ -286,7 +300,8 @@ class RelationshipStateService:
         try:
             d = json.loads(raw)
             return PairRelationshipState(
-                uid_a=d["uid_a"], uid_b=d["uid_b"],
+                uid_a=d["uid_a"],
+                uid_b=d["uid_b"],
                 a_follows_b=bool(d["a_follows_b"]),
                 b_follows_a=bool(d["b_follows_a"]),
                 thread_status=d["thread_status"] or None,

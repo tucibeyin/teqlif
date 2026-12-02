@@ -1,24 +1,27 @@
 import asyncio
 import logging
-from typing import Callable, Dict, List, Type
+from collections.abc import Callable
+from typing import Dict, List, Type
 
 logger = logging.getLogger(__name__)
 
+
 class DomainEvent:
     """Tüm domain olaylarının türeyeceği temel sınıf."""
-    pass
+
 
 class EventBus:
     """
     Uygulama içi asenkron Olay Yolu (Pub/Sub).
-    
+
     Servislerin birbirini doğrudan import edip çağırmasını engeller.
     Bir servis bir olay fırlatır (publish), diğer servisler bu olaya abone olur (subscribe).
     """
-    def __init__(self):
-        self._handlers: Dict[Type[DomainEvent], List[Callable]] = {}
 
-    def subscribe(self, event_type: Type[DomainEvent], handler: Callable):
+    def __init__(self):
+        self._handlers: dict[type[DomainEvent], list[Callable]] = {}
+
+    def subscribe(self, event_type: type[DomainEvent], handler: Callable):
         """Bir olay tipine asenkron veya senkron bir dinleyici kaydeder."""
         if event_type not in self._handlers:
             self._handlers[event_type] = []
@@ -34,7 +37,7 @@ class EventBus:
         if not handlers:
             logger.debug("[EventBus] No handlers for event %s", type(event).__name__)
             return
-            
+
         for handler in handlers:
             asyncio.create_task(self._safe_invoke(handler, event))
 
@@ -46,11 +49,9 @@ class EventBus:
                 handler(event)
         except Exception as exc:
             logger.exception(
-                "[EventBus] Error handling event %s in %s: %s", 
-                type(event).__name__, 
-                handler.__name__, 
-                exc
+                "[EventBus] Error handling event %s in %s: %s", type(event).__name__, handler.__name__, exc
             )
+
 
 # Global EventBus nesnesi
 event_bus = EventBus()

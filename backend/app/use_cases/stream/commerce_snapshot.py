@@ -4,6 +4,7 @@ WS bağlantısı kurulurken gönderilecek başlangıç commerce snapshot'ı.
 Router'ın auction/direct_sale domain katmanlarına doğrudan erişmesini engeller.
 Yeni bir commerce tipi eklendiğinde sadece bu dosya güncellenir.
 """
+
 from __future__ import annotations
 
 from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery

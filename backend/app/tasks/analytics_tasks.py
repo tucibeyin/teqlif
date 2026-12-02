@@ -15,62 +15,63 @@ Mantık:
 from __future__ import annotations
 
 import asyncio
-from app.core.logger import get_logger, capture_exception
+
+from app.core.logger import capture_exception, get_logger
 
 logger = get_logger(__name__)
 
 _AIRDROP_AMOUNT = 10
 _AIRDROP_TYPE = "churn_airdrop"
-_COOLDOWN_DAYS = 30        # Aynı kullanıcıya tekrar airdrop göndermeden önce bekleme süresi
-_INACTIVE_DAYS = 5         # Bu kadar gün sessizlik → risk sinyali
-_LOOKBACK_DAYS = 30        # Daha önce aktif miydi? kontrolü için pencere
-_DWELL_WINDOW_DAYS = 3     # Dwell drop karşılaştırma penceresi
-_BATCH_SIZE = 20           # Aynı anda kaç kullanıcıya push
-_AIRDROP_CHUNK = 500       # Her DB transaction'ında işlenecek kullanıcı sayısı
-_SELLER_GAP_DAYS = 14      # Bu kadar gün ilan açmamış satıcı → risk sinyali
-_SELLER_LOOKBACK_DAYS = 60 # Satıcı geçmişi kontrol penceresi
+_COOLDOWN_DAYS = 30  # Aynı kullanıcıya tekrar airdrop göndermeden önce bekleme süresi
+_INACTIVE_DAYS = 5  # Bu kadar gün sessizlik → risk sinyali
+_LOOKBACK_DAYS = 30  # Daha önce aktif miydi? kontrolü için pencere
+_DWELL_WINDOW_DAYS = 3  # Dwell drop karşılaştırma penceresi
+_BATCH_SIZE = 20  # Aynı anda kaç kullanıcıya push
+_AIRDROP_CHUNK = 500  # Her DB transaction'ında işlenecek kullanıcı sayısı
+_SELLER_GAP_DAYS = 14  # Bu kadar gün ilan açmamış satıcı → risk sinyali
+_SELLER_LOOKBACK_DAYS = 60  # Satıcı geçmişi kontrol penceresi
 
 
 # ── ClickHouse sorguları ────────────────────────────────────────────────────────
 
 # Kriter 1: Son N gündür impression/click üretmemiş, ama öncesinde aktifti
-_Q_INACTIVE = """
+_Q_INACTIVE = f"""
 WITH
     active_recent AS (
         SELECT DISTINCT user_id
         FROM feed_analytics
-        WHERE timestamp >= now() - INTERVAL {inactive_days} DAY
+        WHERE timestamp >= now() - INTERVAL {_INACTIVE_DAYS} DAY
           AND event_type IN ('impression', 'click')
           AND user_id != 0
     ),
     active_before AS (
         SELECT DISTINCT user_id
         FROM feed_analytics
-        WHERE timestamp >= now() - INTERVAL {lookback_days} DAY
-          AND timestamp  < now() - INTERVAL {inactive_days} DAY
+        WHERE timestamp >= now() - INTERVAL {_LOOKBACK_DAYS} DAY
+          AND timestamp  < now() - INTERVAL {_INACTIVE_DAYS} DAY
           AND event_type IN ('impression', 'click')
           AND user_id != 0
     )
 SELECT b.user_id AS uid
 FROM active_before b
 WHERE b.user_id NOT IN (SELECT user_id FROM active_recent)
-""".format(inactive_days=_INACTIVE_DAYS, lookback_days=_LOOKBACK_DAYS)
+"""
 
 # Kriter 2: Dwell time'ı %70'ten fazla düşmüş kullanıcılar
-_Q_DWELL_DROP = """
+_Q_DWELL_DROP = f"""
 WITH
     recent AS (
         SELECT user_id, sum(dwell_time_ms) AS dwell
         FROM feed_analytics
-        WHERE timestamp >= now() - INTERVAL {window} DAY
+        WHERE timestamp >= now() - INTERVAL {_DWELL_WINDOW_DAYS} DAY
           AND user_id != 0
         GROUP BY user_id
     ),
     prev AS (
         SELECT user_id, sum(dwell_time_ms) AS dwell
         FROM feed_analytics
-        WHERE timestamp >= now() - INTERVAL {window2} DAY
-          AND timestamp  < now() - INTERVAL {window} DAY
+        WHERE timestamp >= now() - INTERVAL {_DWELL_WINDOW_DAYS * 2} DAY
+          AND timestamp  < now() - INTERVAL {_DWELL_WINDOW_DAYS} DAY
           AND user_id != 0
         GROUP BY user_id
     )
@@ -79,31 +80,31 @@ FROM recent r
 INNER JOIN prev p ON r.user_id = p.user_id
 WHERE p.dwell > 0
   AND r.dwell < p.dwell * 0.30
-""".format(window=_DWELL_WINDOW_DAYS, window2=_DWELL_WINDOW_DAYS * 2)
+"""
 
 
 # Kriter 3: Daha önce ilan açmış ama son N gündür açmayan satıcılar
-_Q_SELLER_INACTIVE = """
+_Q_SELLER_INACTIVE = f"""
 WITH
     active_sellers AS (
         SELECT DISTINCT user_id
         FROM user_events
         WHERE event_type = 'listing_created'
-          AND timestamp >= now() - INTERVAL {gap} DAY
+          AND timestamp >= now() - INTERVAL {_SELLER_GAP_DAYS} DAY
           AND user_id != 0
     ),
     was_active AS (
         SELECT DISTINCT user_id
         FROM user_events
         WHERE event_type = 'listing_created'
-          AND timestamp >= now() - INTERVAL {lookback} DAY
-          AND timestamp  < now() - INTERVAL {gap} DAY
+          AND timestamp >= now() - INTERVAL {_SELLER_LOOKBACK_DAYS} DAY
+          AND timestamp  < now() - INTERVAL {_SELLER_GAP_DAYS} DAY
           AND user_id != 0
     )
 SELECT w.user_id AS uid
 FROM was_active w
 WHERE w.user_id NOT IN (SELECT user_id FROM active_sellers)
-""".format(gap=_SELLER_GAP_DAYS, lookback=_SELLER_LOOKBACK_DAYS)
+"""
 
 
 async def _fetch_risky_user_ids() -> tuple[set[int], set[int]]:
@@ -114,6 +115,7 @@ async def _fetch_risky_user_ids() -> tuple[set[int], set[int]]:
     """
     try:
         from app.database_clickhouse import get_clickhouse_client
+
         ch = await get_clickhouse_client()
 
         result1, result2, result3 = await asyncio.gather(
@@ -146,25 +148,27 @@ async def _fetch_risky_user_ids() -> tuple[set[int], set[int]]:
         # ML tahminini heuristik sonuçlarına ekle
         try:
             from app.services.ml import churn_ml_service
+
             ml_user_ids, ml_features = await churn_ml_service.fetch_candidate_features()
             if ml_features:
                 probs = churn_ml_service.predict_churn_risk(ml_features)
                 _ML_THRESHOLD = 0.65
-                ml_risky = {
-                    uid for uid, p in zip(ml_user_ids, probs) if p >= _ML_THRESHOLD
-                }
+                ml_risky = {uid for uid, p in zip(ml_user_ids, probs) if p >= _ML_THRESHOLD}
                 added = ml_risky - buyer_risky - seller_risky
                 buyer_risky |= added
                 logger.info(
                     "[ChurnAirdrop] ML tahmin: toplam=%d yeni=%d (threshold=%.2f)",
-                    len(ml_risky), len(added), _ML_THRESHOLD,
+                    len(ml_risky),
+                    len(added),
+                    _ML_THRESHOLD,
                 )
         except Exception as ml_exc:
             logger.warning("[ChurnAirdrop] ML tahmin atlandı: %s", ml_exc)
 
         logger.info(
             "[ChurnAirdrop] ClickHouse riskli kullanıcı: alıcı=%d satıcı=%d",
-            len(buyer_risky), len(seller_risky),
+            len(buyer_risky),
+            len(seller_risky),
         )
         return buyer_risky, seller_risky
 
@@ -180,8 +184,9 @@ async def _filter_already_received(user_ids: set[int]) -> set[int]:
     """
     if not user_ids:
         return set()
-    from app.database import AsyncSessionLocal
     from sqlalchemy import text
+
+    from app.database import AsyncSessionLocal
 
     async with AsyncSessionLocal() as db:
         result = await db.execute(
@@ -202,7 +207,9 @@ async def _filter_already_received(user_ids: set[int]) -> set[int]:
     eligible = user_ids - already_received
     logger.info(
         "[ChurnAirdrop] Hak kazanan: %d (toplam riskli=%d, daha önce almış=%d)",
-        len(eligible), len(user_ids), len(already_received),
+        len(eligible),
+        len(user_ids),
+        len(already_received),
     )
     return eligible
 
@@ -217,8 +224,9 @@ async def _apply_airdrops(user_ids: set[int]) -> list[dict]:
     if not user_ids:
         return []
 
-    from app.database import AsyncSessionLocal
     from sqlalchemy import text
+
+    from app.database import AsyncSessionLocal
 
     uid_list = list(user_ids)
     all_recipients: list[dict] = []
@@ -259,9 +267,7 @@ async def _apply_airdrops(user_ids: set[int]) -> list[dict]:
                 """),
                 {"uids": chunk},
             )
-            all_recipients.extend(
-                {"user_id": row[0], "fcm_token": row[1]} for row in rows.fetchall()
-            )
+            all_recipients.extend({"user_id": row[0], "fcm_token": row[1]} for row in rows.fetchall())
 
             # Satır kilitlerini serbest bırak — yeni transaction otomatik başlar
             await db.commit()
@@ -295,7 +301,8 @@ async def _send_airdrop_notifications(recipients: list[dict], is_seller: bool = 
         except Exception as exc:
             logger.warning(
                 "[ChurnAirdrop] Push gönderilemedi | user_id=%s | %s",
-                r["user_id"], exc,
+                r["user_id"],
+                exc,
             )
 
     for i in range(0, len(recipients), _BATCH_SIZE):
@@ -306,6 +313,7 @@ async def _send_airdrop_notifications(recipients: list[dict], is_seller: bool = 
 
 
 # ── Ana görev ──────────────────────────────────────────────────────────────────
+
 
 async def process_churn_and_airdrop(ctx: dict) -> None:
     """
@@ -321,6 +329,7 @@ async def process_churn_and_airdrop(ctx: dict) -> None:
         if not all_risky:
             logger.info("[ChurnAirdrop] Riskli kullanıcı bulunamadı, görev tamamlandı.")
             from app.worker import _agent_ok
+
             await _agent_ok(ctx, "process_churn_and_airdrop")
             return
 
@@ -328,6 +337,7 @@ async def process_churn_and_airdrop(ctx: dict) -> None:
         if not eligible_ids:
             logger.info("[ChurnAirdrop] Tüm riskli kullanıcılar zaten airdrop aldı, atlanıyor.")
             from app.worker import _agent_ok
+
             await _agent_ok(ctx, "process_churn_and_airdrop")
             return
 
@@ -342,9 +352,11 @@ async def process_churn_and_airdrop(ctx: dict) -> None:
 
         logger.info(
             "[ChurnAirdrop] Görev tamamlandı | alıcı_airdrop=%d | satıcı_airdrop=%d",
-            len(buyer_recipients), len(seller_recipients),
+            len(buyer_recipients),
+            len(seller_recipients),
         )
         from app.worker import _agent_ok
+
         await _agent_ok(ctx, "process_churn_and_airdrop")
     except Exception as exc:
         logger.error("[ChurnAirdrop] Görev başarısız: %s", exc, exc_info=True)
@@ -353,6 +365,7 @@ async def process_churn_and_airdrop(ctx: dict) -> None:
 
 
 # ── Highlight GC ───────────────────────────────────────────────────────────────
+
 
 async def cleanup_hype_highlights_task(ctx: dict) -> None:
     """
@@ -368,9 +381,10 @@ async def cleanup_hype_highlights_task(ctx: dict) -> None:
     deleted_rows = 0
 
     try:
+        from sqlalchemy import text
+
         from app.database import AsyncSessionLocal
         from app.services import storage_service as storage
-        from sqlalchemy import text
 
         async with AsyncSessionLocal() as db:
             # video URL'leri DELETE'ten önce topla
@@ -408,4 +422,5 @@ async def cleanup_hype_highlights_task(ctx: dict) -> None:
 
     logger.info("[HighlightGC] Tamamlandı | silinen_kayıt=%d", deleted_rows)
     from app.worker import _agent_ok
+
     await _agent_ok(ctx, "cleanup_hype_highlights_task")

@@ -1,20 +1,23 @@
 from typing import Optional
+
 from sqlalchemy import select
-from app.core.uow import AbstractUnitOfWork
+
 from app.core.exceptions import NotFoundException
-from app.models.user import User
-from app.models.listing import Listing
-from app.models.enums import ListingStatus
+from app.core.uow import AbstractUnitOfWork
 from app.models.block import UserBlock
+from app.models.enums import ListingStatus
+from app.models.listing import Listing
 from app.models.message_thread import MessageThread
+from app.models.user import User
 from app.use_cases.listings.queries.listing_utils import _fetch_seller_meta
 from app.use_cases.messages.queries.get_thread_status_query import _compute_can_call
+
 
 class GetUserProfileQuery:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def execute(self, username: str, current_user: Optional[User]) -> dict:
+    async def execute(self, username: str, current_user: User | None) -> dict:
         target = await self.uow.session.scalar(select(User).where(User.username == username))
         if not target:
             raise NotFoundException(code="USER_NOT_FOUND")
@@ -56,6 +59,7 @@ class GetUserProfileQuery:
         if current_user:
             if current_user.id != target.id:
                 from app.models.follow import Follow
+
                 follow_row = await self.uow.session.scalar(
                     select(Follow).where(Follow.follower_id == current_user.id, Follow.followed_id == target.id)
                 )
@@ -64,6 +68,7 @@ class GetUserProfileQuery:
                 profile_data["is_following"] = follow_status == "accepted"
 
                 from app.models.follow import Follow as _Follow
+
                 followed_by_row = await self.uow.session.scalar(
                     select(_Follow).where(
                         _Follow.follower_id == target.id,
@@ -110,17 +115,14 @@ class GetUserProfileQuery:
                 profile_data["can_call_reason"] = can_call_reason
 
         from sqlalchemy import func
+
         from app.models.follow import Follow
 
         follower_count = await self.uow.session.scalar(
-            select(func.count(Follow.follower_id)).where(
-                Follow.followed_id == target.id, Follow.status == "accepted"
-            )
+            select(func.count(Follow.follower_id)).where(Follow.followed_id == target.id, Follow.status == "accepted")
         )
         following_count = await self.uow.session.scalar(
-            select(func.count(Follow.followed_id)).where(
-                Follow.follower_id == target.id, Follow.status == "accepted"
-            )
+            select(func.count(Follow.followed_id)).where(Follow.follower_id == target.id, Follow.status == "accepted")
         )
         profile_data["follower_count"] = follower_count or 0
         profile_data["following_count"] = following_count or 0
@@ -133,8 +135,15 @@ class GetUserProfileQuery:
         # Gizli hesap + takipçi olmayan → sosyal linkler gizlenir
         is_own = current_user and current_user.id == target.id
         if target.is_private and not is_own and not profile_data.get("is_following"):
-            for _field in ("instagram_url", "kick_url", "twitch_url",
-                           "facebook_url", "youtube_url", "tiktok_url", "website_url"):
+            for _field in (
+                "instagram_url",
+                "kick_url",
+                "twitch_url",
+                "facebook_url",
+                "youtube_url",
+                "tiktok_url",
+                "website_url",
+            ):
                 profile_data[_field] = None
 
         return profile_data

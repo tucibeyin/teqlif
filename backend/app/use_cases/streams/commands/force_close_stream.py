@@ -1,8 +1,8 @@
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_
 
-from app.models.stream import LiveStream, StreamStatus
 from app.core.logger import get_logger
+from app.models.stream import LiveStream, StreamStatus
 
 logger = get_logger(__name__)
 
@@ -14,7 +14,7 @@ async def force_close_stream(db: AsyncSession, room_name: str) -> None:
         select(LiveStream).where(
             LiveStream.room_name == room_name,
             or_(
-                LiveStream.is_live == True,  # noqa: E712
+                LiveStream.is_live == True,
                 LiveStream.status == StreamStatus.LIVE,
             ),
         )
@@ -27,6 +27,7 @@ async def force_close_stream(db: AsyncSession, room_name: str) -> None:
 
     try:
         from app.core.uow import SqlAlchemyUnitOfWork
+
         auction_svc = AuctionCommands(SqlAlchemyUnitOfWork(session_factory=lambda: db))
         await auction_svc.end_auction(stream_id, user=None, system_end=True)
     except Exception:
@@ -34,6 +35,7 @@ async def force_close_stream(db: AsyncSession, room_name: str) -> None:
 
     try:
         from app.use_cases.streams.stream_finalizer import finalize_stream
+
         await finalize_stream(stream, db)
         logger.info("force_close_stream: Yayın sonlandırıldı | stream_id=%s room=%s", stream_id, room_name)
     except Exception:

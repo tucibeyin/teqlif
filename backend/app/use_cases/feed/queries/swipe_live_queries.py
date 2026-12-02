@@ -16,29 +16,28 @@ Algoritma ağırlıkları:
 
 Sonuç Redis'te 5 dakika önbelleklenir.
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.uow import SqlAlchemyUnitOfWork
 from app.database_clickhouse import get_clickhouse_client
-from app.use_cases.feed.queries.feed_queries import FeedQueries
-from app.core.uow import SqlAlchemyUnitOfWork
-from app.use_cases.streams.queries.misc_queries import GetActiveStreamsQuery
-from app.core.uow import SqlAlchemyUnitOfWork
 from app.services.ml.swipe_live_ml import get_als_scores
+from app.use_cases.feed.queries.feed_queries import FeedQueries
+from app.use_cases.streams.queries.misc_queries import GetActiveStreamsQuery
 from app.utils.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
 
 
-
-CONFIG_CACHE_TTL = 120   # 2 dakika (daha sık güncelleme → seans içi davranış yansır)
+CONFIG_CACHE_TTL = 120  # 2 dakika (daha sık güncelleme → seans içi davranış yansır)
 AFFINITY_CACHE_TTL = 900  # 15 dakika (worker tarafından yazılır)
 
 # ----------------------------  PUBLIC API  -----------------------------------
@@ -46,11 +45,15 @@ AFFINITY_CACHE_TTL = 900  # 15 dakika (worker tarafından yazılır)
 
 from app.core.uow import AbstractUnitOfWork
 
+
 class SwipeLiveQueries:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def get_swipe_live_config(self, user_id: int,) -> dict:
+    async def get_swipe_live_config(
+        self,
+        user_id: int,
+    ) -> dict:
         """Kullanıcıya özel SwipeLive konfigürasyonunu döndürür (Redis önbellekli)."""
         redis = await get_redis()
         cache_key = f"swivelive_cfg:{user_id}"
@@ -62,18 +65,19 @@ class SwipeLiveQueries:
         await redis.setex(cache_key, CONFIG_CACHE_TTL, json.dumps(config))
         return config
 
-
     async def invalidate_config_cache(self, user_id: int) -> None:
         redis = await get_redis()
         await redis.delete(f"swivelive_cfg:{user_id}")
 
-
     # ----------------------------  INTERNAL  ------------------------------------
 
-
-    async def _build_config(self, user_id: int,) -> dict:
+    async def _build_config(
+        self,
+        user_id: int,
+    ) -> dict:
         # 1. Aktif yayınlar
         from app.use_cases.streams.queries.misc_queries import GetActiveStreamsQuery
+
         streams = await GetActiveStreamsQuery(self.uow).execute(user_id)
 
         # 2. Kategori ilgi skorları (category + subcategory)
@@ -83,6 +87,7 @@ class SwipeLiveQueries:
 
         # 3. ClickHouse sinyalleri — paralel çek
         import asyncio
+
         ch_engagement, listing_engagement, listing_stream_corr = await asyncio.gather(
             self._fetch_ch_stream_engagement(user_id),
             self._fetch_ch_listing_engagement(user_id),
@@ -103,6 +108,7 @@ class SwipeLiveQueries:
         viewer_deltas: dict[int, float] = {}
         try:
             from app.utils.redis_client import get_redis
+
             _redis = await get_redis()
             tick_keys = [f"stream:chat_tick:{sid}" for sid in stream_ids]
             snap_keys = [f"stream:viewers_snap:{sid}" for sid in stream_ids]
@@ -131,8 +137,12 @@ class SwipeLiveQueries:
         scored = []
         for stream in streams:
             score = self._score_stream(
-                stream, interests, subcat_interests, ch_engagement,
-                als_scores, seen_categories,
+                stream,
+                interests,
+                subcat_interests,
+                ch_engagement,
+                als_scores,
+                seen_categories,
                 chat_rate=chat_rates.get(stream.id, 0.0),
                 viewer_delta=viewer_deltas.get(stream.id, 0.0),
             )
@@ -151,9 +161,7 @@ class SwipeLiveQueries:
         if listing_stream_corr:
             preferred_cats = listing_stream_corr
         else:
-            preferred_cats = [
-                cat for cat, _ in sorted(interests.items(), key=lambda x: -x[1])[:3]
-            ]
+            preferred_cats = [cat for cat, _ in sorted(interests.items(), key=lambda x: -x[1])[:3]]
 
         # Serialization
         stream_dicts = [self._stream_to_dict(s) for s in ranked_streams]
@@ -164,8 +172,8 @@ class SwipeLiveQueries:
             "preferred_listing_categories": preferred_cats,
         }
 
-
-    def _score_stream(self,
+    def _score_stream(
+        self,
         stream,
         interests: dict[str, float],
         subcat_interests: dict[str, float],
@@ -176,11 +184,7 @@ class SwipeLiveQueries:
         viewer_delta: float = 0.0,
     ) -> float:
         # 1. Category affinity — subcategory eşleşmesi varsa daha hassas skor
-        subcat_key = (
-            f"{stream.category}|{stream.subcategory}"
-            if getattr(stream, "subcategory", None)
-            else ""
-        )
+        subcat_key = f"{stream.category}|{stream.subcategory}" if getattr(stream, "subcategory", None) else ""
         if subcat_key and subcat_key in subcat_interests:
             affinity = min(subcat_interests[subcat_key], 1.0)
         else:
@@ -199,10 +203,10 @@ class SwipeLiveQueries:
         als = min(als_scores.get(stream.id, 0.0), 1.0)
 
         # 5. Yenilik
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         started = stream.started_at
         if started.tzinfo is None:
-            started = started.replace(tzinfo=timezone.utc)
+            started = started.replace(tzinfo=UTC)
         age_hours = (now - started).total_seconds() / 3600.0
         recency = max(0.0, 1.0 - age_hours / 2.0)
 
@@ -216,15 +220,14 @@ class SwipeLiveQueries:
         diversity_penalty = repeat_count * 0.08
 
         return (
-            affinity  * 0.30
+            affinity * 0.30
             + quality * 0.18
             + ch_score * 0.18
-            + als      * 0.14
-            + recency  * 0.10
+            + als * 0.14
+            + recency * 0.10
             + momentum * 0.10
             - diversity_penalty
         )
-
 
     def _compute_listings_per_group(self, listing_engagement: dict) -> int:
         """CTR'a göre yayınlar arası ilan sayısı (0-3).
@@ -238,17 +241,15 @@ class SwipeLiveQueries:
             return 1  # soğuk başlanguç: nötr başlangıç noktası
         ctr = clicks / impressions
         # CTR eşikleri: daha dar bantlar, daha hassas adaptasyon
-        if ctr >= 0.12:   # Aktif tıklayıcı → çok ilan göster
+        if ctr >= 0.12:  # Aktif tıklayıcı → çok ilan göster
             return 3
-        if ctr >= 0.05:   # Orta ilgi → biraz ilan göster
+        if ctr >= 0.05:  # Orta ilgi → biraz ilan göster
             return 2
-        if ctr >= 0.02:   # Düşük ilgi → az ilan göster
+        if ctr >= 0.02:  # Düşük ilgi → az ilan göster
             return 1
-        return 0           # İlan tıklamayan kullanıcı → ilan gösterme
-
+        return 0  # İlan tıklamayan kullanıcı → ilan gösterme
 
     # ----------------------------  CLICKHOUSE QUERIES  --------------------------
-
 
     async def _fetch_ch_stream_engagement(self, user_id: int) -> dict[int, dict]:
         """Son 30 günde kullanıcının her yayınla etkileşimini döndürür."""
@@ -289,7 +290,6 @@ class SwipeLiveQueries:
             logger.debug("[SwipeLive] _fetch_ch_stream_engagement başarısız: %s", exc)
             return {}
 
-
     async def _fetch_ch_listing_engagement(self, user_id: int) -> dict:
         """Son 30 günde listing tıklama/impression verisini döndürür."""
         try:
@@ -323,15 +323,15 @@ class SwipeLiveQueries:
             row2 = r2.result_rows[0] if r2.result_rows else (0, 0)
 
             return {
-                "clicks":      (row1[0] or 0) + (row2[0] or 0),
+                "clicks": (row1[0] or 0) + (row2[0] or 0),
                 "impressions": (row1[1] or 0) + (row2[1] or 0),
             }
         except Exception as exc:
             logger.debug("[SwipeLive] _fetch_ch_listing_engagement başarısız: %s", exc)
             return {}
 
-
-    async def _fetch_listing_stream_correlation(self,
+    async def _fetch_listing_stream_correlation(
+        self,
         user_id: int,
         interests: dict[str, float],
         subcat_interests: dict[str, float] | None = None,
@@ -375,7 +375,11 @@ class SwipeLiveQueries:
             _subcat = subcat_interests or {}
             for stream_cat, stream_subcat, listing_cat, taps in result.result_rows:
                 subcat_key = f"{stream_cat}|{stream_subcat}" if stream_subcat else ""
-                stream_weight = _subcat.get(subcat_key, interests.get(stream_cat, 0.1)) if subcat_key else interests.get(stream_cat, 0.1)
+                stream_weight = (
+                    _subcat.get(subcat_key, interests.get(stream_cat, 0.1))
+                    if subcat_key
+                    else interests.get(stream_cat, 0.1)
+                )
                 listing_scores[listing_cat] = listing_scores.get(listing_cat, 0.0) + taps * stream_weight
 
             if not listing_scores:
@@ -388,8 +392,8 @@ class SwipeLiveQueries:
             logger.debug("[SwipeLive] _fetch_listing_stream_correlation başarısız: %s", exc)
             return []
 
-
-    async def _fetch_global_listing_stream_correlation(self, 
+    async def _fetch_global_listing_stream_correlation(
+        self,
         interests: dict[str, float],
     ) -> list[str]:
         """
@@ -399,9 +403,7 @@ class SwipeLiveQueries:
         try:
             ch = await get_clickhouse_client()
             # Kullanıcının top-2 stream kategorisini al
-            top_stream_cats = [
-                cat for cat, _ in sorted(interests.items(), key=lambda x: -x[1])[:2]
-            ]
+            top_stream_cats = [cat for cat, _ in sorted(interests.items(), key=lambda x: -x[1])[:2]]
             if not top_stream_cats:
                 return []
 
@@ -425,9 +427,7 @@ class SwipeLiveQueries:
         except Exception:
             return []
 
-
     # ----------------------------  HELPERS  -------------------------------------
-
 
     def _stream_to_dict(self, s) -> dict:
         return {

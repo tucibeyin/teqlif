@@ -17,8 +17,8 @@ import logging
 from typing import Optional
 
 import aiohttp
-from livekit.api import LiveKitAPI, DeleteRoomRequest
-from livekit.api.room_service import RoomService, ListRoomsRequest
+from livekit.api import DeleteRoomRequest, LiveKitAPI
+from livekit.api.room_service import ListRoomsRequest, RoomService
 
 from app.config import settings
 from app.services.edge_orchestrator import orchestrator
@@ -26,26 +26,23 @@ from app.services.edge_orchestrator import orchestrator
 logger = logging.getLogger(__name__)
 
 _PER_NODE_TIMEOUT = 3.0  # per-node HTTP/gRPC hard limit (saniye)
-_GATHER_CEILING   = 5.0  # tüm gather için tavan (belt-and-suspenders)
+_GATHER_CEILING = 5.0  # tüm gather için tavan (belt-and-suspenders)
 
 
 # ---------------------------------------------------------------------------
 # Per-node private helpers — raise on failure, caller handles via gather
 # ---------------------------------------------------------------------------
 
+
 async def _list_rooms_at(url: str) -> set[str]:
-    async with aiohttp.ClientSession(
-        timeout=aiohttp.ClientTimeout(total=_PER_NODE_TIMEOUT)
-    ) as session:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=_PER_NODE_TIMEOUT)) as session:
         svc = RoomService(session, url, settings.livekit_api_key, settings.livekit_api_secret)
         res = await svc.list_rooms(ListRoomsRequest())
         return {r.name for r in res.rooms}
 
 
 async def _list_rooms_with_participants_at(url: str) -> dict[str, int]:
-    async with aiohttp.ClientSession(
-        timeout=aiohttp.ClientTimeout(total=_PER_NODE_TIMEOUT)
-    ) as session:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=_PER_NODE_TIMEOUT)) as session:
         svc = RoomService(session, url, settings.livekit_api_key, settings.livekit_api_secret)
         res = await svc.list_rooms(ListRoomsRequest())
         return {r.name: r.num_participants for r in res.rooms}
@@ -67,6 +64,7 @@ async def _delete_room_at(url: str, room_name: str) -> None:
 # Public API
 # ---------------------------------------------------------------------------
 
+
 async def lk_list_all_rooms() -> set[str]:
     """
     Tüm sağlıklı media node'larına ListRooms atar, oda isimlerinin union'ını döner.
@@ -83,7 +81,7 @@ async def lk_list_all_rooms() -> set[str]:
             asyncio.gather(*[_list_rooms_at(u) for u in urls], return_exceptions=True),
             timeout=_GATHER_CEILING,
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         logger.error("[LK] lk_list_all_rooms: gather ceiling %ss aşıldı", _GATHER_CEILING)
         raise RuntimeError("[LK] LiveKit node gather timeout — aktif kayıtlara dokunulmayacak")
 
@@ -118,7 +116,7 @@ async def lk_list_all_rooms_with_participants() -> dict[str, int]:
             asyncio.gather(*[_list_rooms_with_participants_at(u) for u in urls], return_exceptions=True),
             timeout=_GATHER_CEILING,
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         logger.warning("[LK] lk_list_all_rooms_with_participants: gather ceiling %ss aşıldı", _GATHER_CEILING)
         return {}
 
@@ -133,7 +131,7 @@ async def lk_list_all_rooms_with_participants() -> dict[str, int]:
     return rooms
 
 
-async def lk_broadcast_delete(room_name: str, livekit_url: Optional[str] = None) -> None:
+async def lk_broadcast_delete(room_name: str, livekit_url: str | None = None) -> None:
     """
     room_name'i tüm sağlıklı media node'larından siler.
     Paralel — livekit_url verilirse o URL listede önce yer alır.
@@ -156,10 +154,12 @@ async def lk_broadcast_delete(room_name: str, livekit_url: Optional[str] = None)
         try:
             await _delete_room_at(url, room_name)
             logger.debug("[LK] lk_broadcast_delete: deleted room=%s on %s", room_name, url)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             logger.warning(
                 "[LK] lk_broadcast_delete: timeout %ss | room=%s node=%s",
-                _PER_NODE_TIMEOUT, room_name, url,
+                _PER_NODE_TIMEOUT,
+                room_name,
+                url,
             )
         except Exception as exc:
             err = str(exc).lower()
@@ -173,7 +173,5 @@ async def lk_broadcast_delete(room_name: str, livekit_url: Optional[str] = None)
             asyncio.gather(*[_delete(u) for u in urls], return_exceptions=True),
             timeout=_GATHER_CEILING,
         )
-    except asyncio.TimeoutError:
-        logger.warning(
-            "[LK] lk_broadcast_delete: gather ceiling %ss aşıldı | room=%s", _GATHER_CEILING, room_name
-        )
+    except TimeoutError:
+        logger.warning("[LK] lk_broadcast_delete: gather ceiling %ss aşıldı | room=%s", _GATHER_CEILING, room_name)

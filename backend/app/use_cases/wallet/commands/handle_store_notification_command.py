@@ -15,6 +15,7 @@ class HandleStoreNotificationCommand:
         """
         try:
             from app.core.task_queue import get_pool
+
             pool = get_pool()
             if pool:
                 await pool.enqueue_job(
@@ -32,5 +33,6 @@ class HandleStoreNotificationCommand:
             # ARQ başarısız olsa bile 200 dön — Apple retry storm önlenir.
             logger.error(
                 "[StoreNotif] ARQ enqueue başarısız | platform=%s | %s",
-                platform, exc,
+                platform,
+                exc,
             )

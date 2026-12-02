@@ -10,20 +10,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger import get_logger
 from app.services.store.notifications.base import StoreNotificationHandler
-from app.services.subscription.tier import tier_from_product, plan_type_from_product, TIER_STANDARD
+from app.services.subscription.tier import TIER_STANDARD, plan_type_from_product, tier_from_product
 
 logger = get_logger(__name__)
 
 _PLAY_BASE = "https://androidpublisher.googleapis.com/androidpublisher/v3"
 
 # subscriptionNotification.notificationType değerleri
-_TYPE_PURCHASED       = 1
-_TYPE_RENEWED         = 2
-_TYPE_CANCELED        = 3
-_TYPE_ON_HOLD         = 5
+_TYPE_PURCHASED = 1
+_TYPE_RENEWED = 2
+_TYPE_CANCELED = 3
+_TYPE_ON_HOLD = 5
 _TYPE_IN_GRACE_PERIOD = 6
-_TYPE_REVOKED         = 12
-_TYPE_EXPIRED         = 13
+_TYPE_REVOKED = 12
+_TYPE_EXPIRED = 13
 
 
 class GoogleNotificationHandler(StoreNotificationHandler):
@@ -52,7 +52,7 @@ class GoogleNotificationHandler(StoreNotificationHandler):
             )
             return
 
-        notif_type     = sub_notif.get("notificationType")
+        notif_type = sub_notif.get("notificationType")
         purchase_token = sub_notif.get("purchaseToken", "")
         subscription_id = sub_notif.get("subscriptionId", "")
 
@@ -69,7 +69,8 @@ class GoogleNotificationHandler(StoreNotificationHandler):
         if user is None:
             logger.warning(
                 "[GoogleNotif] Kullanıcı bulunamadı | token=%.20s type=%s",
-                purchase_token, notif_type,
+                purchase_token,
+                notif_type,
             )
             return
 
@@ -83,7 +84,8 @@ class GoogleNotificationHandler(StoreNotificationHandler):
             label = "ON_HOLD" if notif_type == _TYPE_ON_HOLD else "IN_GRACE_PERIOD"
             logger.info(
                 "[GoogleNotif] %s | user=%s — grace; check_expired_pro_users sigorta",
-                label, user_id,
+                label,
+                user_id,
             )
         elif notif_type == _TYPE_CANCELED:
             await self._session.execute(
@@ -101,13 +103,11 @@ class GoogleNotificationHandler(StoreNotificationHandler):
         subscription_id: str,
         package_name: str,
     ) -> None:
-        expires_at = await self._fetch_subscription_expiry(
-            purchase_token, subscription_id, package_name
-        )
+        expires_at = await self._fetch_subscription_expiry(purchase_token, subscription_id, package_name)
         if expires_at is None:
             logger.warning("[GoogleNotif] RENEWED expiry alınamadı | user=%s", user_id)
             return
-        new_tier  = tier_from_product(subscription_id)
+        new_tier = tier_from_product(subscription_id)
         plan_type = plan_type_from_product(subscription_id)
         if new_tier and plan_type:
             await self._session.execute(
@@ -148,22 +148,21 @@ class GoogleNotificationHandler(StoreNotificationHandler):
     async def _fetch_subscription_expiry(
         self, purchase_token: str, subscription_id: str, package_name: str
     ) -> datetime | None:
-        from app.services.store.google_play_verifier import _load_credentials, _get_access_token
         from app.config import settings as _settings
+        from app.services.store.google_play_verifier import _get_access_token, _load_credentials
+
         try:
             pkg = package_name or _settings.google_play_package_name
             creds = _load_credentials()
             token = _get_access_token(creds)
-            url = (
-                f"{_PLAY_BASE}/applications/{pkg}"
-                f"/purchases/subscriptionsv2/tokens/{purchase_token}"
-            )
+            url = f"{_PLAY_BASE}/applications/{pkg}/purchases/subscriptionsv2/tokens/{purchase_token}"
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.get(url, headers={"Authorization": f"Bearer {token}"})
             if resp.status_code != 200:
                 logger.error(
                     "[GoogleNotif] subscriptionsv2 başarısız | status=%s body=%.200s",
-                    resp.status_code, resp.text,
+                    resp.status_code,
+                    resp.text,
                 )
                 return None
             line_items = resp.json().get("lineItems", [])

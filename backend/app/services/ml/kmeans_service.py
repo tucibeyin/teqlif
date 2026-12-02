@@ -13,6 +13,7 @@ Model: sklearn KMeans(n_clusters=50) on listing embeddings (384-dim)
 Eğitim: haftalık (Pazar 05:00)
 Depolama: .model_cache/kmeans_cold_start.pkl
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,18 +29,19 @@ logger = logging.getLogger(__name__)
 _MODEL_DIR = Path(__file__).resolve().parents[3] / ".model_cache"
 _MODEL_PATH = _MODEL_DIR / "kmeans_cold_start.pkl"
 
-_model: Optional[dict] = None   # {"centroids": np.array, "cat_profiles": list[dict]}
+_model: dict | None = None  # {"centroids": np.array, "cat_profiles": list[dict]}
 _model_lock = threading.Lock()
 
 N_CLUSTERS = 50
-DIM        = 384
-_LOCK_KEY  = "lock:ml:train_kmeans"
-_LOCK_TTL  = 3_600   # 1 saat — KMeans hızlı
+DIM = 384
+_LOCK_KEY = "lock:ml:train_kmeans"
+_LOCK_TTL = 3_600  # 1 saat — KMeans hızlı
 
 
 # ── Model yükleme (singleton) ─────────────────────────────────────────────────
 
-def _load_model() -> Optional[dict]:
+
+def _load_model() -> dict | None:
     global _model
     if _model is not None:
         return _model
@@ -62,10 +64,11 @@ def _load_model() -> Optional[dict]:
 
 # ── Cold-start embedding ──────────────────────────────────────────────────────
 
+
 def get_cold_start_embedding(
     category_scores: dict[str, float],
     subcat_scores: dict[str, float] | None = None,
-) -> Optional[list[float]]:
+) -> list[float] | None:
     """
     Kullanıcının kategori + subcategory ilgi skorlarından başlangıç embedding üretir.
 
@@ -76,7 +79,7 @@ def get_cold_start_embedding(
     if model is None:
         return None
 
-    centroids: np.ndarray = model["centroids"]        # (K, 384)
+    centroids: np.ndarray = model["centroids"]  # (K, 384)
     cat_profiles: list[dict] = model["cat_profiles"]  # K adet {cat: fraction}
     subcat_profiles: list[dict] = model.get("subcat_profiles", [{} for _ in cat_profiles])
 
@@ -86,10 +89,7 @@ def get_cold_start_embedding(
     cluster_scores: list[tuple[float, int]] = []
     for k_idx, cat_profile in enumerate(cat_profiles):
         # Kategori bazlı örtüşme
-        relevance = sum(
-            category_scores.get(cat, 0.0) * fraction
-            for cat, fraction in cat_profile.items()
-        )
+        relevance = sum(category_scores.get(cat, 0.0) * fraction for cat, fraction in cat_profile.items())
         # Subcategory bonus — varsa cluster'ı daha hassas eşleştir
         if subcat_scores and subcat_profiles:
             for key, fraction in subcat_profiles[k_idx].items():
@@ -120,6 +120,7 @@ def get_cold_start_embedding(
 
 # ── Eğitim ───────────────────────────────────────────────────────────────────
 
+
 async def train_kmeans(db_session) -> int:
     """
     Aktif ilan embedding'lerinden KMeans modeli eğitir.
@@ -128,6 +129,7 @@ async def train_kmeans(db_session) -> int:
     Dönüş: eğitimde kullanılan ilan sayısı (0 → model güncellenmedi).
     """
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     if not await redis.set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL):
         logger.info("[KMeans] Kilit alınamadı — başka bir eğitim çalışıyor, atlandı")
@@ -140,18 +142,20 @@ async def train_kmeans(db_session) -> int:
 
 async def _train_kmeans_impl(db_session) -> int:
     """KMeans eğitim uygulaması — kilidi alan train_kmeans tarafından çağrılır."""
-    from sqlalchemy import text
     from sklearn.cluster import MiniBatchKMeans
+    from sqlalchemy import text
 
     try:
-        rows = await db_session.execute(text("""
+        rows = await db_session.execute(
+            text("""
             SELECT id, embedding, category, subcategory
             FROM listings
             WHERE status = 'active'
               AND embedding IS NOT NULL
             ORDER BY id
             LIMIT 200000
-        """))
+        """)
+        )
         data = rows.fetchall()
     except Exception as exc:
         logger.error("[KMeans] Veri çekilemedi: %s", exc)
@@ -160,7 +164,8 @@ async def _train_kmeans_impl(db_session) -> int:
     if len(data) < N_CLUSTERS * 2:
         logger.warning(
             "[KMeans] Yetersiz veri (%d ilan, min %d), model güncellenmedi.",
-            len(data), N_CLUSTERS * 2,
+            len(data),
+            N_CLUSTERS * 2,
         )
         return 0
 
@@ -171,6 +176,7 @@ async def _train_kmeans_impl(db_session) -> int:
     def _parse(raw) -> list:
         if isinstance(raw, str):
             import json
+
             return json.loads(raw)
         return list(raw)
 
@@ -196,6 +202,7 @@ async def _train_kmeans_impl(db_session) -> int:
     cat_profiles: list[dict] = []
     subcat_profiles: list[dict] = []
     from collections import Counter
+
     for k_idx in range(N_CLUSTERS):
         mask = labels == k_idx
         cluster_cats = [categories[i] for i in range(len(categories)) if mask[i] and categories[i]]
@@ -241,6 +248,7 @@ async def _train_kmeans_impl(db_session) -> int:
 
     logger.info(
         "[KMeans] Model eğitildi | ilan=%d cluster=%d",
-        len(data), N_CLUSTERS,
+        len(data),
+        N_CLUSTERS,
     )
     return len(data)

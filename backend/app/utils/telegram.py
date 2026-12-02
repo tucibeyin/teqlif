@@ -1,5 +1,7 @@
 import time
+
 import httpx
+
 from app.config import settings
 from app.core.logger import get_logger
 
@@ -29,11 +31,7 @@ async def send_telegram_message(text: str) -> bool:
         return False
 
     url = f"https://api.telegram.org/bot{settings.telegram_bot_token}/sendMessage"
-    payload = {
-        "chat_id": settings.telegram_chat_id,
-        "text": text,
-        "parse_mode": "HTML"
-    }
+    payload = {"chat_id": settings.telegram_chat_id, "text": text, "parse_mode": "HTML"}
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:

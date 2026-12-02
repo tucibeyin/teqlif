@@ -1,6 +1,6 @@
-
-from app.use_cases.chat.chat_utils import chat_key, publish_chat
 from app.core.uow import AbstractUnitOfWork
+from app.use_cases.chat.chat_utils import chat_key, publish_chat
+
 """
 Chat servisi — Pub/Sub altyapısı ve mesaj iş mantığını router'dan ayırır.
 
@@ -21,24 +21,24 @@ Hata Yönetimi:
 import asyncio
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 
 from sqlalchemy import select
 
-from app.core.auto_mod import auto_mod, analyze_text_all
-from app.core.rate_limit import check_chat_rate_limit
-from app.core.logger import get_logger
-from app.core.ws_manager import ws_manager, safe_send_json
 from app.constants import ws_types as WS
+from app.core.auto_mod import analyze_text_all, auto_mod
+from app.core.logger import get_logger
+from app.core.rate_limit import check_chat_rate_limit
+from app.core.ws_manager import safe_send_json, ws_manager
 from app.database import AsyncSessionLocal
 from app.models.user import User
-from app.services.moderation_service import mute_key, mod_key, MOD_CHANNEL
+from app.services.moderation_service import MOD_CHANNEL, mod_key, mute_key
 from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
 _CHAT_CHANNEL = "chat_broadcast"
-_WS_HISTORY_LIMIT    = 50    # canlı yayına yeni bağlanan izleyiciye gönderilir — değişmez
+_WS_HISTORY_LIMIT = 50  # canlı yayına yeni bağlanan izleyiciye gönderilir — değişmez
 _REPLAY_PERSIST_LIMIT = 2000  # Redis LTRIM tavanı; yalnızca replay dump için kullanılır
 _MAX_HISTORY = _WS_HISTORY_LIMIT  # geriye dönük uyumluluk
 
@@ -46,9 +46,7 @@ _MAX_HISTORY = _WS_HISTORY_LIMIT  # geriye dönük uyumluluk
 # ── Redis key ────────────────────────────────────────────────────────────────
 
 
-
 # ── Pub/Sub yayın yardımcısı ─────────────────────────────────────────────────
-
 
 
 # ── Viewer count ─────────────────────────────────────────────────────────────
@@ -56,13 +54,7 @@ _VIEWER_TTL = 48 * 3600  # 48 saat — yayın crash'lansa bile key otomatik sili
 _SYSTEM_JOIN_THRESHOLD = 50  # SRE-115: bu eşiğin üstünde system_join yayını bastırılır
 
 
-
-
 # ── Stream dinleyicileri (arka plan görevleri) ───────────────────────────────
-
-
-
-
 
 
 async def _dispatch_mod_event(data: dict) -> None:
@@ -72,7 +64,9 @@ async def _dispatch_mod_event(data: dict) -> None:
     event_type = data["type"]
     logger.info(
         "[MOD PUBSUB] EVENT ALINDI | type=%s stream_id=%s user_id=%s",
-        event_type, stream_id, user_id,
+        event_type,
+        stream_id,
+        user_id,
     )
     if event_type == WS.MOD_PROMOTED:
         await ws_manager.broadcast_local(
@@ -113,6 +107,7 @@ async def _dispatch_mod_event(data: dict) -> None:
 class ChatCommands:
     def __init__(self, uow=None):
         self.uow = uow
+
     """
     WebSocket chat bağlantısının iş mantığı operasyonlarını barındıran servis.
 
@@ -232,8 +227,15 @@ class ChatCommands:
         return analyze_text_all(content)
 
     async def _build_message_obj(
-        self, redis, stream_id: int, user_id: int, username: str,
-        profile_image_url: str | None, content: str, is_host: bool, is_hidden: bool,
+        self,
+        redis,
+        stream_id: int,
+        user_id: int,
+        username: str,
+        profile_image_url: str | None,
+        content: str,
+        is_host: bool,
+        is_hidden: bool,
     ) -> dict:
         """Mesaj sözlüğünü oluşturur; moderatör rozetini Redis'ten kontrol eder."""
         is_mod = bool(await redis.sismember(mod_key(stream_id), str(user_id)))
@@ -243,15 +245,13 @@ class ChatCommands:
             "username": username,
             "profile_image_url": profile_image_url,
             "content": content,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
             "is_mod": is_mod,
             "is_host": is_host,
             "is_hidden": is_hidden,
         }
 
-    async def _persist_and_publish(
-        self, redis, stream_id: int, chat_msg: dict, username: str
-    ) -> None:
+    async def _persist_and_publish(self, redis, stream_id: int, chat_msg: dict, username: str) -> None:
         """Mesajı Redis'e kaydeder; gizli değilse Pub/Sub ile yayınlar."""
         key = chat_key(stream_id)
         await redis.rpush(key, json.dumps(chat_msg))
@@ -264,7 +264,8 @@ class ChatCommands:
         else:
             logger.info(
                 "[CHAT] stream_id=%s user=%s | ghost mesaj (shadowban veya küfür)",
-                stream_id, username,
+                stream_id,
+                username,
             )
 
     async def process_message(

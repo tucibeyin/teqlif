@@ -1,22 +1,23 @@
-import aiosmtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-# Geriye dönük uyumluluk: _get_t artık app.utils.i18n'de yaşıyor.
-# Eski import'lar (from app.utils.email import _get_t) çalışmaya devam eder.
-from app.utils.i18n import _get_t  # noqa: F401
+import aiosmtplib
 
 from app.config import settings
 
+# Geriye dönük uyumluluk: _get_t artık app.utils.i18n'de yaşıyor.
+# Eski import'lar (from app.utils.email import _get_t) çalışmaya devam eder.
+from app.utils.i18n import _get_t
+
 _SMTP_FROM_ADDR = "noreply@teqlif.com"
-_SMTP_HOST      = "mail.teqlif.com"
-_SMTP_PORT      = 465
+_SMTP_HOST = "mail.teqlif.com"
+_SMTP_PORT = 465
 
 
 async def _send_smtp(to_email: str, to_name: str, subject: str, html: str) -> None:
     msg = MIMEMultipart("alternative")
-    msg["From"]    = f"{settings.mail_sender_name} <{_SMTP_FROM_ADDR}>"
-    msg["To"]      = f"{to_name} <{to_email}>"
+    msg["From"] = f"{settings.mail_sender_name} <{_SMTP_FROM_ADDR}>"
+    msg["To"] = f"{to_name} <{to_email}>"
     msg["Subject"] = subject
     msg.attach(MIMEText(html, "html", "utf-8"))
     await aiosmtplib.send(
@@ -189,31 +190,37 @@ async def send_phone_verification_email(
     t = _get_t(lang)
     html = f"""
 <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;color:#f1f5f9;border-radius:16px;padding:32px">
-  <h2 style="color:#0d9488;margin-top:0">{t.get('emailPhoneVerifyTitle', '')}</h2>
-  <p>{t.get('emailHello', '')} <strong>{full_name}</strong>,</p>
-  <p>{t.get('emailPhoneAdded', '').format(phone=phone)}</p>
+  <h2 style="color:#0d9488;margin-top:0">{t.get("emailPhoneVerifyTitle", "")}</h2>
+  <p>{t.get("emailHello", "")} <strong>{full_name}</strong>,</p>
+  <p>{t.get("emailPhoneAdded", "").format(phone=phone)}</p>
   <div style="margin:32px 0;display:flex;gap:12px">
     <a href="{yes_url}" style="display:inline-block;background:#0d9488;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-weight:700;font-size:15px;margin-right:12px">
-      {t.get('emailYesMine', '')}
+      {t.get("emailYesMine", "")}
     </a>
     <a href="{no_url}" style="display:inline-block;background:#ef4444;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-weight:700;font-size:15px">
-      {t.get('emailNoNotMine', '')}
+      {t.get("emailNoNotMine", "")}
     </a>
   </div>
-  <p style="color:#64748b;font-size:12px">{t.get('emailLinkValid30m', '')}</p>
-  <p style="color:#475569;font-size:12px;margin-top:16px;border-top:1px solid #1e293b;padding-top:16px">{t.get('emailSupport', '')} <a href="mailto:destek@teqlif.com" style="color:#06b6d4;text-decoration:none">destek@teqlif.com</a></p>
+  <p style="color:#64748b;font-size:12px">{t.get("emailLinkValid30m", "")}</p>
+  <p style="color:#475569;font-size:12px;margin-top:16px;border-top:1px solid #1e293b;padding-top:16px">{t.get("emailSupport", "")} <a href="mailto:destek@teqlif.com" style="color:#06b6d4;text-decoration:none">destek@teqlif.com</a></p>
 </div>
 """
-    await _send_smtp(email, full_name, t.get('emailPhoneVerifySub', ''), html)
+    await _send_smtp(email, full_name, t.get("emailPhoneVerifySub", ""), html)
 
 
-async def send_verification_code(email: str, full_name: str, code: str, *, has_phone: bool = False, lang: str = "tr") -> None:
+async def send_verification_code(
+    email: str, full_name: str, code: str, *, has_phone: bool = False, lang: str = "tr"
+) -> None:
     t = _get_t(lang)
     phone_note = (
-        f"<p style='margin-top:20px;padding:12px 16px;background:#1e293b;border-left:3px solid #0d9488;"
-        f"border-radius:4px;color:#94a3b8;font-size:13px'>"
-        f"{t.get('emailPhoneNote', '')}</p>"
-    ) if has_phone else ""
+        (
+            f"<p style='margin-top:20px;padding:12px 16px;background:#1e293b;border-left:3px solid #0d9488;"
+            f"border-radius:4px;color:#94a3b8;font-size:13px'>"
+            f"{t.get('emailPhoneNote', '')}</p>"
+        )
+        if has_phone
+        else ""
+    )
 
     html = (
         f"<p>{t.get('emailHello', '')} <strong>{full_name}</strong>,</p>"
@@ -224,13 +231,13 @@ async def send_verification_code(email: str, full_name: str, code: str, *, has_p
         f"<p>Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz.</p>"
         f"<p style='color:#475569;font-size:12px;margin-top:16px;border-top:1px solid #e2e8f0;padding-top:16px'>{t.get('emailSupport', '')} <a href='mailto:destek@teqlif.com' style='color:#0d9488;text-decoration:none'>destek@teqlif.com</a></p>"
     )
-    await _send_smtp(email, full_name, t.get('emailVerifySub', ''), html)
+    await _send_smtp(email, full_name, t.get("emailVerifySub", ""), html)
 
 
 async def send_reset_password_email(email: str, full_name: str, code: str, lang: str = "tr") -> None:
     t = _get_t(lang)
     dir_attr = " dir='rtl'" if lang == "ar" else ""
-    
+
     html = (
         f"<div{dir_attr}>"
         f"<p>{t.get('emailResetGreeting', '').format(full_name=full_name)}</p>"

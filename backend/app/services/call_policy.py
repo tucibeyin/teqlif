@@ -1,4 +1,5 @@
 """Pre-flight politika kontrolleri — arama başlatılmadan önce çalışır."""
+
 from app.core.exceptions import AppException
 from app.core.logger import get_logger
 
@@ -20,7 +21,8 @@ class CallPolicy:
             block = prefs.get("block_calls_while_live", True)
             logger.info(
                 "[CALL_POLICY] callee=%d is live_streaming | block_calls_while_live=%s",
-                callee.id, block,
+                callee.id,
+                block,
             )
             if block:
                 raise AppException(

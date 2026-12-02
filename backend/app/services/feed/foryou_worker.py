@@ -1,21 +1,23 @@
-import logging
 import json
-from datetime import datetime, timezone, timedelta
-from sqlalchemy import select, or_
+import logging
+from datetime import UTC, datetime, timedelta, timezone
+
+from sqlalchemy import or_, select
+
 from app.database import AsyncSessionLocal
-from app.models.user import User
 from app.models.enums import UserStatus
-from app.utils.redis_client import get_redis
+from app.models.user import User
 from app.schedule_loader import get_ttl
+from app.utils.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
 
-_FORYOU_TTL     = get_ttl("foryou_feed_seconds", default=86400)  # schedule.yaml ttl.foryou_feed_seconds
-_POOL_SIZE      = 500        # BPR + recent birleşiminden alınan max ilan
-_MAX_FEED       = 500        # Redis list max uzunluğu
-_MAX_PER_SUBCAT = 2          # Greedy diversity
-_CHUNK_SIZE     = 500        # mget / pipeline batch büyüklüğü
-_ACTIVE_DAYS    = 7          # Son N gün içinde giriş yapmayan kullanıcılar atlanır
+_FORYOU_TTL = get_ttl("foryou_feed_seconds", default=86400)  # schedule.yaml ttl.foryou_feed_seconds
+_POOL_SIZE = 500  # BPR + recent birleşiminden alınan max ilan
+_MAX_FEED = 500  # Redis list max uzunluğu
+_MAX_PER_SUBCAT = 2  # Greedy diversity
+_CHUNK_SIZE = 500  # mget / pipeline batch büyüklüğü
+_ACTIVE_DAYS = 7  # Son N gün içinde giriş yapmayan kullanıcılar atlanır
 
 
 async def populate_foryou_feed_task(ctx: dict) -> None:
@@ -29,7 +31,7 @@ async def populate_foryou_feed_task(ctx: dict) -> None:
         redis = await get_redis()
 
         # Hayalet kullanıcıları atla: son 7 gün içinde giriş yok ve last_active_at dolu
-        cutoff = datetime.now(timezone.utc) - timedelta(days=_ACTIVE_DAYS)
+        cutoff = datetime.now(UTC) - timedelta(days=_ACTIVE_DAYS)
         async with AsyncSessionLocal() as db:
             result = await db.execute(
                 select(User.id).where(
@@ -113,6 +115,7 @@ async def populate_foryou_feed_task(ctx: dict) -> None:
 
         logger.info("[ForYouWorker] Sana Özel feed'leri %d kullanıcı için yenilendi.", len(users))
         from app.worker import _agent_ok
+
         await _agent_ok(ctx, "populate_foryou_feed_task")
     except Exception as e:
         logger.error("[ForYouWorker] Hata: %s", e, exc_info=True)

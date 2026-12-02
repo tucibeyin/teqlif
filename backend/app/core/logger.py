@@ -12,9 +12,11 @@ Kullanım:
     logger.error("Bir şeyler ters gitti: %s", str(e), exc_info=True)
     capture_exception(e)
 """
+
 import asyncio
 import logging
-from typing import Coroutine, Any
+from collections.abc import Coroutine
+from typing import Any
 
 import sentry_sdk
 

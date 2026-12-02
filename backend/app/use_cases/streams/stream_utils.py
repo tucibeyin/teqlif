@@ -1,24 +1,27 @@
 import logging
 from datetime import timedelta
+
 import aiohttp
-from livekit.api.room_service import RoomService, DeleteRoomRequest
+from livekit.api.room_service import DeleteRoomRequest, RoomService
 from sqlalchemy import select
 
 from app.config import settings
-from app.models.user import User
 from app.models.block import UserBlock
-from app.services.edge_orchestrator import orchestrator, ServiceType
+from app.models.user import User
+from app.services.edge_orchestrator import ServiceType, orchestrator
 
 logger = logging.getLogger(__name__)
+
 
 def _apply_block_filter(query, host_id_col, current_user_id: int):
     """Engelleme filtrelerini verilen SQLAlchemy query'ye uygular."""
     blocked_by_me = select(UserBlock.blocked_id).where(UserBlock.blocker_id == current_user_id)
-    blocking_me   = select(UserBlock.blocker_id).where(UserBlock.blocked_id == current_user_id)
+    blocking_me = select(UserBlock.blocker_id).where(UserBlock.blocked_id == current_user_id)
     return query.where(
         host_id_col.not_in(blocked_by_me),
         host_id_col.not_in(blocking_me),
     )
+
 
 async def _fill_viewer_counts(streams: list, tag: str = "") -> None:
     """
@@ -29,6 +32,7 @@ async def _fill_viewer_counts(streams: list, tag: str = "") -> None:
         return
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         keys = [f"live:viewers:{s.id}" for s in streams]
         counts = await redis.mget(*keys)
@@ -37,10 +41,11 @@ async def _fill_viewer_counts(streams: list, tag: str = "") -> None:
     except Exception:
         logger.error("[STREAMS] Redis viewer count okunamadı%s", f" | {tag}" if tag else "", exc_info=True)
 
+
 async def delete_livekit_room(room_name: str, api_url: str = None) -> None:
     """LiveKit odasını zorla sil — Verilen URL'den veya tüm Edge node'lardan silmeyi dener."""
     urls_to_try = [api_url] if api_url else settings.edge_livekit_urls
-    
+
     async with aiohttp.ClientSession() as session:
         for url in urls_to_try:
             if not url:
@@ -63,7 +68,9 @@ async def delete_livekit_room(room_name: str, api_url: str = None) -> None:
                 if "not found" not in err_str and "does not exist" not in err_str and "not_found" not in err_str:
                     logger.warning("[STREAMS] LiveKit oda silinemedi | room=%s node=%s | %s", room_name, url, exc)
 
+
 _LIVEKIT_TOKEN_TTL = timedelta(hours=24)
+
 
 def make_livekit_token(room_name: str, user: User, can_publish: bool) -> str:
     """
@@ -72,6 +79,7 @@ def make_livekit_token(room_name: str, user: User, can_publish: bool) -> str:
     """
     try:
         from livekit.api import AccessToken, VideoGrants
+
         grant = VideoGrants(
             room_join=True,
             room=room_name,
@@ -90,15 +98,19 @@ def make_livekit_token(room_name: str, user: User, can_publish: bool) -> str:
     except Exception:
         logger.error(
             "[STREAMS] LiveKit token oluşturulamadı | user_id=%s room=%s can_publish=%s",
-            user.id, room_name, can_publish,
+            user.id,
+            room_name,
+            can_publish,
             exc_info=True,
         )
         raise
+
 
 async def notify_followers_task(user_id: int, username: str, stream_title: str | None, stream_id: int) -> None:
     """Takipçi bildirimlerini tek ARQ job olarak kuyruğa alır — asyncio.create_task döngüsü yerine."""
     try:
         from app.core.task_queue import get_pool
+
         pool = get_pool()
         if not pool:
             logger.warning("[STREAMS] ARQ pool yok — takipçi bildirimi atlandı | stream=%d", stream_id)
@@ -114,5 +126,6 @@ async def notify_followers_task(user_id: int, username: str, stream_title: str |
     except Exception as exc:
         logger.error(
             "[STREAMS] Takipçi bildirim job'u kuyruğa alınamadı: %s",
-            exc, exc_info=True,
+            exc,
+            exc_info=True,
         )

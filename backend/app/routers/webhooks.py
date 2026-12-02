@@ -1,19 +1,19 @@
 import asyncio
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Request, BackgroundTasks
-from app.core.exceptions import UnauthorizedException
+from fastapi import APIRouter, BackgroundTasks, Request
+from livekit.api import TokenVerifier, WebhookReceiver
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from livekit.api import WebhookReceiver, TokenVerifier
 
+from app.config import settings
+from app.core.exceptions import UnauthorizedException
+from app.core.task_queue import get_pool
 from app.database import AsyncSessionLocal
 from app.models.stream import LiveStream
 from app.utils.redis_client import get_redis
-from app.config import settings
-from app.core.task_queue import get_pool
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
@@ -22,6 +22,7 @@ if settings.livekit_api_key and settings.livekit_api_secret:
     _receiver = WebhookReceiver(TokenVerifier(settings.livekit_api_key, settings.livekit_api_secret))
 else:
     _receiver = None
+
 
 @router.api_route("/livekit", methods=["GET", "POST"], include_in_schema=False)
 async def livekit_webhook(request: Request, background_tasks: BackgroundTasks):
@@ -68,15 +69,19 @@ async def livekit_webhook(request: Request, background_tasks: BackgroundTasks):
 
 _HOST_GRACE_SECONDS = 120  # 2 dakika bekleme süresi
 
+
 async def _on_call_room_finished(room_name: str) -> None:
     """Ghost call cleanup from LiveKit webhook for calls."""
     try:
+        from datetime import datetime, timezone
+
+        from sqlalchemy import select
+        from sqlalchemy import update as _sa_update
+
+        from app.core.ws_manager import ws_manager
         from app.database import AsyncSessionLocal
         from app.models.call import Call, CallParticipant
-        from sqlalchemy import select, update as _sa_update
-        from app.core.ws_manager import ws_manager
         from app.services.call_ws import broadcast_to_call_participants as _bcast_participants
-        from datetime import datetime, timezone
 
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(Call).where(Call.room_name == room_name))
@@ -93,7 +98,7 @@ async def _on_call_room_finished(room_name: str) -> None:
                 .execution_options(synchronize_session=False)
             )
             call.status = "ended"
-            call.ended_at = datetime.now(timezone.utc)
+            call.ended_at = datetime.now(UTC)
             call_id = call.id
             caller_id = call.caller_id
             callee_id = call.callee_id
@@ -101,19 +106,28 @@ async def _on_call_room_finished(room_name: str) -> None:
 
             # Presence temizleme — 10 dk busy kilidi kaldır
             from app.services.call_presence import clear_presence as _clear_presence
+
             asyncio.create_task(_clear_presence(caller_id))
             asyncio.create_task(_clear_presence(callee_id))
 
             # NX lock: if end_call API already set this key, skip — avoids duplicate delivery.
             from app.utils.redis_client import get_redis as _get_redis
+
             _redis = await _get_redis()
             if not await _redis.set(f"call_ended_sent:{call_id}", "webhook", ex=300, nx=True):
-                logger.info("[CALL_PROCESS][END] Webhook: call_ended already sent by API, skipping | call_id=%s", call_id)
+                logger.info(
+                    "[CALL_PROCESS][END] Webhook: call_ended already sent by API, skipping | call_id=%s", call_id
+                )
                 from app.utils.call_redis import clear_call_redis as _clear_call_redis
+
                 await _clear_call_redis(call_id)
                 return
 
-            logger.info("[CALL_PROCESS][END] Webhook room_finished: sending call_ended to caller %s and callee %s", caller_id, callee_id)
+            logger.info(
+                "[CALL_PROCESS][END] Webhook room_finished: sending call_ended to caller %s and callee %s",
+                caller_id,
+                callee_id,
+            )
             # Grup katılımcılarına bildir — call:{id}:participants SET clear_call_redis'ten önce okunmalı
             await _bcast_participants(call_id, {"type": "call_ended", "call_id": call_id})
             _DM = "dm_broadcast"
@@ -122,8 +136,9 @@ async def _on_call_room_finished(room_name: str) -> None:
 
             # Redis temizleme — broadcast'lerden SONRA
             from app.utils.call_redis import clear_call_redis as _clear_call_redis
+
             await _clear_call_redis(call_id)
-            
+
     except Exception as exc:
         logger.error(f"Error closing ghost call {room_name} via webhook: {exc}", exc_info=True)
 
@@ -138,7 +153,7 @@ async def _on_host_left(room_name: str, identity: str, disconnected_at: float) -
         result = await db.execute(
             select(LiveStream).where(
                 LiveStream.room_name == room_name,
-                LiveStream.is_live == True,  # noqa: E712
+                LiveStream.is_live == True,
             )
         )
         stream = result.scalar_one_or_none()
@@ -148,7 +163,9 @@ async def _on_host_left(room_name: str, identity: str, disconnected_at: float) -
 
     logger.warning(
         "[STREAMS] Host ayrıldı — %d sn grace period başladı | stream_id=%s room=%s",
-        _HOST_GRACE_SECONDS, stream_id, room_name,
+        _HOST_GRACE_SECONDS,
+        stream_id,
+        room_name,
     )
 
     pool = get_pool()
@@ -179,16 +196,18 @@ async def _on_host_left(room_name: str, identity: str, disconnected_at: float) -
         result = await db.execute(
             select(LiveStream).where(
                 LiveStream.id == stream_id,
-                LiveStream.is_live == True,  # noqa: E712
+                LiveStream.is_live == True,
             )
         )
         if not result.scalar_one_or_none():
             return
         logger.warning(
             "[STREAMS] Host %d sn görüntü göndermedi — yayın otomatik kapatılıyor | stream_id=%s",
-            _HOST_GRACE_SECONDS, stream_id,
+            _HOST_GRACE_SECONDS,
+            stream_id,
         )
         from app.use_cases.streams.commands.force_close_stream import force_close_stream
+
         await force_close_stream(db, room_name)
 
 
@@ -199,7 +218,7 @@ async def _on_host_rejoined(room_name: str, identity: str) -> None:
         result = await db.execute(
             select(LiveStream).where(
                 LiveStream.room_name == room_name,
-                LiveStream.is_live == True,  # noqa: E712
+                LiveStream.is_live == True,
             )
         )
         stream = result.scalar_one_or_none()
@@ -213,7 +232,6 @@ async def _on_host_rejoined(room_name: str, identity: str) -> None:
         logger.info("[STREAMS] Host geri döndü | stream_id=%s room=%s", stream_id, room_name)
     except Exception as exc:
         logger.warning("[STREAMS] Redis host_reconnect yazılamadı | stream_id=%s | %s", stream_id, exc)
-
 
 
 async def _delayed_close_stream(room_name: str) -> None:
@@ -237,7 +255,7 @@ async def _delayed_close_stream(room_name: str) -> None:
             result = await db.execute(
                 select(LiveStream).where(
                     LiveStream.room_name == room_name,
-                    LiveStream.is_live == True,  # noqa: E712
+                    LiveStream.is_live == True,
                 )
             )
             stream = result.scalar_one_or_none()
@@ -257,7 +275,9 @@ async def _delayed_close_stream(room_name: str) -> None:
     # 2. Yalnızca yetkili node'a hedefli sorgu — Redis/edge:metrics bağımlılığı yok
     try:
         import aiohttp
-        from livekit.api.room_service import RoomService, ListRoomsRequest as _LRR
+        from livekit.api.room_service import ListRoomsRequest as _LRR
+        from livekit.api.room_service import RoomService
+
         _timeout = aiohttp.ClientTimeout(total=5.0)
         async with aiohttp.ClientSession(timeout=_timeout) as session:
             svc = RoomService(session, auth_url, settings.livekit_api_key, settings.livekit_api_secret)
@@ -273,10 +293,12 @@ async def _delayed_close_stream(room_name: str) -> None:
     # 3. Yetkili node'da oda yok → kapat
     async with AsyncSessionLocal() as db:
         from app.use_cases.streams.commands.force_close_stream import force_close_stream
+
         await force_close_stream(db, room_name)
 
 
 async def _close_stream(db: AsyncSession, room_name: str) -> None:
     """Geriye dönük uyumluluk için ince sarmalayıcı."""
     from app.use_cases.streams.commands.force_close_stream import force_close_stream
+
     await force_close_stream(db, room_name)

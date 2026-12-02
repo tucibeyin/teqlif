@@ -16,30 +16,31 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from typing import Optional
 
 import clickhouse_connect
 from clickhouse_connect.driver.asyncclient import AsyncClient
-from app.core.circuit_breaker import clickhouse_breaker, CircuitOpenError
+
+from app.core.circuit_breaker import CircuitOpenError, clickhouse_breaker
 
 logger = logging.getLogger(__name__)
 
 # ── Singleton ─────────────────────────────────────────────────────────────────
 
-_client: Optional[AsyncClient] = None
-_flush_task: Optional[asyncio.Task] = None
+_client: AsyncClient | None = None
+_flush_task: asyncio.Task | None = None
 
 # ── Ayarlar ───────────────────────────────────────────────────────────────────
 
-FLUSH_INTERVAL: int = 30        # saniye — her 30s bir flush (V1.4 CPU Optimizasyonu)
-MAX_BATCH: int = 5000           # flush başına tablo başına max satır (V1.4 I/O Optimizasyonu)
-MAX_FLUSH_FAILURES: int = 5     # poison-pill koruması: ardışık başarısız flush sonrası DLQ'ya taşı
+FLUSH_INTERVAL: int = 30  # saniye — her 30s bir flush (V1.4 CPU Optimizasyonu)
+MAX_BATCH: int = 5000  # flush başına tablo başına max satır (V1.4 I/O Optimizasyonu)
+MAX_FLUSH_FAILURES: int = 5  # poison-pill koruması: ardışık başarısız flush sonrası DLQ'ya taşı
 
 # Redis buffer key'leri
-_BUF_USER_EVENTS         = "ch_buf:user_events"
-_BUF_SEARCH_EVENTS       = "ch_buf:search_events"
-_BUF_DIRECT_SALE_EVENTS  = "ch_buf:direct_sale_events"
+_BUF_USER_EVENTS = "ch_buf:user_events"
+_BUF_SEARCH_EVENTS = "ch_buf:search_events"
+_BUF_DIRECT_SALE_EVENTS = "ch_buf:direct_sale_events"
 
 # ── Tablo DDL ─────────────────────────────────────────────────────────────────
 
@@ -204,6 +205,7 @@ GROUP BY day, item_id
 
 # ── Bağlantı ──────────────────────────────────────────────────────────────────
 
+
 async def get_clickhouse_client() -> AsyncClient | None:
     """Singleton AsyncClient döndürür. Circuit açıksa None döner."""
     global _client
@@ -215,6 +217,7 @@ async def get_clickhouse_client() -> AsyncClient | None:
     if _client is None:
         try:
             from app.config import settings as _settings
+
             _client = await clickhouse_connect.get_async_client(
                 host=_settings.clickhouse_host,
                 port=_settings.clickhouse_port,
@@ -239,6 +242,7 @@ async def init_clickhouse() -> None:
     global _client
     try:
         from app.config import settings as _settings
+
         # DB yoksa oluştur
         _bootstrap = await clickhouse_connect.get_async_client(
             host=_settings.clickhouse_host,
@@ -248,9 +252,7 @@ async def init_clickhouse() -> None:
             connect_timeout=5,
             send_receive_timeout=30,
         )
-        await _bootstrap.command(
-            f"CREATE DATABASE IF NOT EXISTS `{_settings.clickhouse_db}`"
-        )
+        await _bootstrap.command(f"CREATE DATABASE IF NOT EXISTS `{_settings.clickhouse_db}`")
         await _bootstrap.close()
 
         _client = await clickhouse_connect.get_async_client(
@@ -279,8 +281,7 @@ async def init_clickhouse() -> None:
         logger.info("[ClickHouse] Bağlantı kuruldu, tablolar hazır.")
     except Exception as exc:
         logger.warning(
-            "[ClickHouse] Başlatma başarısız — servis kapalı olabilir. "
-            "PostgreSQL akışı etkilenmez. Hata: %s",
+            "[ClickHouse] Başlatma başarısız — servis kapalı olabilir. PostgreSQL akışı etkilenmez. Hata: %s",
             exc,
         )
         _client = None
@@ -294,11 +295,13 @@ async def close_clickhouse() -> None:
         _client = None
         logger.info("[ClickHouse] Bağlantı kapatıldı.")
 
+
 # ── Buffer API — yazma noktası ────────────────────────────────────────────────
+
 
 def _now_str() -> str:
     """ClickHouse DateTime formatında UTC timestamp."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 async def buffer_user_event(
@@ -306,9 +309,9 @@ async def buffer_user_event(
     event_type: str,
     item_id: int,
     item_type: str,
-    user_id: Optional[int] = None,
-    price_point: Optional[float] = None,
-    duration_seconds: Optional[float] = None,
+    user_id: int | None = None,
+    price_point: float | None = None,
+    duration_seconds: float | None = None,
     subcategory: str = "",
 ) -> None:
     """
@@ -318,9 +321,9 @@ async def buffer_user_event(
     """
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
-        row = [user_id, item_id, item_type, event_type,
-               price_point, duration_seconds, _now_str(), subcategory]
+        row = [user_id, item_id, item_type, event_type, price_point, duration_seconds, _now_str(), subcategory]
         await redis.rpush(_BUF_USER_EVENTS, json.dumps(row))
     except Exception as exc:
         logger.warning("[ClickHouse] buffer_user_event başarısız: %s", exc)
@@ -328,7 +331,7 @@ async def buffer_user_event(
 
 async def buffer_search_event(
     *,
-    user_id: Optional[int],
+    user_id: int | None,
     query: str,
     category: str = "",
     result_count: int = 0,
@@ -340,6 +343,7 @@ async def buffer_search_event(
     """
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         row = [_now_str(), user_id, query, category, result_count, intent, subcategory]
         await redis.rpush(_BUF_SEARCH_EVENTS, json.dumps(row))
@@ -354,28 +358,41 @@ async def buffer_direct_sale_event(
     stream_id: int,
     host_id: int,
     user_id: int = 0,
-    order_id: Optional[int] = None,
-    listing_id: Optional[int] = None,
-    category: Optional[str] = None,
-    quantity: Optional[int] = None,
-    unit_price: Optional[float] = None,
-    total_price: Optional[float] = None,
-    remaining_stock_before: Optional[int] = None,
-    remaining_stock_after: Optional[int] = None,
-    viewer_count: Optional[int] = None,
-    end_reason: Optional[str] = None,
-    orders_voided: Optional[bool] = None,
+    order_id: int | None = None,
+    listing_id: int | None = None,
+    category: str | None = None,
+    quantity: int | None = None,
+    unit_price: float | None = None,
+    total_price: float | None = None,
+    remaining_stock_before: int | None = None,
+    remaining_stock_after: int | None = None,
+    viewer_count: int | None = None,
+    end_reason: str | None = None,
+    orders_voided: bool | None = None,
 ) -> None:
     """direct_sale_events Redis buffer'ına ekler (< 1ms). Fire-and-forget."""
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         row = [
-            event_type, sale_id, stream_id, host_id, user_id,
-            order_id, listing_id, category or "", quantity,
-            unit_price, total_price, remaining_stock_before,
-            remaining_stock_after, viewer_count, end_reason or "",
-            bool(orders_voided), _now_str(),
+            event_type,
+            sale_id,
+            stream_id,
+            host_id,
+            user_id,
+            order_id,
+            listing_id,
+            category or "",
+            quantity,
+            unit_price,
+            total_price,
+            remaining_stock_before,
+            remaining_stock_after,
+            viewer_count,
+            end_reason or "",
+            bool(orders_voided),
+            _now_str(),
         ]
         await redis.rpush(_BUF_DIRECT_SALE_EVENTS, json.dumps(row))
     except Exception as exc:
@@ -388,9 +405,9 @@ async def track_user_event(
     event_type: str,
     item_id: int,
     item_type: str,
-    user_id: Optional[int] = None,
-    price_point: Optional[float] = None,
-    duration_seconds: Optional[float] = None,
+    user_id: int | None = None,
+    price_point: float | None = None,
+    duration_seconds: float | None = None,
 ) -> None:
     await buffer_user_event(
         event_type=event_type,
@@ -404,13 +421,14 @@ async def track_user_event(
 
 # ── Buffer Read API — ClickHouse'a henüz yazılmamış olaylar için (CACHE-21) ──
 
+
 async def get_buffered_user_event_stats(
     item_ids: list[int],
     item_type: str,
     ts_start: str,
     ts_end: str,
     *,
-    stream_id: Optional[int] = None,
+    stream_id: int | None = None,
 ) -> dict:
     """
     Redis ch_buf:user_events buffer'ından belirtilen öğelere ait son 30s istatistiklerini toplar.
@@ -434,6 +452,7 @@ async def get_buffered_user_event_stats(
     }
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         if await redis.llen(_BUF_USER_EVENTS) == 0:
             return _empty
@@ -448,12 +467,12 @@ async def get_buffered_user_event_stats(
         for raw in raw_items:
             try:
                 row = json.loads(raw)
-                r_user_id    = row[0]
-                r_item_id    = int(row[1])
-                r_item_type  = row[2]
+                r_user_id = row[0]
+                r_item_id = int(row[1])
+                r_item_type = row[2]
                 r_event_type = row[3]
-                r_price_pt   = row[4]
-                r_ts         = row[6]
+                r_price_pt = row[4]
+                r_ts = row[6]
 
                 if not r_user_id or r_user_id == 0:
                     continue
@@ -485,15 +504,25 @@ async def get_buffered_user_event_stats(
 
 # ── Batch insert — toplu flush endpoint'leri (değişmez) ──────────────────────
 
+
 async def batch_insert_swipe_live_events(events: list[dict]) -> None:
     """swipe_live_events — zaten toplu, doğrudan insert edilir."""
     if _client is None or not events:
         return
     cols = [
-        "user_id", "stream_id", "listing_id", "event_type", "dwell_ms",
-        "stream_category", "listing_category", "listing_condition",
-        "listings_seen", "slot_index", "session_id",
-        "stream_subcategory", "listing_subcategory",
+        "user_id",
+        "stream_id",
+        "listing_id",
+        "event_type",
+        "dwell_ms",
+        "stream_category",
+        "listing_category",
+        "listing_condition",
+        "listings_seen",
+        "slot_index",
+        "session_id",
+        "stream_subcategory",
+        "listing_subcategory",
     ]
     rows = [
         [
@@ -518,7 +547,9 @@ async def batch_insert_swipe_live_events(events: list[dict]) -> None:
     except Exception as exc:
         logger.warning("[ClickHouse] batch_insert_swipe_live_events başarısız | count=%d | %s", len(events), exc)
 
+
 # ── Flush motoru ──────────────────────────────────────────────────────────────
+
 
 def _parse_dt(val) -> datetime:
     """Redis'ten gelen timestamp string'ini naive datetime'a çevirir."""
@@ -600,18 +631,27 @@ async def _handle_flush_failure(
             logger.error(
                 "[ClickHouse][DLQ] %s poison-pill tespit edildi (%d ardışık hata) | "
                 "%d satır %s kuyruğuna taşındı | Son hata: %s",
-                table_name, fail_count, len(rows), dlq_key, exc,
+                table_name,
+                fail_count,
+                len(rows),
+                dlq_key,
+                exc,
             )
             return
         except Exception as dlq_exc:
             logger.error(
                 "[ClickHouse][DLQ] %s DLQ taşıma hatası | %s",
-                table_name, dlq_exc,
+                table_name,
+                dlq_exc,
             )
 
     logger.warning(
         "[ClickHouse] %s insert başarısız (deneme %d/%d) | %d satır Redis'te kaldı | %s",
-        table_name, fail_count, MAX_FLUSH_FAILURES, len(rows), exc,
+        table_name,
+        fail_count,
+        MAX_FLUSH_FAILURES,
+        len(rows),
+        exc,
     )
 
 
@@ -627,6 +667,7 @@ async def flush_all_buffers() -> None:
         return
 
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
 
     # ── user_events ────────────────────────────────────────────────────────
@@ -636,14 +677,14 @@ async def flush_all_buffers() -> None:
         try:
             data = [
                 [
-                    int(r[0] or 0),                                # user_id
-                    int(r[1]),                                     # item_id
-                    str(r[2] or ""),                               # item_type
-                    str(r[3] or ""),                               # event_type
-                    r[4],                                          # price_point
-                    r[5],                                          # duration_seconds
-                    _parse_dt(r[6]),                               # timestamp
-                    str(r[7] or "") if len(r) > 7 else "",         # subcategory (yeni alan)
+                    int(r[0] or 0),  # user_id
+                    int(r[1]),  # item_id
+                    str(r[2] or ""),  # item_type
+                    str(r[3] or ""),  # event_type
+                    r[4],  # price_point
+                    r[5],  # duration_seconds
+                    _parse_dt(r[6]),  # timestamp
+                    str(r[7] or "") if len(r) > 7 else "",  # subcategory (yeni alan)
                 ]
                 for r in rows
             ]
@@ -651,8 +692,14 @@ async def flush_all_buffers() -> None:
                 "user_events",
                 data,
                 column_names=[
-                    "user_id", "item_id", "item_type", "event_type",
-                    "price_point", "duration_seconds", "timestamp", "subcategory",
+                    "user_id",
+                    "item_id",
+                    "item_type",
+                    "event_type",
+                    "price_point",
+                    "duration_seconds",
+                    "timestamp",
+                    "subcategory",
                 ],
             )
             await _trim(redis, _BUF_USER_EVENTS, len(rows))
@@ -668,13 +715,13 @@ async def flush_all_buffers() -> None:
         try:
             data = [
                 [
-                    _parse_dt(r[0]),                               # timestamp
-                    int(r[1] or 0),                                # user_id
-                    str(r[2] or ""),                               # query
-                    str(r[3] or ""),                               # category
-                    int(r[4] or 0),                                # result_count
-                    str(r[5] or "") if len(r) > 5 else "",         # intent
-                    str(r[6] or "") if len(r) > 6 else "",         # subcategory (yeni alan)
+                    _parse_dt(r[0]),  # timestamp
+                    int(r[1] or 0),  # user_id
+                    str(r[2] or ""),  # query
+                    str(r[3] or ""),  # category
+                    int(r[4] or 0),  # result_count
+                    str(r[5] or "") if len(r) > 5 else "",  # intent
+                    str(r[6] or "") if len(r) > 6 else "",  # subcategory (yeni alan)
                 ]
                 for r in rows
             ]
@@ -699,23 +746,23 @@ async def flush_all_buffers() -> None:
         try:
             data = [
                 [
-                    str(r[0] or ""),                                  # event_type
-                    int(r[1]),                                        # sale_id
-                    int(r[2]),                                        # stream_id
-                    int(r[3]),                                        # host_id
-                    int(r[4] or 0),                                   # user_id
-                    int(r[5]) if r[5] is not None else 0,             # order_id
-                    int(r[6]) if r[6] is not None else 0,             # listing_id
-                    str(r[7] or ""),                                  # category (LowCardinality(String) non-nullable)
-                    int(r[8]) if r[8] is not None else 0,             # quantity
-                    float(r[9]) if r[9] is not None else 0.0,         # unit_price
-                    float(r[10]) if r[10] is not None else 0.0,       # total_price
-                    int(r[11]) if r[11] is not None else 0,           # remaining_stock_before
-                    int(r[12]) if r[12] is not None else 0,           # remaining_stock_after
-                    int(r[13]) if r[13] is not None else 0,           # viewer_count
-                    str(r[14] or ""),                                 # end_reason (LowCardinality(String) non-nullable)
-                    bool(r[15]),                                      # orders_voided (Bool non-nullable)
-                    _parse_dt(r[16]),                                 # created_at
+                    str(r[0] or ""),  # event_type
+                    int(r[1]),  # sale_id
+                    int(r[2]),  # stream_id
+                    int(r[3]),  # host_id
+                    int(r[4] or 0),  # user_id
+                    int(r[5]) if r[5] is not None else 0,  # order_id
+                    int(r[6]) if r[6] is not None else 0,  # listing_id
+                    str(r[7] or ""),  # category (LowCardinality(String) non-nullable)
+                    int(r[8]) if r[8] is not None else 0,  # quantity
+                    float(r[9]) if r[9] is not None else 0.0,  # unit_price
+                    float(r[10]) if r[10] is not None else 0.0,  # total_price
+                    int(r[11]) if r[11] is not None else 0,  # remaining_stock_before
+                    int(r[12]) if r[12] is not None else 0,  # remaining_stock_after
+                    int(r[13]) if r[13] is not None else 0,  # viewer_count
+                    str(r[14] or ""),  # end_reason (LowCardinality(String) non-nullable)
+                    bool(r[15]),  # orders_voided (Bool non-nullable)
+                    _parse_dt(r[16]),  # created_at
                 ]
                 for r in rows
             ]
@@ -723,11 +770,23 @@ async def flush_all_buffers() -> None:
                 "direct_sale_events",
                 data,
                 column_names=[
-                    "event_type", "sale_id", "stream_id", "host_id", "user_id",
-                    "order_id", "listing_id", "category", "quantity",
-                    "unit_price", "total_price", "remaining_stock_before",
-                    "remaining_stock_after", "viewer_count", "end_reason",
-                    "orders_voided", "created_at",
+                    "event_type",
+                    "sale_id",
+                    "stream_id",
+                    "host_id",
+                    "user_id",
+                    "order_id",
+                    "listing_id",
+                    "category",
+                    "quantity",
+                    "unit_price",
+                    "total_price",
+                    "remaining_stock_before",
+                    "remaining_stock_after",
+                    "viewer_count",
+                    "end_reason",
+                    "orders_voided",
+                    "created_at",
                 ],
             )
             await _trim(redis, _BUF_DIRECT_SALE_EVENTS, len(rows))
@@ -773,9 +832,10 @@ async def stop_flush_loop() -> None:
 
 # ── Faz 6 — Fiyat önerisi + Talep tahmini ────────────────────────────────────
 
+
 async def get_direct_sale_suggestions(
     host_id: int,
-    listing_id: Optional[int] = None,
+    listing_id: int | None = None,
     lookback_days: int = 90,
     min_samples: int = 3,
 ) -> dict:
@@ -836,8 +896,7 @@ async def get_direct_sale_suggestions(
         if not rows or rows[0][3] == 0:
             # listing bazlı yetersizse host geneline düş
             if listing_id:
-                return await get_direct_sale_suggestions(host_id, listing_id=None,
-                                                         lookback_days=lookback_days)
+                return await get_direct_sale_suggestions(host_id, listing_id=None, lookback_days=lookback_days)
             return empty
 
         suggested_price, avg_cr, avg_demand, sample_count = rows[0]

@@ -1,15 +1,14 @@
 from typing import Optional
-from app.core.uow import AbstractUnitOfWork
-from app.core.logger import get_logger
-from app.core.exceptions import BadRequestException, ContentPolicyException
+
 from app.core.auto_mod import analyze_listing_text
+from app.core.exceptions import BadRequestException, ContentPolicyException
+from app.core.logger import get_logger
+from app.core.uow import AbstractUnitOfWork
 from app.models.enums import ListingStatus
 
 logger = get_logger(__name__)
 
-VALID_CATEGORIES = {
-    "electronics", "vehicles", "real_estate", "fashion", "home", "sports", "books", "other"
-}
+VALID_CATEGORIES = {"electronics", "vehicles", "real_estate", "fashion", "home", "sports", "books", "other"}
 
 VALID_CONDITIONS = {"new", "like_new", "used", "damaged", "refurbished"}
 
@@ -22,20 +21,20 @@ class CreateListingCommand:
         self,
         user_id: int,
         title: str,
-        description: Optional[str] = None,
-        price: Optional[float] = None,
+        description: str | None = None,
+        price: float | None = None,
         category: str = "other",
-        subcategory: Optional[str] = None,
-        condition: Optional[str] = None,
-        province: Optional[str] = None,
-        district: Optional[str] = None,
-        location: Optional[str] = None,
-        extra_fields: Optional[dict] = None,
-        image_url: Optional[str] = None,
+        subcategory: str | None = None,
+        condition: str | None = None,
+        province: str | None = None,
+        district: str | None = None,
+        location: str | None = None,
+        extra_fields: dict | None = None,
+        image_url: str | None = None,
         image_urls: list = None,
-        thumbnail_url: Optional[str] = None,
-        video_url: Optional[str] = None,
-        video_thumbnail_url: Optional[str] = None,
+        thumbnail_url: str | None = None,
+        video_url: str | None = None,
+        video_thumbnail_url: str | None = None,
     ) -> dict:
         logger.info("[CreateListingCommand] İşlem başlatıldı | user_id=%s", user_id)
 
@@ -86,7 +85,8 @@ class CreateListingCommand:
                 "condition": cond or None,
                 "province": _province,
                 "district": (district or "").strip() or None,
-                "location": (location or "").strip() or _province,  # Flutter'dan gelen location öncelikli; yoksa province
+                "location": (location or "").strip()
+                or _province,  # Flutter'dan gelen location öncelikli; yoksa province
                 "country_code": "TR",
                 "extra_fields": ef or None,
                 "brand": brand,
@@ -112,10 +112,16 @@ class CreateListingCommand:
                 price=price,
             )
         )
-        
+
         try:
-            from app.services.feed.listing_cache_service import build_listing_snapshot, cache_listing_snapshot, push_to_recent_feed_cache
             import asyncio
+
+            from app.services.feed.listing_cache_service import (
+                build_listing_snapshot,
+                cache_listing_snapshot,
+                push_to_recent_feed_cache,
+            )
+
             snapshot = build_listing_snapshot(new_listing)
             new_listing_id = new_listing.id
             new_listing_active = new_listing.status == ListingStatus.ACTIVE

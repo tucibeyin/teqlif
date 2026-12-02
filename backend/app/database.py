@@ -1,8 +1,8 @@
 from fastapi import Depends
 from sqlalchemy import text
-from sqlalchemy.pool import NullPool
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
@@ -26,9 +26,7 @@ else:
         pool_pre_ping=True,
     )
 
-AsyncSessionLocal = sessionmaker(
-    engine, class_=AsyncSession, expire_on_commit=False
-)
+AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
 class Base(DeclarativeBase):
@@ -38,13 +36,12 @@ class Base(DeclarativeBase):
 async def init_extensions() -> None:
     """pgvector extension'ını aktifleştirir. Uygulama startup'ında bir kez çalışır."""
     import logging
+
     _log = logging.getLogger(__name__)
     try:
         async with engine.begin() as conn:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-            row = await conn.execute(
-                text("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
-            )
+            row = await conn.execute(text("SELECT 1 FROM pg_extension WHERE extname = 'vector'"))
             if not row.fetchone():
                 _log.critical(
                     "[DB] pgvector extension aktif değil — "
@@ -78,6 +75,7 @@ async def get_uow(db: AsyncSession = Depends(get_db)):
         async def my_endpoint(uow: SqlAlchemyUnitOfWork = Depends(get_uow)):
     """
     from app.core.uow import SqlAlchemyUnitOfWork
+
     try:
         yield SqlAlchemyUnitOfWork.from_session(db)
     except Exception:

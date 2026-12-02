@@ -9,12 +9,14 @@ NudeNet classifier ilan fotoğraflarını analiz eder.
 İlk çalıştırmada model ~100 MB indirilir (sadece bir kez).
 VPS CPU koruması: her görsel arası 0.3s + task arası 2s bekleme.
 """
+
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
 import tempfile
+from datetime import UTC
 from typing import Optional
 
 from app.models.enums import ListingStatus
@@ -40,6 +42,7 @@ def _load_detector():
     if _detector is not None:
         return _detector
     from nudenet import NudeDetector  # type: ignore
+
     _detector = NudeDetector()
     logger.info("[NSFW] NudeNet detector yüklendi")
     return _detector
@@ -49,6 +52,7 @@ def _is_safe_url(url: str) -> bool:
     """RFC 1918 / loopback / link-local adreslere SSRF'yi engelle."""
     import ipaddress
     from urllib.parse import urlparse
+
     from app.config import settings
 
     parsed = urlparse(url)
@@ -87,6 +91,7 @@ async def _score_url(image_url: str) -> float:
 
     if image_url.startswith("/"):
         from app.config import settings
+
         base = getattr(settings, "base_url", "https://teqlif.com")
         image_url = base.rstrip("/") + image_url
 
@@ -133,14 +138,15 @@ async def check_listing_nsfw(listing_id: int) -> None:
     """
     import json
     from datetime import datetime, timezone
-    from sqlalchemy import select, update as sa_update
+
+    from sqlalchemy import select
+    from sqlalchemy import update as sa_update
+
     from app.database import AsyncSessionLocal
     from app.models.listing import Listing
 
     async with AsyncSessionLocal() as db:
-        listing = await db.scalar(
-            select(Listing).where(Listing.id == listing_id, Listing.status != "deleted")
-        )
+        listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.status != "deleted"))
         if not listing:
             return
 
@@ -167,18 +173,20 @@ async def check_listing_nsfw(listing_id: int) -> None:
 
         updates: dict = {
             "nsfw_score": max_score,
-            "nsfw_checked_at": datetime.now(timezone.utc),
+            "nsfw_checked_at": datetime.now(UTC),
         }
         if max_score >= _NSFW_AUTO_DEACTIVATE:
             updates["status"] = ListingStatus.SUSPENDED.value
             logger.warning(
                 "[NSFW] İlan otomatik pasife alındı | listing_id=%d score=%.3f",
-                listing_id, max_score,
+                listing_id,
+                max_score,
             )
         elif max_score >= _NSFW_FLAG_THRESHOLD:
             logger.warning(
                 "[NSFW] İlan flaglendi (manuel inceleme) | listing_id=%d score=%.3f",
-                listing_id, max_score,
+                listing_id,
+                max_score,
             )
 
         await db.execute(sa_update(Listing).where(Listing.id == listing_id).values(**updates))
@@ -206,20 +214,23 @@ async def check_listing_nsfw(listing_id: int) -> None:
 async def nsfw_backfill(batch_size: int = 20) -> int:
     """nsfw_checked_at NULL olan ilanlar için NSFW kontrolü yap. Döndürür: işlenen sayı."""
     from sqlalchemy import select, text
+
     from app.database import AsyncSessionLocal
     from app.models.listing import Listing
 
     async with AsyncSessionLocal() as db:
-        rows = (await db.scalars(
-            select(Listing)
-            .where(
-                Listing.status != "deleted",
-                Listing.image_url.isnot(None),
-                text("nsfw_checked_at IS NULL"),
+        rows = (
+            await db.scalars(
+                select(Listing)
+                .where(
+                    Listing.status != "deleted",
+                    Listing.image_url.isnot(None),
+                    text("nsfw_checked_at IS NULL"),
+                )
+                .order_by(Listing.id)
+                .limit(batch_size)
             )
-            .order_by(Listing.id)
-            .limit(batch_size)
-        )).all()
+        ).all()
 
     count = 0
     for listing in rows:

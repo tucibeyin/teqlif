@@ -13,16 +13,17 @@ Kullanım (FastAPI endpoint'inde):
 Aynı key + endpoint 30sn içinde tekrar gelirse cached response dönülür,
 iş mantığı tekrar çalışmaz.
 """
+
 from __future__ import annotations
 
 import json
-from typing import Callable
+from collections.abc import Callable
 
 from fastapi import Depends, Header, Request, Response
 from fastapi.responses import JSONResponse
 
-from app.utils.redis_client import get_redis
 from app.core.logger import get_logger
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
@@ -36,6 +37,7 @@ def idempotency_key(scope: str, ttl: int = 30) -> Callable:
     scope : endpoint grubunu ayırt eder (örn. "bid", "wallet_spend")
     ttl   : aynı key'in geçerli olduğu süre (saniye)
     """
+
     async def _dep(
         request: Request,
         x_idempotency_key: str | None = Header(default=None, alias="X-Idempotency-Key"),
@@ -50,14 +52,17 @@ def idempotency_key(scope: str, ttl: int = 30) -> Callable:
         if cached:
             logger.info(
                 "[IDEMPOTENCY] Tekrar istek yakalandı | scope=%s key=%s",
-                scope, x_idempotency_key[:12],
+                scope,
+                x_idempotency_key[:12],
             )
             data = json.loads(cached)
             # Middleware response objesi döndürerek endpoint'i atlar
-            raise _IdempotencyReplay(JSONResponse(
-                content=data["body"],
-                status_code=data["status_code"],
-            ))
+            raise _IdempotencyReplay(
+                JSONResponse(
+                    content=data["body"],
+                    status_code=data["status_code"],
+                )
+            )
 
         # Sonucu response hook ile yakala ve cache'le
         request.state._idempotency_redis_key = redis_key
@@ -68,6 +73,7 @@ def idempotency_key(scope: str, ttl: int = 30) -> Callable:
 
 class _IdempotencyReplay(Exception):
     """Cached response'u endpoint'i çalıştırmadan döndürmek için."""
+
     def __init__(self, response: JSONResponse):
         self.response = response
 

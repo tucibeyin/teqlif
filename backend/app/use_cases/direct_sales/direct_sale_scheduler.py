@@ -9,20 +9,23 @@ Periyot: 10s — sold_out penceresi 5s, tolerans 5s, toplam max gecikme 10s.
 Eşzamanlılık koruması: SELECT ... FOR UPDATE SKIP LOCKED — birden fazla
   worker aynı satışı işlemez.
 """
+
 from __future__ import annotations
+
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 
-from sqlalchemy import select, update as sql_update
+from sqlalchemy import select
+from sqlalchemy import update as sql_update
 
+from app.constants import ws_types as WS
+from app.core.logger import fire_and_forget
 from app.database import AsyncSessionLocal
+from app.database_clickhouse import buffer_direct_sale_event
 from app.models.direct_sale import DirectSale
 from app.models.listing import Listing
-from app.core.logger import fire_and_forget
 from app.use_cases.direct_sales import direct_sale_redis as redis_mgr
-from app.constants import ws_types as WS
-from app.database_clickhouse import buffer_direct_sale_event
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +47,7 @@ async def direct_sale_scheduler() -> None:
 
 
 async def _process_overdue_sales() -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     async with AsyncSessionLocal() as session:
         # FOR UPDATE SKIP LOCKED: çok worker varsa aynı satışı iki kez işlemez
         result = await session.execute(
@@ -74,12 +77,14 @@ async def _process_overdue_sales() -> None:
                     listing_updates.append((sale.listing_id, float(sale.price)))
                 logger.info(
                     "[DIRECT_SALE][SCHEDULER] auto-end | sale_id=%s stream=%s",
-                    sale.id, sale.stream_id,
+                    sale.id,
+                    sale.stream_id,
                 )
             except Exception as exc:
                 logger.error(
                     "[DIRECT_SALE][SCHEDULER] end_sale failed | sale_id=%s | %s",
-                    sale.id, exc,
+                    sale.id,
+                    exc,
                 )
 
         for listing_id, price in listing_updates:
@@ -95,22 +100,29 @@ async def _process_overdue_sales() -> None:
         for sale in sales:
             total_sold = sale.total_stock
             total_revenue = total_sold * float(sale.price)
-            fire_and_forget(redis_mgr.publish_direct_sale(sale.stream_id, {
-                "type": WS.DIRECT_SALE_ENDED,
-                "sale_id": sale.id,
-                "end_reason": end_reason,
-                "total_sold": total_sold,
-                "total_revenue": total_revenue,
-            }))
-            fire_and_forget(buffer_direct_sale_event(
-                event_type="sale_ended",
-                sale_id=sale.id,
-                stream_id=sale.stream_id,
-                host_id=sale.host_id,
-                user_id=0,  # sistem otomatik geçiş
-                listing_id=sale.listing_id,
-                category=sale.category or "",
-                unit_price=float(sale.price),
-                remaining_stock_after=0,
-                end_reason=end_reason,
-            ))
+            fire_and_forget(
+                redis_mgr.publish_direct_sale(
+                    sale.stream_id,
+                    {
+                        "type": WS.DIRECT_SALE_ENDED,
+                        "sale_id": sale.id,
+                        "end_reason": end_reason,
+                        "total_sold": total_sold,
+                        "total_revenue": total_revenue,
+                    },
+                )
+            )
+            fire_and_forget(
+                buffer_direct_sale_event(
+                    event_type="sale_ended",
+                    sale_id=sale.id,
+                    stream_id=sale.stream_id,
+                    host_id=sale.host_id,
+                    user_id=0,  # sistem otomatik geçiş
+                    listing_id=sale.listing_id,
+                    category=sale.category or "",
+                    unit_price=float(sale.price),
+                    remaining_stock_after=0,
+                    end_reason=end_reason,
+                )
+            )

@@ -1,13 +1,14 @@
 from datetime import timedelta
 
-from sqlalchemy import select, or_, and_
-from app.core.uow import AbstractUnitOfWork
+from sqlalchemy import and_, or_, select
+
+from app.constants.media_limits import MSG_PAGE_SIZE
 from app.core.exceptions import NotFoundException
+from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
 from app.models.message_thread import MessageThread
 from app.models.user import User
 from app.schemas.message import MessageOut
-from app.constants.media_limits import MSG_PAGE_SIZE
 from app.services import storage_service as storage
 from app.utils.redis_client import get_redis
 
@@ -37,12 +38,8 @@ class GetMessagesQuery:
         except Exception:
             return url  # presign başarısız → DB URL'ini döndür
 
-    async def execute(
-        self, uid: int, other_user_id: int, before_id: int | None = None
-    ) -> list[MessageOut]:
-        other_result = await self.uow.session.execute(
-            select(User).where(User.id == other_user_id)
-        )
+    async def execute(self, uid: int, other_user_id: int, before_id: int | None = None) -> list[MessageOut]:
+        other_result = await self.uow.session.execute(select(User).where(User.id == other_user_id))
         other_user = other_result.scalar_one_or_none()
         if not other_user:
             raise NotFoundException(code="USER_NOT_FOUND")
@@ -78,17 +75,12 @@ class GetMessagesQuery:
             base_where.append(DirectMessage.id < before_id)
 
         result = await self.uow.session.execute(
-            select(DirectMessage)
-            .where(*base_where)
-            .order_by(DirectMessage.created_at.desc())
-            .limit(MSG_PAGE_SIZE)
+            select(DirectMessage).where(*base_where).order_by(DirectMessage.created_at.desc()).limit(MSG_PAGE_SIZE)
         )
         messages = list(reversed(result.scalars().all()))
 
         sender_ids = {m.sender_id for m in messages}
-        users_result = await self.uow.session.execute(
-            select(User).where(User.id.in_(sender_ids))
-        )
+        users_result = await self.uow.session.execute(select(User).where(User.id.in_(sender_ids)))
         users_map = {u.id: u for u in users_result.scalars().all()}
 
         result_list = []

@@ -1,10 +1,12 @@
 import logging
-from datetime import datetime, timedelta, timezone
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, text as sql_text
+from datetime import UTC, datetime, timedelta, timezone
 
-from app.models.listing import Listing
+from sqlalchemy import select
+from sqlalchemy import text as sql_text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.models.enums import ListingStatus
+from app.models.listing import Listing
 from app.use_cases.analytics.hot_leads_use_case import HotLeadsUseCase
 from app.use_cases.analytics.price_intel_use_case import PriceIntelUseCase
 from app.use_cases.analytics.tips_use_case import TipsUseCase
@@ -33,24 +35,28 @@ class SubInsightsUseCase:
         self.ed = ed
 
     async def execute(self) -> dict:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         d30 = now - timedelta(days=30)
         d60 = now - timedelta(days=60)
 
         # ── 1. KPI'lar ────────────────────────────────────────────────────────
         kpis: dict = {}
         try:
-            rows = await self.db.execute(sql_text("""
+            rows = await self.db.execute(
+                sql_text("""
                 SELECT
                     COUNT(*)                                                         AS total_listings,
                     COUNT(*) FILTER (WHERE status = 'active')             AS active_listings,
                     COALESCE(AVG(price) FILTER (WHERE status != 'deleted'), 0)            AS avg_price,
                     COUNT(*) FILTER (WHERE created_at >= :d30 AND status != 'deleted')    AS new_last_30d
                 FROM listings WHERE user_id = :uid
-            """), {"uid": self.uid, "d30": d30})
+            """),
+                {"uid": self.uid, "d30": d30},
+            )
             lrow = rows.fetchone()
 
-            sales_rows = await self.db.execute(sql_text("""
+            sales_rows = await self.db.execute(
+                sql_text("""
                 SELECT
                     COUNT(*)                                                            AS total_sales,
                     COALESCE(SUM(p.price), 0)                                             AS total_revenue,
@@ -62,20 +68,25 @@ class SubInsightsUseCase:
                 JOIN listings l ON l.id = p.listing_id
                 WHERE p.buyer_id != :uid
                   AND l.user_id = :uid
-            """), {"uid": self.uid, "d30": d30, "d60": d60})
+            """),
+                {"uid": self.uid, "d30": d30, "d60": d60},
+            )
             srow = sales_rows.fetchone()
 
             rev_30 = float(srow.revenue_30d or 0)
             rev_prev = float(srow.revenue_prev_30d or 0)
             rev_growth = round(((rev_30 - rev_prev) / rev_prev) * 100, 1) if rev_prev > 0 else None
 
-            bid_rows = await self.db.execute(sql_text("""
+            bid_rows = await self.db.execute(
+                sql_text("""
                 SELECT COUNT(*) AS total_bids
                 FROM bids b
                 JOIN auctions a ON a.stream_id = b.stream_id
                 JOIN listings l ON l.id = a.listing_id
                 WHERE l.user_id = :uid AND b.created_at >= :d30
-            """), {"uid": self.uid, "d30": d30})
+            """),
+                {"uid": self.uid, "d30": d30},
+            )
             brow = bid_rows.fetchone()
 
             kpis = {
@@ -113,6 +124,7 @@ class SubInsightsUseCase:
                 ids_str = ", ".join(str(i) for i in listing_ids)
                 try:
                     from app.database_clickhouse import get_clickhouse_client
+
                     ch = await get_clickhouse_client()
                     ch_r = await ch.query(f"""
                         SELECT
@@ -153,7 +165,8 @@ class SubInsightsUseCase:
         # ── 5. Yayın Performansı ──────────────────────────────────────────────
         stream_stats: dict = {}
         try:
-            s_rows = await self.db.execute(sql_text("""
+            s_rows = await self.db.execute(
+                sql_text("""
                 SELECT
                     COUNT(*)                                              AS total_streams,
                     COALESCE(AVG(viewer_count), 0)                       AS avg_viewers,
@@ -162,10 +175,13 @@ class SubInsightsUseCase:
                     COUNT(*) FILTER (WHERE started_at >= :d30)           AS streams_30d
                 FROM live_streams
                 WHERE host_id = :uid AND is_live = false AND ended_at IS NOT NULL
-            """), {"uid": self.uid, "d30": d30})
+            """),
+                {"uid": self.uid, "d30": d30},
+            )
             sr = s_rows.fetchone()
 
-            best_r = await self.db.execute(sql_text("""
+            best_r = await self.db.execute(
+                sql_text("""
                 SELECT ls.title, ls.viewer_count,
                        ROUND(EXTRACT(EPOCH FROM (ls.ended_at - ls.started_at))/60) AS dur_min,
                        COUNT(DISTINCT b.id) AS bid_count
@@ -175,7 +191,9 @@ class SubInsightsUseCase:
                 GROUP BY ls.id, ls.title, ls.viewer_count, ls.started_at, ls.ended_at
                 ORDER BY ls.viewer_count DESC, bid_count DESC
                 LIMIT 3
-            """), {"uid": self.uid})
+            """),
+                {"uid": self.uid},
+            )
             best_streams = [
                 {"title": r.title, "viewers": r.viewer_count, "duration_min": int(r.dur_min or 0), "bids": r.bid_count}
                 for r in best_r.fetchall()
@@ -198,6 +216,7 @@ class SubInsightsUseCase:
         try:
             if listing_ids:
                 from app.database_clickhouse import get_clickhouse_client
+
                 ch = await get_clickhouse_client()
                 _ph_ids_str = ", ".join(str(i) for i in listing_ids)
                 ph_r = await ch.query(f"""
@@ -210,8 +229,7 @@ class SubInsightsUseCase:
                     GROUP BY hr ORDER BY cnt DESC LIMIT 5
                 """)
                 peak_hours = [
-                    {"hour": int(r[0]), "count": int(r[1]),
-                     "label": f"{int(r[0]):02d}:00–{int(r[0])+1:02d}:00"}
+                    {"hour": int(r[0]), "count": int(r[1]), "label": f"{int(r[0]):02d}:00–{int(r[0]) + 1:02d}:00"}
                     for r in ph_r.result_rows
                 ]
         except Exception as exc:

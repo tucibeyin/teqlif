@@ -1,7 +1,7 @@
+from app.core.uow import AbstractUnitOfWork
+from app.use_cases.auctions.auction_utils import _require_host, auction_key, broadcast_to_stream_viewers, fmt_price
 from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery
 
-from app.core.uow import AbstractUnitOfWork
-from app.use_cases.auctions.auction_utils import fmt_price, auction_key, broadcast_to_stream_viewers, _require_host
 """
 Açık artırma servisi — iş mantığını router'dan ayırır.
 
@@ -20,47 +20,44 @@ Hata Yönetimi:
 import asyncio
 import json
 import uuid
-from datetime import datetime, timezone
-from typing import Dict, Set, Optional
-
-from app.models.enums import ListingStatus
-from app.core.logger import fire_and_forget
+from datetime import UTC, datetime, timezone
+from typing import Dict, Optional, Set
 
 from fastapi import WebSocket
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
-from app.models.user import User
-from app.models.stream import LiveStream
+from app.constants import ws_types as WS
+from app.core.exceptions import (
+    BadRequestException,
+    DatabaseException,
+    ForbiddenException,
+    NotFoundException,
+)
+from app.core.logger import capture_exception, fire_and_forget, get_logger
+from app.core.saga import Saga, SagaError
+from app.core.ws_manager import ws_manager
 from app.models.auction import Auction
 from app.models.bid import Bid
+from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.message import DirectMessage
 from app.models.purchase import Purchase
+from app.models.stream import LiveStream
+from app.models.user import User
+from app.repositories.auction_redis_repo import AuctionRedisRepository
 from app.schemas.auction import AuctionStart, BidIn
-from app.utils.redis_client import get_redis
-from app.core.exceptions import (
-    NotFoundException,
-    ForbiddenException,
-    BadRequestException,
-    DatabaseException,
-)
-from app.core.saga import Saga, SagaError
-from app.core.logger import get_logger, capture_exception
-from app.core.ws_manager import ws_manager
-from app.constants import ws_types as WS
+from app.services.bid_validation_service import BidValidationService
+from app.services.fraud_detection_service import FraudDetectionService, _log_fraud_attempt
 from app.services.moderation_service import mute_key
 from app.services.notification_service import push_notification
-from app.services.fraud_detection_service import FraudDetectionService, _log_fraud_attempt
-from app.services.bid_validation_service import BidValidationService
-from app.repositories.auction_redis_repo import AuctionRedisRepository
+from app.utils.redis_client import get_redis
 
 _DM_CHANNEL = "dm_broadcast"
 
 logger = get_logger(__name__)
 
 _PUBSUB_CHANNEL = "auction_broadcast"
-
 
 
 # ── Fiyat formatlama yardımcısı ──────────────────────────────────────────────
@@ -83,18 +80,12 @@ def auction_key(stream_id: int) -> str:
 # ── WebSocket bağlantı yöneticisi (her worker'a özel) ───────────────────────
 
 
-
 async def get_bids(stream_id: int, db: AsyncSession, limit: int = 50) -> list:
     """Bir stream'in son [limit] teklifini DB'den döner (en yeniden eskiye)."""
     result = await db.execute(
-        select(Bid)
-        .where(Bid.stream_id == stream_id)
-        .order_by(Bid.created_at.desc())
-        .limit(limit)
+        select(Bid).where(Bid.stream_id == stream_id).order_by(Bid.created_at.desc()).limit(limit)
     )
     return result.scalars().all()
-
-
 
     listing_id_raw = data.get("listing_id")
     bin_raw = data.get("buy_it_now_price")
@@ -129,7 +120,7 @@ class AuctionCommands:
 
     # ── Yardımcı: stream & host doğrulama ───────────────────────────────────
     async def _require_host(self, stream_id: int, user: User) -> LiveStream:
-        
+
         result = await self.uow.session.execute(select(LiveStream).where(LiveStream.id == stream_id))
         stream = result.scalar_one_or_none()
         if not stream:
@@ -144,38 +135,41 @@ class AuctionCommands:
         return stream
 
     # ── Redis state recovery ─────────────────────────────────────────────────
-    async def _rebuild_auction_state_from_db(self, stream_id: int) -> Optional[Dict[str, str]]:
+    async def _rebuild_auction_state_from_db(self, stream_id: int) -> dict[str, str] | None:
         """Redis state kaybolduğunda DB'deki bid kayıtlarından auction state'ini yeniden oluşturur."""
-        stream = (await self.uow.session.execute(
-            select(LiveStream).where(LiveStream.id == stream_id)
-        )).scalar_one_or_none()
+        stream = (
+            await self.uow.session.execute(select(LiveStream).where(LiveStream.id == stream_id))
+        ).scalar_one_or_none()
         if not stream or not stream.is_live:
             return None
 
-        last_auction = (await self.uow.session.execute(
-            select(Auction)
-            .where(Auction.stream_id == stream_id, Auction.status == "completed")
-            .order_by(Auction.ended_at.desc())
-            .limit(1)
-        )).scalar_one_or_none()
+        last_auction = (
+            await self.uow.session.execute(
+                select(Auction)
+                .where(Auction.stream_id == stream_id, Auction.status == "completed")
+                .order_by(Auction.ended_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
 
         bid_filter = [Bid.stream_id == stream_id]
         if last_auction and last_auction.ended_at:
             bid_filter.append(Bid.created_at > last_auction.ended_at)
 
-        bid_count = (await self.uow.session.execute(
-            select(func.count()).select_from(Bid).where(*bid_filter)
-        )).scalar() or 0
+        bid_count = (
+            await self.uow.session.execute(select(func.count()).select_from(Bid).where(*bid_filter))
+        ).scalar() or 0
 
         top_bid = None
         if bid_count > 0:
-            top_bid = (await self.uow.session.execute(
-                select(Bid).where(*bid_filter).order_by(Bid.amount.desc()).limit(1)
-            )).scalar_one_or_none()
+            top_bid = (
+                await self.uow.session.execute(select(Bid).where(*bid_filter).order_by(Bid.amount.desc()).limit(1))
+            ).scalar_one_or_none()
 
         logger.warning(
             "[AÇIK ARTIRMA] Redis state yok — DB'den yeniden oluşturuldu | stream_id=%s bid_count=%s",
-            stream_id, bid_count,
+            stream_id,
+            bid_count,
         )
         return {
             "status": "active",
@@ -195,6 +189,7 @@ class AuctionCommands:
     # ── Başlat ───────────────────────────────────────────────────────────────
     async def start(self, stream_id: int, data: AuctionStart, user: User, host_ip: str | None = None) -> dict:
         from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery
+
         await self._require_host(stream_id, user)
         existing_status = await self.redis_repo.get_status(stream_id)
         if existing_status == "active":
@@ -214,70 +209,90 @@ class AuctionCommands:
             listing_id_val = None
 
         bin_price = float(data.buy_it_now_price) if data.buy_it_now_price else None
-        await self.redis_repo.set_state(stream_id, {
-            "status": "active",
-            "item_name": item_name or "",
-            "start_price": start_price or 0,
-            "buy_it_now_price": bin_price or "",
-            "current_bid": start_price or 0,
-            "current_bidder_name": "",
-            "bid_count": 0,
-            "host_ip": host_ip or "",
-            "listing_id": listing_id_val or "",
-        })
+        await self.redis_repo.set_state(
+            stream_id,
+            {
+                "status": "active",
+                "item_name": item_name or "",
+                "start_price": start_price or 0,
+                "buy_it_now_price": bin_price or "",
+                "current_bid": start_price or 0,
+                "current_bidder_name": "",
+                "bid_count": 0,
+                "host_ip": host_ip or "",
+                "listing_id": listing_id_val or "",
+            },
+        )
 
         state = await GetAuctionStateQuery().execute(stream_id)
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
         logger.info(
             "[AÇIK ARTIRMA] BAŞLADI | stream_id=%s item=%r start_price=%s | ws_hedef=%s",
-            stream_id, data.item_name, data.start_price, ws_manager.subscriber_count(f"auction:{stream_id}"),
+            stream_id,
+            data.item_name,
+            data.start_price,
+            ws_manager.subscriber_count(f"auction:{stream_id}"),
         )
         return state
 
     # ── Duraklat ─────────────────────────────────────────────────────────────
     async def pause(self, stream_id: int, user: User) -> dict:
         from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery
+
         await self._require_host(stream_id, user)
         if await self.redis_repo.get_status(stream_id) != "active":
             raise BadRequestException(code="AUCTION_NOT_ACTIVE")
         await self.redis_repo.set_status(stream_id, "paused")
         state = await GetAuctionStateQuery().execute(stream_id)
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
-        logger.info("[AÇIK ARTIRMA] DURAKLATILDI | stream_id=%s | ws_hedef=%s",
-                    stream_id, ws_manager.subscriber_count(f"auction:{stream_id}"))
+        logger.info(
+            "[AÇIK ARTIRMA] DURAKLATILDI | stream_id=%s | ws_hedef=%s",
+            stream_id,
+            ws_manager.subscriber_count(f"auction:{stream_id}"),
+        )
         from app.database_clickhouse import track_user_event
-        fire_and_forget(track_user_event(
-            event_type="auction_paused",
-            item_id=stream_id,
-            item_type="stream",
-            user_id=user.id,
-            price_point=0.0,
-        ))
+
+        fire_and_forget(
+            track_user_event(
+                event_type="auction_paused",
+                item_id=stream_id,
+                item_type="stream",
+                user_id=user.id,
+                price_point=0.0,
+            )
+        )
         return state
 
     # ── Devam Ettir ──────────────────────────────────────────────────────────
     async def resume(self, stream_id: int, user: User) -> dict:
         from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery
+
         await self._require_host(stream_id, user)
         if await self.redis_repo.get_status(stream_id) != "paused":
             raise BadRequestException(code="AUCTION_NOT_PAUSED")
         await self.redis_repo.set_status(stream_id, "active")
         state = await GetAuctionStateQuery().execute(stream_id)
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
-        logger.info("[AÇIK ARTIRMA] DEVAM ETTİ | stream_id=%s | ws_hedef=%s",
-                    stream_id, ws_manager.subscriber_count(f"auction:{stream_id}"))
+        logger.info(
+            "[AÇIK ARTIRMA] DEVAM ETTİ | stream_id=%s | ws_hedef=%s",
+            stream_id,
+            ws_manager.subscriber_count(f"auction:{stream_id}"),
+        )
         from app.database_clickhouse import track_user_event
-        fire_and_forget(track_user_event(
-            event_type="auction_resumed",
-            item_id=stream_id,
-            item_type="stream",
-            user_id=user.id,
-            price_point=0.0,
-        ))
+
+        fire_and_forget(
+            track_user_event(
+                event_type="auction_resumed",
+                item_id=stream_id,
+                item_type="stream",
+                user_id=user.id,
+                price_point=0.0,
+            )
+        )
         return state
 
     async def end_auction(
-        self, stream_id: int, user: User, proof_image_url: Optional[str] = None, system_end: bool = False
+        self, stream_id: int, user: User, proof_image_url: str | None = None, system_end: bool = False
     ):
         data = await self.redis_repo.get_state(stream_id)
 
@@ -306,19 +321,20 @@ class AuctionCommands:
                 winner_username=data.get("current_bidder_name") or None,
                 bid_count=bid_count,
                 status="completed",
-                ended_at=datetime.now(timezone.utc),
+                ended_at=datetime.now(UTC),
                 proof_image_url=proof_image_url,
             )
             self.uow.session.add(auction)
 
             if lid_str and data.get("current_bidder_id"):
                 from sqlalchemy import update
+
                 from app.models.listing import Listing
+
                 await self.uow.session.execute(
-                    update(Listing).where(Listing.id == int(lid_str)).values(
-                        last_sold_price=final_price,
-                        last_start_price=float(data.get("start_price", 0))
-                    )
+                    update(Listing)
+                    .where(Listing.id == int(lid_str))
+                    .values(last_sold_price=final_price, last_start_price=float(data.get("start_price", 0)))
                 )
             try:
                 await self.uow.session.commit()
@@ -326,7 +342,9 @@ class AuctionCommands:
                 await self.uow.session.rollback()
                 logger.error(
                     "[AÇIK ARTIRMA] end DB commit HATASI | stream_id=%s | %s",
-                    stream_id, exc, exc_info=True,
+                    stream_id,
+                    exc,
+                    exc_info=True,
                 )
                 capture_exception(exc)
                 raise DatabaseException(code="AUCTION_RESULT_FAILED")
@@ -337,16 +355,19 @@ class AuctionCommands:
 
         if bid_count > 0:
             from app.database_clickhouse import track_user_event
+
             _host_id = user.id if user else None
             _track_lid = int(lid_str) if lid_str else stream_id
             _track_type = "listing" if lid_str else "stream"
-            fire_and_forget(track_user_event(
-                event_type="auction_ended",
-                item_id=_track_lid,
-                item_type=_track_type,
-                user_id=_host_id,
-                price_point=final_price if data.get("current_bidder_id") else None,
-            ))
+            fire_and_forget(
+                track_user_event(
+                    event_type="auction_ended",
+                    item_id=_track_lid,
+                    item_type=_track_type,
+                    user_id=_host_id,
+                    price_point=final_price if data.get("current_bidder_id") else None,
+                )
+            )
 
         state = {
             "status": "ended",
@@ -360,7 +381,10 @@ class AuctionCommands:
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
         logger.info(
             "[AÇIK ARTIRMA] BİTTİ | stream_id=%s winner=%s price=%s bid_count=%s",
-            stream_id, state["current_bidder"], state["current_bid"], state["bid_count"],
+            stream_id,
+            state["current_bidder"],
+            state["current_bid"],
+            state["bid_count"],
         )
 
         # CACHE-23: Listing cache invalidation push
@@ -373,6 +397,7 @@ class AuctionCommands:
 
         # Teklif verenlere artırma sona erdi bildirimi
         from app.core.task_queue import get_pool as _get_pool
+
         _pool = _get_pool()
         if _pool and bid_count > 0:
             await _pool.enqueue_job(
@@ -445,7 +470,11 @@ class AuctionCommands:
             await self.uow.session.rollback()
             logger.error(
                 "[TEKLİF] DB flush HATASI | stream_id=%s user=%s amount=%s | %s",
-                stream_id, user.username, data.amount, exc, exc_info=True,
+                stream_id,
+                user.username,
+                data.amount,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="BID_SAVE_FAILED")
@@ -456,7 +485,10 @@ class AuctionCommands:
             await self.uow.session.rollback()  # Reddedilen teklif DB'ye yazılmaz
             logger.warning(
                 "[TEKLİF] Race condition — teklif reddedildi, DB rollback | stream_id=%s user=%s amount=%s reason=%s",
-                stream_id, user.username, data.amount, msg,
+                stream_id,
+                user.username,
+                data.amount,
+                msg,
             )
             if msg == "not_active":
                 raise BadRequestException(code="AUCTION_NOT_ACTIVE")
@@ -469,7 +501,11 @@ class AuctionCommands:
             # Nadir: Redis güncellendi ama DB commit başarısız — Redis'i önceki duruma al
             logger.error(
                 "[TEKLİF] DB commit HATASI (Redis güncellendi) | stream_id=%s user=%s amount=%s | %s",
-                stream_id, user.username, data.amount, exc, exc_info=True,
+                stream_id,
+                user.username,
+                data.amount,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             await self.redis_repo.update_bid_state(
@@ -486,34 +522,43 @@ class AuctionCommands:
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
         logger.info(
             "[TEKLİF] KAYDEDILDI+YAYINLANDI | stream_id=%s user=%s amount=%s | ws_hedef=%s",
-            stream_id, user.username, data.amount, ws_manager.subscriber_count(f"auction:{stream_id}"),
+            stream_id,
+            user.username,
+            data.amount,
+            ws_manager.subscriber_count(f"auction:{stream_id}"),
         )
 
         # Push bildirimler (arka planda, non-blocking)
         _price_str = f"₺{data.amount:,.0f}".replace(",", ".")
         if stream and stream.host_id:
-            fire_and_forget(push_notification(
-                user_id=stream.host_id,
-                notif={
-                    "type": "new_bid",
-                    "i18n": {
-                        "title_key": "notifNewBid",
-                        "title_params": {"username": user.username},
-                        "body_key": "notifNewBidBody" if prev_item_name else "notifNewBidBodyNoItem",
-                        "body_params": ({"item": prev_item_name, "price": _price_str}
-                                        if prev_item_name else {"price": _price_str}),
+            fire_and_forget(
+                push_notification(
+                    user_id=stream.host_id,
+                    notif={
+                        "type": "new_bid",
+                        "i18n": {
+                            "title_key": "notifNewBid",
+                            "title_params": {"username": user.username},
+                            "body_key": "notifNewBidBody" if prev_item_name else "notifNewBidBodyNoItem",
+                            "body_params": (
+                                {"item": prev_item_name, "price": _price_str}
+                                if prev_item_name
+                                else {"price": _price_str}
+                            ),
+                        },
+                        "related_id": stream_id,
+                        "stream_id": stream_id,
                     },
-                    "related_id": stream_id,
-                    "stream_id": stream_id,
-                },
-                pref_key="new_bid",
-                amount=float(data.amount),
-            ))
+                    pref_key="new_bid",
+                    amount=float(data.amount),
+                )
+            )
 
         if prev_bidder_id_str and prev_bidder_id_str != str(user.id):
             try:
                 prev_bidder_id = int(prev_bidder_id_str)
                 from app.core.task_queue import get_pool as _get_pool
+
                 _pool = _get_pool()
                 if _pool:
                     await _pool.enqueue_job(
@@ -528,25 +573,31 @@ class AuctionCommands:
                         _job_id=f"outbid:{stream_id}:{prev_bidder_id}:{int(data.amount)}",
                     )
                 else:
-                    fire_and_forget(push_notification(
-                        user_id=prev_bidder_id,
-                        notif={
-                            "type": "outbid",
-                            "i18n": {
-                                "title_key": "notifOutbid",
-                                "body_key": "notifOutbidBody" if prev_item_name else "notifOutbidBodyNoItem",
-                                "body_params": ({"item": prev_item_name, "price": _price_str}
-                                                if prev_item_name else {"price": _price_str}),
+                    fire_and_forget(
+                        push_notification(
+                            user_id=prev_bidder_id,
+                            notif={
+                                "type": "outbid",
+                                "i18n": {
+                                    "title_key": "notifOutbid",
+                                    "body_key": "notifOutbidBody" if prev_item_name else "notifOutbidBodyNoItem",
+                                    "body_params": (
+                                        {"item": prev_item_name, "price": _price_str}
+                                        if prev_item_name
+                                        else {"price": _price_str}
+                                    ),
+                                },
+                                "related_id": stream_id,
+                                "stream_id": stream_id,
                             },
-                            "related_id": stream_id,
-                            "stream_id": stream_id,
-                        },
-                        pref_key="outbid",
-                    ))
+                            pref_key="outbid",
+                        )
+                    )
             except ValueError:
                 logger.warning(
                     "[TEKLİF] Geçersiz prev_bidder_id formatı, outbid bildirimi atlandı | stream_id=%s prev_bidder_id_str=%r",
-                    stream_id, prev_bidder_id_str,
+                    stream_id,
+                    prev_bidder_id_str,
                 )
 
         return state
@@ -563,7 +614,7 @@ class AuctionCommands:
             raise BadRequestException(code="LISTING_NOT_ACTIVE")
 
         from app.core.exceptions import TooManyRequestsException
-        
+
         # DoS Koruması: Önceki talebi reddedildiyse 60 saniyelik cooldown bloğu.
         if await self.redis_repo.has_cooldown(stream_id, user.id):
             raise TooManyRequestsException(code="BUY_NOW_REJECTED_COOLDOWN")
@@ -587,23 +638,28 @@ class AuctionCommands:
 
         state = await GetAuctionStateQuery().execute(stream_id)
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
-        await broadcast_to_stream_viewers(stream_id, {
-            "type": WS.BUY_IT_NOW_REQUESTED,
-            "buyer": {"id": user.id, "username": user.username},
-            "price": bin_price,
-            "item_name": item_name,
-        })
+        await broadcast_to_stream_viewers(
+            stream_id,
+            {
+                "type": WS.BUY_IT_NOW_REQUESTED,
+                "buyer": {"id": user.id, "username": user.username},
+                "price": bin_price,
+                "item_name": item_name,
+            },
+        )
 
         logger.info(
             "[HEMEN AL] TALEP | stream_id=%s buyer=%s price=%s",
-            stream_id, user.username, bin_price,
+            stream_id,
+            user.username,
+            bin_price,
         )
         return {"detail": "Talebiniz iletildi, host onayı bekleniyor"}
 
     # ── Hemen Al Kabul ───────────────────────────────────────────────────────
-    async def accept_buy_it_now(self, stream_id: int, user: User, proof_image_url: Optional[str] = None) -> dict:
+    async def accept_buy_it_now(self, stream_id: int, user: User, proof_image_url: str | None = None) -> dict:
         await self._require_host(stream_id, user)
-        
+
         logger.info(f"[DEBUG_PROOF] accept_buy_it_now called for stream {stream_id}. proof_image_url={proof_image_url}")
 
         ok, msg, buyer_id_str, buyer_username = await self.redis_repo.accept_buy_it_now(stream_id)
@@ -615,25 +671,22 @@ class AuctionCommands:
             raise BadRequestException(code="BUY_NOW_ACCEPT_FAILED")
 
         bin_price = float(msg)
-        
+
         if not buyer_id_str:
             await self.redis_repo.set_status(stream_id, "active")
             raise NotFoundException(code="BUYER_NOT_FOUND")
 
         buyer_id = int(buyer_id_str)
         redis_data = await self.redis_repo.get_state(stream_id)
-        item_name   = redis_data.get("item_name", "")
-        lid_str     = redis_data.get("listing_id", "")
-        listing_id  = int(lid_str) if lid_str else None
-        bid_count   = int(redis_data.get("bid_count", 0))
+        item_name = redis_data.get("item_name", "")
+        lid_str = redis_data.get("listing_id", "")
+        listing_id = int(lid_str) if lid_str else None
+        bid_count = int(redis_data.get("bid_count", 0))
         start_price = float(redis_data.get("start_price", bin_price))
 
         listing_line = f"\n🔗 https://teqlif.com/ilan/{listing_id}" if listing_id else ""
         dm_content = (
-            f"🛒 Hemen Al tamamlandı! Tebrikler!\n"
-            f"📦 Ürün: {item_name}\n"
-            f"💰 Fiyat: {fmt_price(bin_price)}"
-            f"{listing_line}"
+            f"🛒 Hemen Al tamamlandı! Tebrikler!\n📦 Ürün: {item_name}\n💰 Fiyat: {fmt_price(bin_price)}{listing_line}"
         )
 
         try:
@@ -656,7 +709,7 @@ class AuctionCommands:
                 bid_count=bid_count,
                 status="completed",
                 is_bought_it_now=True,
-                ended_at=datetime.now(timezone.utc),
+                ended_at=datetime.now(UTC),
                 proof_image_url=proof_image_url,
             )
             self.uow.session.add(auction)
@@ -676,14 +729,17 @@ class AuctionCommands:
 
             if listing_id:
                 from app.database_clickhouse import track_user_event
+
                 _seller_id = listing.user_id if listing else user.id
-                fire_and_forget(track_user_event(
-                    event_type="listing_sold",
-                    item_id=listing_id,
-                    item_type="listing",
-                    user_id=_seller_id,
-                    price_point=bin_price,
-                ))
+                fire_and_forget(
+                    track_user_event(
+                        event_type="listing_sold",
+                        item_id=listing_id,
+                        item_type="listing",
+                        user_id=_seller_id,
+                        price_point=bin_price,
+                    )
+                )
 
             winner_dm_content = dm_content + f"\n📋 teqlif://auction/{auction.id}"
             dm = DirectMessage(
@@ -699,18 +755,21 @@ class AuctionCommands:
             await self.redis_repo.set_status(stream_id, "buy_it_now_pending")
             logger.error(
                 "[HEMEN AL KABUL] DB commit HATASI | stream_id=%s | %s",
-                stream_id, exc, exc_info=True,
+                stream_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="PURCHASE_SAVE_FAILED")
 
         if listing_id:
             from app.services.feed.listing_cache_service import remove_from_recent_feed_cache
+
             fire_and_forget(remove_from_recent_feed_cache(listing_id))
 
         # DM WS broadcast (satıcı→alıcı mesajı her iki tarafa bildir)
         try:
-            now_iso = datetime.now(timezone.utc).isoformat()
+            now_iso = datetime.now(UTC).isoformat()
             buyer_dm_payload = {
                 "type": "message",
                 "id": dm.id,
@@ -751,7 +810,9 @@ class AuctionCommands:
             )
             logger.info(
                 "[HEMEN AL KABUL] DM+bildirim gönderildi | buyer_id=%s | item=%r | price=%s",
-                buyer_id, item_name, bin_price,
+                buyer_id,
+                item_name,
+                bin_price,
             )
         except Exception as exc:
             logger.error("[HEMEN AL KABUL] Bildirim gönderilemedi | buyer_id=%s | %s", buyer_id, exc)
@@ -770,17 +831,21 @@ class AuctionCommands:
             "listing_id": listing_id,
         }
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
-        await broadcast_to_stream_viewers(stream_id, {
-            "type": WS.AUCTION_ENDED_BY_BUY_IT_NOW,
-            "listing_id": listing_id,
-            "buyer": {"id": buyer_id, "username": buyer_username},
-            "price": bin_price,
-            "item_name": item_name,
-        })
+        await broadcast_to_stream_viewers(
+            stream_id,
+            {
+                "type": WS.AUCTION_ENDED_BY_BUY_IT_NOW,
+                "listing_id": listing_id,
+                "buyer": {"id": buyer_id, "username": buyer_username},
+                "price": bin_price,
+                "item_name": item_name,
+            },
+        )
 
         # Teklif verip kaybedenlere bildirim (hemen al ile bitti)
         if bid_count > 0:
             from app.core.task_queue import get_pool as _get_pool
+
             _pool = _get_pool()
             if _pool:
                 await _pool.enqueue_job(
@@ -795,68 +860,87 @@ class AuctionCommands:
                 )
 
         from app.use_cases.chat.chat_utils import chat_announcement
-        await chat_announcement(stream_id, "bin_accepted", {
-            "buyer": buyer_username,
-            "item": item_name,
-            "price": bin_price,
-            "bid_count": bid_count,
-            **({"listing_id": listing_id} if listing_id else {}),
-        })
+
+        await chat_announcement(
+            stream_id,
+            "bin_accepted",
+            {
+                "buyer": buyer_username,
+                "item": item_name,
+                "price": bin_price,
+                "bid_count": bid_count,
+                **({"listing_id": listing_id} if listing_id else {}),
+            },
+        )
 
         from app.database_clickhouse import track_user_event
-        fire_and_forget(track_user_event(
-            event_type="buy_it_now_accepted",
-            item_id=stream_id,
-            item_type="stream",
-            user_id=buyer_id,
-            price_point=bin_price,
-        ))
+
+        fire_and_forget(
+            track_user_event(
+                event_type="buy_it_now_accepted",
+                item_id=stream_id,
+                item_type="stream",
+                user_id=buyer_id,
+                price_point=bin_price,
+            )
+        )
         logger.info(
             "[HEMEN AL KABUL] TAMAMLANDI | stream_id=%s buyer=%s price=%s",
-            stream_id, buyer_username, bin_price,
+            stream_id,
+            buyer_username,
+            bin_price,
         )
         return state
 
     # ── Hemen Al Red ─────────────────────────────────────────────────────────
     async def reject_buy_it_now(self, stream_id: int, user: User) -> dict:
         await self._require_host(stream_id, user)
-        
+
         ok, msg, prev_status, buyer_id_str = await self.redis_repo.reject_buy_it_now(stream_id)
         if ok == 0:
             raise BadRequestException(code="NO_PENDING_BUY_NOW")
 
         buyer_username = msg
         buyer_id = buyer_id_str
-        
+
         # Hemen al talebini reddettik, kötü niyetli döngü saldırılarını kırmak için
         # reddedilen kişiye 60 saniye cooldown (işlem engeli) koyuyoruz.
-        if buyer_id and buyer_id != '':
+        if buyer_id and buyer_id != "":
             await self.redis_repo.set_cooldown(stream_id, int(buyer_id), 60)
 
         state = await GetAuctionStateQuery().execute(stream_id)
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
-        await broadcast_to_stream_viewers(stream_id, {
-            "type": WS.BUY_IT_NOW_REJECTED,
-            "buyer_username": buyer_username,
-        })
+        await broadcast_to_stream_viewers(
+            stream_id,
+            {
+                "type": WS.BUY_IT_NOW_REJECTED,
+                "buyer_username": buyer_username,
+            },
+        )
 
         logger.info(
             "[HEMEN AL RED] | stream_id=%s host=%s buyer=%s restored_status=%s",
-            stream_id, user.username, buyer_username, prev_status,
+            stream_id,
+            user.username,
+            buyer_username,
+            prev_status,
         )
         if buyer_id:
             from app.database_clickhouse import track_user_event
-            fire_and_forget(track_user_event(
-                event_type="buy_it_now_rejected",
-                item_id=stream_id,
-                item_type="stream",
-                user_id=int(buyer_id),
-                price_point=0.0,
-            ))
+
+            fire_and_forget(
+                track_user_event(
+                    event_type="buy_it_now_rejected",
+                    item_id=stream_id,
+                    item_type="stream",
+                    user_id=int(buyer_id),
+                    price_point=0.0,
+                )
+            )
         return state
 
     # ── Teklif Kabul ─────────────────────────────────────────────────────────
-    async def accept_bid(self, stream_id: int, user: User, proof_image_url: Optional[str] = None) -> dict:
+    async def accept_bid(self, stream_id: int, user: User, proof_image_url: str | None = None) -> dict:
         await self._require_host(stream_id, user)
 
         # Atomik kilit: durumu 'accepting' yapar, bu noktadan sonra yeni teklif giremez
@@ -906,7 +990,7 @@ class AuctionCommands:
                 winner_username=winner_name,
                 bid_count=int(data.get("bid_count", 0)),
                 status="completed",
-                ended_at=datetime.now(timezone.utc),
+                ended_at=datetime.now(UTC),
                 proof_image_url=proof_image_url,
             )
             self.uow.session.add(_a)
@@ -924,13 +1008,17 @@ class AuctionCommands:
         await saga.step("create_auction", do=_create_auction, compensate=_compensate_auction)
 
         if listing:
-            _prev_active = (listing.status == ListingStatus.ACTIVE)
+            _prev_active = listing.status == ListingStatus.ACTIVE
+
             async def _deactivate_listing():
                 listing.status = ListingStatus.PASSIVE
                 from app.services.feed.listing_cache_service import remove_from_recent_feed_cache
+
                 fire_and_forget(remove_from_recent_feed_cache(listing.id))
+
             async def _reactivate_listing():
                 listing.status = ListingStatus.ACTIVE if _prev_active else ListingStatus.PASSIVE
+
             await saga.step("deactivate_listing", do=_deactivate_listing, compensate=_reactivate_listing)
 
         async def _create_purchase_and_dm():
@@ -952,13 +1040,16 @@ class AuctionCommands:
                 )
                 self.uow.session.add(purchase)
             from app.models.analytics import UserInteraction
+
             if listing_id:
-                self.uow.session.add(UserInteraction(
-                    user_id=winner_user_id,
-                    item_id=listing_id,
-                    item_type="listing",
-                    interaction_type="auction_won",
-                ))
+                self.uow.session.add(
+                    UserInteraction(
+                        user_id=winner_user_id,
+                        item_id=listing_id,
+                        item_type="listing",
+                        interaction_type="auction_won",
+                    )
+                )
             _winner_dm_content = dm_content + f"\n📋 teqlif://auction/{auction.id}"
             _dm = DirectMessage(
                 sender_id=user.id,
@@ -989,7 +1080,7 @@ class AuctionCommands:
         # DM WS broadcast (satıcı→kazanan mesajı her iki tarafa bildir)
         if winner_user_id and dm:
             try:
-                now_iso = datetime.now(timezone.utc).isoformat()
+                now_iso = datetime.now(UTC).isoformat()
                 winner_dm_payload = {
                     "type": "message",
                     "id": dm.id,
@@ -1009,6 +1100,7 @@ class AuctionCommands:
         if winner_user_id:
             try:
                 from app.core.task_queue import get_pool
+
                 pool = get_pool()
                 if pool:
                     await pool.enqueue_job(
@@ -1017,25 +1109,32 @@ class AuctionCommands:
                         _job_id=f"pref_emb:{winner_user_id}",
                     )
             except Exception as exc:
-                logger.warning("[ACCEPT] preference_embedding kuyruğa alınamadı | winner_id=%s | %s", winner_user_id, exc)
+                logger.warning(
+                    "[ACCEPT] preference_embedding kuyruğa alınamadı | winner_id=%s | %s", winner_user_id, exc
+                )
 
         from app.database_clickhouse import track_user_event
+
         if winner_user_id and listing_id:
-            fire_and_forget(track_user_event(
-                event_type="auction_won",
-                item_id=listing_id,
-                item_type="listing",
-                user_id=winner_user_id,
-                price_point=final_price,
-            ))
+            fire_and_forget(
+                track_user_event(
+                    event_type="auction_won",
+                    item_id=listing_id,
+                    item_type="listing",
+                    user_id=winner_user_id,
+                    price_point=final_price,
+                )
+            )
             _seller_id = listing.user_id if listing else user.id
-            fire_and_forget(track_user_event(
-                event_type="listing_sold",
-                item_id=listing_id,
-                item_type="listing",
-                user_id=_seller_id,
-                price_point=final_price,
-            ))
+            fire_and_forget(
+                track_user_event(
+                    event_type="listing_sold",
+                    item_id=listing_id,
+                    item_type="listing",
+                    user_id=_seller_id,
+                    price_point=final_price,
+                )
+            )
 
         # Kazanana push notification (commit sonrası, non-blocking)
         if winner_user_id:
@@ -1057,24 +1156,31 @@ class AuctionCommands:
                 )
                 logger.info(
                     "[ACCEPT] DM+bildirim gönderildi | winner_id=%s | item=%r | price=%s",
-                    winner_user_id, item_name, final_price,
+                    winner_user_id,
+                    item_name,
+                    final_price,
                 )
             except Exception as exc:
                 logger.error("[ACCEPT] Bildirim gönderilemedi | winner_id=%s | %s", winner_user_id, exc)
 
         from app.use_cases.chat.chat_utils import chat_announcement
-        await chat_announcement(stream_id, "auction_winner", {
-            "winner": winner_name,
-            "price": final_price,
-            "item": item_name,
-            "bid_count": int(data.get("bid_count", 0)),
-            "start_price": float(data.get("start_price", 0)),
-            **({"listing_id": listing_id} if listing_id else {}),
-        })
+
+        await chat_announcement(
+            stream_id,
+            "auction_winner",
+            {
+                "winner": winner_name,
+                "price": final_price,
+                "item": item_name,
+                "bid_count": int(data.get("bid_count", 0)),
+                "start_price": float(data.get("start_price", 0)),
+                **({"listing_id": listing_id} if listing_id else {}),
+            },
+        )
 
         state = {
             "status": "ended",
-            "winner_accepted": True,   # accept_bid → kazanan onaylandı
+            "winner_accepted": True,  # accept_bid → kazanan onaylandı
             "item_name": item_name,
             "bid_count": int(data.get("bid_count", 0)),
             "current_bid": final_price,
@@ -1085,7 +1191,9 @@ class AuctionCommands:
         await broadcast_to_stream_viewers(stream_id, {"type": WS.AUCTION_STATE, **state})
         logger.info(
             "[AÇIK ARTIRMA] TEKLİF KABUL EDİLDİ | stream_id=%s winner=%s price=%s",
-            stream_id, winner_name, final_price,
+            stream_id,
+            winner_name,
+            final_price,
         )
 
         # CACHE-23: Listing cache invalidation push
@@ -1097,6 +1205,7 @@ class AuctionCommands:
 
         # Kaybedenlere bildirim (kazanan hariç tüm teklif verenler)
         from app.core.task_queue import get_pool as _get_pool
+
         _pool = _get_pool()
         if _pool and int(data.get("bid_count", 0)) > 1:
             await _pool.enqueue_job(

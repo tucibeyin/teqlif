@@ -4,6 +4,7 @@ MinIO object storage wrapper with dynamic Media Routing (V1.4).
 Public bucket  (teqlif)    → DNS Only URL → /uploads/{key}
 Private bucket (teqlif-dm) → DNS Only URL → /dm/{key}
 """
+
 import asyncio
 import io
 import urllib.parse
@@ -14,7 +15,7 @@ from minio.error import S3Error
 
 from app.config import settings
 from app.core.logger import get_logger
-from app.services.edge_orchestrator import orchestrator, ServiceType
+from app.services.edge_orchestrator import ServiceType, orchestrator
 
 logger = get_logger(__name__)
 
@@ -76,10 +77,11 @@ def _build_public_url(node_id: str, bucket: str, key: str) -> str:
 
 # ── Public bucket ─────────────────────────────────────────────────────────────
 
+
 async def upload_bytes(key: str, data: bytes, content_type: str) -> str:
     node = await orchestrator.allocate_node(ServiceType.STORAGE)
     client = _get_client_for_internal_url(node["minio_url"])
-    
+
     def _upload():
         client.put_object(
             settings.minio_bucket,
@@ -88,7 +90,7 @@ async def upload_bytes(key: str, data: bytes, content_type: str) -> str:
             length=len(data),
             content_type=content_type,
         )
-    
+
     await asyncio.to_thread(_upload)
     logger.debug("[STORAGE] Yüklendi: %s (%d bytes) -> %s", key, len(data), node["node_id"])
     return _build_public_url(node["node_id"], settings.minio_bucket, key)
@@ -97,7 +99,7 @@ async def upload_bytes(key: str, data: bytes, content_type: str) -> str:
 async def upload_file(key: str, path: str, content_type: str) -> str:
     node = await orchestrator.allocate_node(ServiceType.STORAGE)
     client = _get_client_for_internal_url(node["minio_url"])
-    
+
     def _upload():
         client.fput_object(
             settings.minio_bucket,
@@ -105,7 +107,7 @@ async def upload_file(key: str, path: str, content_type: str) -> str:
             path,
             content_type=content_type,
         )
-    
+
     await asyncio.to_thread(_upload)
     logger.debug("[STORAGE] Dosya yüklendi: %s → %s", path, key)
     return _build_public_url(node["node_id"], settings.minio_bucket, key)
@@ -134,9 +136,7 @@ async def delete_object(url_or_key: str) -> None:
     await asyncio.gather(*[_try_delete(c, nid) for c, nid in storage_nodes])
 
 
-async def _list_object_keys_impl(
-    bucket: str, prefix: str, tag: str, strict: bool = False
-) -> list[str]:
+async def _list_object_keys_impl(bucket: str, prefix: str, tag: str, strict: bool = False) -> list[str]:
     """Belirtilen bucket'taki prefix altındaki nesne key'lerini tüm node'lardan toplar.
 
     strict=True: hiçbir node başarılı değilse son hatayı yeniden fırlatır (DM okuma garantisi).
@@ -155,11 +155,10 @@ async def _list_object_keys_impl(
     last_exc: Exception | None = None
     for client, node_label in storage_nodes:
         try:
+
             def _list(_c=client) -> list[str]:
-                return [
-                    obj.object_name
-                    for obj in _c.list_objects(bucket, prefix=prefix, recursive=True)
-                ]
+                return [obj.object_name for obj in _c.list_objects(bucket, prefix=prefix, recursive=True)]
+
             keys = await asyncio.to_thread(_list)
             all_keys.update(keys)
             succeeded += 1
@@ -188,6 +187,7 @@ async def get_object_bytes(key: str) -> bytes | None:
 
     for client, node_label in storage_nodes:
         try:
+
             def _get(_c=client) -> bytes:
                 resp = _c.get_object(settings.minio_bucket, key)
                 try:
@@ -223,7 +223,7 @@ def url_to_key(url_or_key: str) -> str:
         return parts[1] if len(parts) > 1 else path
     bucket_prefix = f"{settings.minio_bucket}/"
     if path.startswith(bucket_prefix):
-        return path[len(bucket_prefix):]
+        return path[len(bucket_prefix) :]
     return path
 
 
@@ -231,6 +231,7 @@ def url_to_key(url_or_key: str) -> str:
 # Tüm codebase async'e çevrileceği için *_async metodları deprecated yerine standart
 async def upload_bytes_async(key: str, data: bytes, content_type: str) -> str:
     return await upload_bytes(key, data, content_type)
+
 
 async def upload_file_async(key: str, path: str, content_type: str) -> str:
     return await upload_file(key, path, content_type)
@@ -250,6 +251,7 @@ async def get_object_bytes_dm(key: str) -> bytes | None:
 
     for client, node_label in storage_nodes:
         try:
+
             def _get(_c=client) -> bytes:
                 resp = _c.get_object(settings.minio_dm_bucket, key)
                 try:
@@ -279,8 +281,10 @@ async def download_dm_to_file(key: str, local_path: str) -> None:
 
     for client, node_label in storage_nodes:
         try:
+
             def _get(_c=client) -> None:
                 _c.fget_object(settings.minio_dm_bucket, key, local_path)
+
             await asyncio.to_thread(_get)
             return
         except S3Error as e:
@@ -306,7 +310,7 @@ async def list_object_keys_dm(prefix: str) -> list[str]:
 async def upload_bytes_dm(key: str, data: bytes, content_type: str) -> str:
     node = await orchestrator.allocate_node(ServiceType.STORAGE)
     client = _get_client_for_internal_url(node["minio_url"])
-    
+
     def _upload():
         client.put_object(
             settings.minio_dm_bucket,
@@ -315,7 +319,7 @@ async def upload_bytes_dm(key: str, data: bytes, content_type: str) -> str:
             length=len(data),
             content_type=content_type,
         )
-    
+
     await asyncio.to_thread(_upload)
     logger.debug("[STORAGE_DM] Yüklendi: %s (%d bytes)", key, len(data))
     return _build_public_url(node["node_id"], settings.minio_dm_bucket, key)
@@ -324,7 +328,7 @@ async def upload_bytes_dm(key: str, data: bytes, content_type: str) -> str:
 async def upload_file_dm(key: str, path: str, content_type: str) -> str:
     node = await orchestrator.allocate_node(ServiceType.STORAGE)
     client = _get_client_for_internal_url(node["minio_url"])
-    
+
     def _upload():
         client.fput_object(
             settings.minio_dm_bucket,
@@ -332,7 +336,7 @@ async def upload_file_dm(key: str, path: str, content_type: str) -> str:
             path,
             content_type=content_type,
         )
-    
+
     await asyncio.to_thread(_upload)
     logger.debug("[STORAGE_DM] Dosya yüklendi: %s → %s", path, key)
     return _build_public_url(node["node_id"], settings.minio_dm_bucket, key)
@@ -372,9 +376,10 @@ async def rehydrate_from_node2(minio_key: str) -> str:
         FileNotFoundError: node2'de kayıt yoksa (HTTP 404)
         RuntimeError:      node2 HTTP hatası veya bağlantı sorunu
     """
-    import aiohttp
-    import tempfile
     import os
+    import tempfile
+
+    import aiohttp
 
     base_url = settings.minio_node2_rehydrate_url.rstrip("/")
     url = f"{base_url}/teqlif/{minio_key}"
@@ -496,5 +501,5 @@ def dm_url_to_key(url_or_key: str) -> str:
         return parts[1] if len(parts) > 1 else path
     bucket_prefix = f"{settings.minio_dm_bucket}/"
     if path.startswith(bucket_prefix):
-        return path[len(bucket_prefix):]
+        return path[len(bucket_prefix) :]
     return path

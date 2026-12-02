@@ -25,19 +25,20 @@ Kullanım (auction_service.py'de):
     # Replay: WebSocket bağlantısında son 10 eventi gönder
     events = await outbox_replay(stream_id, count=10)
 """
+
 from __future__ import annotations
 
 import json
 import time
 
-from app.utils.redis_client import get_redis
 from app.core.logger import get_logger
+from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
 
 _STREAM_PREFIX = "auction:events"
-_MAX_LEN       = 200
-_TTL_SECONDS   = 86_400  # 24 saat
+_MAX_LEN = 200
+_TTL_SECONDS = 86_400  # 24 saat
 
 
 def _stream_key(stream_id: int) -> str:

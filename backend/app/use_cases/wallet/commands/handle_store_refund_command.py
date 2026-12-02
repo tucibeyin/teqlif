@@ -11,6 +11,7 @@ Akış (döküman §494-511):
   6. wallet_ledger 2 satır (iade_deduct + isteğe bağlı platform_credit)
   7. refund_log INSERT
 """
+
 from __future__ import annotations
 
 import math
@@ -33,9 +34,7 @@ class HandleStoreRefundCommand:
 
     async def execute(self, platform: str, signed_payload: str) -> None:
         # ── 1. JWS doğrula ────────────────────────────────────────────────────
-        transaction_id, refunded_teqlik, raw_payload = await self._parse_refund(
-            platform, signed_payload
-        )
+        transaction_id, refunded_teqlik, raw_payload = await self._parse_refund(platform, signed_payload)
 
         # ── 2. Orijinal TeqlikTransaction bul ─────────────────────────────────
         tx_row = await self._session.execute(
@@ -51,9 +50,7 @@ class HandleStoreRefundCommand:
         tx = tx_row.fetchone()
         if tx is None:
             # Bilinmeyen transaction — sessizce geç (webhook retry storm'u önle)
-            logger.warning(
-                "[Refund] Bilinmeyen transaction | platform=%s tid=%s", platform, transaction_id
-            )
+            logger.warning("[Refund] Bilinmeyen transaction | platform=%s tid=%s", platform, transaction_id)
             return
 
         _tx_id, user_id, original_teqlik, product_type, _tx_type = tx
@@ -66,12 +63,7 @@ class HandleStoreRefundCommand:
 
         # ── 3. Atomik bakiye azalt (negatife düşebilir) ───────────────────────
         new_bal_row = await self._session.execute(
-            text(
-                "UPDATE users "
-                "SET teqlik_balance = teqlik_balance - :amt "
-                "WHERE id = :uid "
-                "RETURNING teqlik_balance"
-            ),
+            text("UPDATE users SET teqlik_balance = teqlik_balance - :amt WHERE id = :uid RETURNING teqlik_balance"),
             {"amt": refunded_teqlik, "uid": user_id},
         )
         row = new_bal_row.fetchone()
@@ -86,9 +78,7 @@ class HandleStoreRefundCommand:
                 text("UPDATE users SET pending_refund = true WHERE id = :uid"),
                 {"uid": user_id},
             )
-            logger.warning(
-                "[Refund] Negatif bakiye | user_id=%s balance=%s", user_id, balance_after
-            )
+            logger.warning("[Refund] Negatif bakiye | user_id=%s balance=%s", user_id, balance_after)
 
         # ── 4a. Abonelik iadesi → PRO hakları geri al ─────────────────────────
         if product_type == "subscription":
@@ -103,9 +93,7 @@ class HandleStoreRefundCommand:
             logger.info("[Refund] Abonelik iadesi — tier hakları geri alındı | user=%s", user_id)
 
         # ── 5. Orantılı gift kazanç iptali ────────────────────────────────────
-        gift_teqlik_cancelled = await self._cancel_proportional_gifts(
-            user_id, refunded_teqlik, original_teqlik
-        )
+        gift_teqlik_cancelled = await self._cancel_proportional_gifts(user_id, refunded_teqlik, original_teqlik)
 
         # ── 6. wallet_ledger — iade düşümü ────────────────────────────────────
         prev_balance = balance_after + refunded_teqlik
@@ -119,10 +107,7 @@ class HandleStoreRefundCommand:
         )
         # Platform ledger: iade edilen teqlik'i sisteme geri yaz (id=0) — teqlik_balance atomik güncellenir
         sys_bal_row = await self._session.execute(
-            text(
-                "UPDATE users SET teqlik_balance = teqlik_balance + :delta "
-                "WHERE id = 0 RETURNING teqlik_balance"
-            ),
+            text("UPDATE users SET teqlik_balance = teqlik_balance + :delta WHERE id = 0 RETURNING teqlik_balance"),
             {"delta": refunded_teqlik},
         )
         sys_row = sys_bal_row.fetchone()
@@ -158,18 +143,20 @@ class HandleStoreRefundCommand:
         )
 
         logger.info(
-            "[Refund] İşlendi | user=%s platform=%s tid=%s refunded=%s "
-            "balance_after=%s gift_cancelled=%s",
-            user_id, platform, transaction_id, refunded_teqlik,
-            balance_after, gift_teqlik_cancelled,
+            "[Refund] İşlendi | user=%s platform=%s tid=%s refunded=%s balance_after=%s gift_cancelled=%s",
+            user_id,
+            platform,
+            transaction_id,
+            refunded_teqlik,
+            balance_after,
+            gift_teqlik_cancelled,
         )
 
-    async def _parse_refund(
-        self, platform: str, signed_payload: str
-    ) -> tuple[str, int, str]:
+    async def _parse_refund(self, platform: str, signed_payload: str) -> tuple[str, int, str]:
         """JWS doğrula, (transaction_id, refunded_teqlik, raw_payload) döndür."""
         if platform == "apple":
             from app.services.store.apple_verifier import verify_signed_payload_jws
+
             claims = verify_signed_payload_jws(signed_payload)
             # Apple REFUND notification: transactionInfo içinde transactionId + amount
             tx_info = claims.get("data", {}).get("signedTransactionInfo", "")
@@ -224,9 +211,7 @@ class HandleStoreRefundCommand:
             if iptal <= 0:
                 continue
             cancelled_ids.append(gift_id)
-            receiver_cancellations[receiver_id] = (
-                receiver_cancellations.get(receiver_id, 0) + iptal
-            )
+            receiver_cancellations[receiver_id] = receiver_cancellations.get(receiver_id, 0) + iptal
 
         if not cancelled_ids:
             return 0
@@ -234,10 +219,7 @@ class HandleStoreRefundCommand:
         # gift_events'i iptal et
         placeholders = ",".join(str(gid) for gid in cancelled_ids)
         await self._session.execute(
-            text(
-                f"UPDATE gift_events SET payout_status = 'cancelled_refund' "
-                f"WHERE id IN ({placeholders})"
-            )
+            text(f"UPDATE gift_events SET payout_status = 'cancelled_refund' WHERE id IN ({placeholders})")
         )
 
         # Her ALICI yayıncının pending bakiyesini düş
@@ -245,9 +227,7 @@ class HandleStoreRefundCommand:
         for receiver_id, iptal_amt in receiver_cancellations.items():
             await self._session.execute(
                 text(
-                    "UPDATE user_wallet_earnings "
-                    "SET pending = pending - :amt, updated_at = NOW() "
-                    "WHERE user_id = :uid"
+                    "UPDATE user_wallet_earnings SET pending = pending - :amt, updated_at = NOW() WHERE user_id = :uid"
                 ),
                 {"amt": iptal_amt, "uid": receiver_id},
             )

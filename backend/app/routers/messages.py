@@ -1,46 +1,61 @@
-from typing import List
 import asyncio
 import json
 import os
 import tempfile
+from datetime import UTC
+from typing import List
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, UploadFile, File, WebSocket, WebSocketDisconnect
-from app.core.exceptions import BadRequestException
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.models.enums import UserStatus
-from app.core.rate_limit import limiter, get_user_id_or_ip
-from app.database import get_db, AsyncSessionLocal, get_uow
-from app.core.uow import SqlAlchemyUnitOfWork
-from app.core.log_context import user_id_var
-from app.models.user import User
-from app.schemas.message import MessageOut, ConversationOut, MessageRequestOut, SendMessageIn, MediaContentType
-from app.schemas.notification import UnreadCountOut
-from app.utils.auth import get_current_user, decode_token, _decode_token_version
-from app.core.exceptions import NotFoundException, ForbiddenException  # BadRequestException imported above
-from app.constants.media_limits import IMAGE_MAX_BYTES, VIDEO_MAX_BYTES, VOICE_MAX_BYTES, FILE_MAX_BYTES
-from app.models.message_thread import MessageThread
-from app.core.defender import register_ws_session, release_ws_session, MAX_CONCURRENT_SESSIONS
-from app.core.ws_manager import ws_manager
-from app.core.logger import get_logger
-from app.services.dm_broadcast import broadcast_dm, DM_CHANNEL
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.use_cases.messages.queries.get_conversations_query import GetConversationsQuery
-from app.use_cases.messages.queries.get_unread_count_query import GetUnreadCountQuery
-from app.use_cases.messages.queries.get_messages_query import GetMessagesQuery
-from app.use_cases.messages.queries.list_message_requests_query import ListMessageRequestsQuery
-from app.use_cases.messages.queries.get_thread_status_query import GetThreadStatusQuery
+from app.constants.media_limits import FILE_MAX_BYTES, IMAGE_MAX_BYTES, VIDEO_MAX_BYTES, VOICE_MAX_BYTES
+from app.core.defender import MAX_CONCURRENT_SESSIONS, register_ws_session, release_ws_session
+from app.core.exceptions import (  # BadRequestException imported above
+    BadRequestException,
+    ForbiddenException,
+    NotFoundException,
+)
+from app.core.log_context import user_id_var
+from app.core.logger import get_logger
+from app.core.rate_limit import get_user_id_or_ip, limiter
+from app.core.uow import SqlAlchemyUnitOfWork
+from app.core.ws_manager import ws_manager
+from app.database import AsyncSessionLocal, get_db, get_uow
+from app.models.enums import UserStatus
+from app.models.message_thread import MessageThread
+from app.models.user import User
+from app.schemas.message import ConversationOut, MediaContentType, MessageOut, MessageRequestOut, SendMessageIn
+from app.schemas.notification import UnreadCountOut
+from app.services.dm_broadcast import DM_CHANNEL, broadcast_dm
 from app.services.relationship_service import RelationshipStateService
-from app.use_cases.messages.commands.send_direct_message import SendDirectMessageCommand
-from app.use_cases.messages.commands.send_media_message_command import SendMediaMessageCommand
-from app.use_cases.messages.commands.delete_message_command import DeleteMessageCommand
-from app.use_cases.messages.commands.delete_conversation_command import DeleteConversationCommand
 from app.use_cases.messages.commands.accept_message_request_command import AcceptMessageRequestCommand
 from app.use_cases.messages.commands.decline_message_request_command import DeclineMessageRequestCommand
+from app.use_cases.messages.commands.delete_conversation_command import DeleteConversationCommand
+from app.use_cases.messages.commands.delete_message_command import DeleteMessageCommand
 from app.use_cases.messages.commands.dismiss_message_request_command import DismissMessageRequestCommand
-from app.use_cases.messages.commands.mark_messages_read_command import MarkMessagesReadCommand
 from app.use_cases.messages.commands.flag_message import FlagMessageCommand
+from app.use_cases.messages.commands.mark_messages_read_command import MarkMessagesReadCommand
+from app.use_cases.messages.commands.send_direct_message import SendDirectMessageCommand
+from app.use_cases.messages.commands.send_media_message_command import SendMediaMessageCommand
+from app.use_cases.messages.queries.get_conversations_query import GetConversationsQuery
+from app.use_cases.messages.queries.get_messages_query import GetMessagesQuery
+from app.use_cases.messages.queries.get_thread_status_query import GetThreadStatusQuery
+from app.use_cases.messages.queries.get_unread_count_query import GetUnreadCountQuery
+from app.use_cases.messages.queries.list_message_requests_query import ListMessageRequestsQuery
+from app.utils.auth import _decode_token_version, decode_token, get_current_user
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/messages", tags=["messages"])
@@ -58,7 +73,8 @@ async def dm_pubsub_listener() -> None:
 
 # ── Conversations ─────────────────────────────────────────────────────────────
 
-@router.get("/conversations", response_model=List[ConversationOut])
+
+@router.get("/conversations", response_model=list[ConversationOut])
 async def list_conversations(
     current_user: User = Depends(get_current_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
@@ -84,7 +100,7 @@ async def get_thread_status(
     return await GetThreadStatusQuery(uow).execute(current_user.id, other_user_id)
 
 
-@router.get("/requests", response_model=List[MessageRequestOut])
+@router.get("/requests", response_model=list[MessageRequestOut])
 async def list_message_requests(
     current_user: User = Depends(get_current_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
@@ -94,7 +110,8 @@ async def list_message_requests(
 
 # ── Messages ──────────────────────────────────────────────────────────────────
 
-@router.get("/{other_user_id}", response_model=List[MessageOut])
+
+@router.get("/{other_user_id}", response_model=list[MessageOut])
 async def get_messages(
     other_user_id: int,
     before_id: int | None = Query(None),
@@ -133,7 +150,7 @@ _CONTENT_TYPE_LIMITS = {
     "voice": VOICE_MAX_BYTES,
     "image": IMAGE_MAX_BYTES,
     "video": VIDEO_MAX_BYTES,
-    "file":  FILE_MAX_BYTES,
+    "file": FILE_MAX_BYTES,
 }
 _CHUNK = 65536  # 64 KB
 
@@ -204,6 +221,7 @@ async def upload_media_message(
 
 # ── Delete ────────────────────────────────────────────────────────────────────
 
+
 @router.delete("/{message_id}", status_code=204)
 @limiter.limit("10/minute", key_func=get_user_id_or_ip)
 async def delete_message(
@@ -241,6 +259,7 @@ async def delete_conversation(
 
 # ── Message Requests ──────────────────────────────────────────────────────────
 
+
 @router.post("/requests/{requester_id}/accept", status_code=204)
 async def accept_message_request(
     requester_id: int,
@@ -272,15 +291,16 @@ class _CallPermissionBody(BaseModel):
     call_allowed: bool
 
 
-@router.get("/{other_user_id}/archive", response_model=List[MessageOut])
+@router.get("/{other_user_id}/archive", response_model=list[MessageOut])
 async def get_archived_messages(
     other_user_id: int,
     current_user: User = Depends(get_current_user),
 ):
     """1 yıldan eski arşivlenmiş metin mesajlarını MinIO DM bucket'tan getirir."""
     import gzip
-    from app.services import storage_service as storage
     from datetime import datetime, timezone
+
+    from app.services import storage_service as storage
 
     uid = current_user.id
     user_a = min(uid, other_user_id)
@@ -303,17 +323,19 @@ async def get_archived_messages(
             for m in msgs:
                 created_at = datetime.fromisoformat(m["created_at"])
                 if created_at.tzinfo is None:
-                    created_at = created_at.replace(tzinfo=timezone.utc)
-                all_messages.append(MessageOut(
-                    id=m["id"],
-                    sender_id=m["sender_id"],
-                    receiver_id=m["receiver_id"],
-                    sender_username="",
-                    content=m["content"],
-                    content_type="text",
-                    is_read=True,
-                    created_at=created_at,
-                ))
+                    created_at = created_at.replace(tzinfo=UTC)
+                all_messages.append(
+                    MessageOut(
+                        id=m["id"],
+                        sender_id=m["sender_id"],
+                        receiver_id=m["receiver_id"],
+                        sender_username="",
+                        content=m["content"],
+                        content_type="text",
+                        is_read=True,
+                        created_at=created_at,
+                    )
+                )
         except Exception as exc:
             logger.error("[ARCHIVE] DM nesne okunamadı: key=%s | %s", key, exc)
             raise HTTPException(status_code=502, detail="Arşiv verisi alınamadı")
@@ -354,6 +376,7 @@ async def update_call_permission(
 
 # ── WebSocket (infrastructure — router'da kalır) ──────────────────────────────
 
+
 @router.websocket("/ws")
 async def messages_ws(websocket: WebSocket):
     try:
@@ -373,7 +396,7 @@ async def messages_ws(websocket: WebSocket):
                 since_ts = None
     except WebSocketDisconnect:
         return
-    except (asyncio.TimeoutError, Exception):
+    except (TimeoutError, Exception):
         try:
             await websocket.close(code=4001)
         except Exception:
@@ -424,7 +447,9 @@ async def messages_ws(websocket: WebSocket):
             pass
         logger.warning(
             "[DM WS] Eş zamanlı oturum limiti aşıldı | user_id=%s | count=%s limit=%s",
-            user_id, session_count, MAX_CONCURRENT_SESSIONS,
+            user_id,
+            session_count,
+            MAX_CONCURRENT_SESSIONS,
         )
         return
 
@@ -437,7 +462,12 @@ async def messages_ws(websocket: WebSocket):
         try:
             replayed = await ws_manager.replay_call_events(websocket, user_id, since_ts)
             if replayed > 0:
-                logger.info("[CALL_PROCESS][STATE] WS event replay | user_id=%s since_ts=%s replayed=%s", user_id, since_ts, replayed)
+                logger.info(
+                    "[CALL_PROCESS][STATE] WS event replay | user_id=%s since_ts=%s replayed=%s",
+                    user_id,
+                    since_ts,
+                    replayed,
+                )
         except Exception as _replay_exc:
             logger.warning("[DM WS] call event replay failed | user_id=%s | %s", user_id, _replay_exc)
 
@@ -456,17 +486,23 @@ async def messages_ws(websocket: WebSocket):
                             if msg_type == "typing":
                                 target_id = msg.get("target_user_id")
                                 if isinstance(target_id, int):
-                                    await broadcast_dm(target_id, {
-                                        "type": "typing",
-                                        "sender_id": user_id,
-                                    })
+                                    await broadcast_dm(
+                                        target_id,
+                                        {
+                                            "type": "typing",
+                                            "sender_id": user_id,
+                                        },
+                                    )
                             elif msg_type == "typing_stopped":
                                 target_id = msg.get("target_user_id")
                                 if isinstance(target_id, int):
-                                    await broadcast_dm(target_id, {
-                                        "type": "typing_stopped",
-                                        "sender_id": user_id,
-                                    })
+                                    await broadcast_dm(
+                                        target_id,
+                                        {
+                                            "type": "typing_stopped",
+                                            "sender_id": user_id,
+                                        },
+                                    )
                             elif msg_type == "call_incoming_ack":
                                 call_id = msg.get("call_id")
                                 ack_token = msg.get("ack_token", "")
@@ -477,7 +513,7 @@ async def messages_ws(websocket: WebSocket):
                                         pass
                     except (ValueError, TypeError):
                         pass
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.warning("[DM WS] İstemci ping timeout | user_id=%s", user_id)
                 break
             except WebSocketDisconnect:

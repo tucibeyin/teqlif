@@ -1,0 +1,20 @@
+{
+  "pythonVersion": "3.13",
+  "pythonPlatform": "Linux",
+  "typeCheckingMode": "basic",
+  "venvPath": "..",
+  "venv": ".venv",
+  "include": ["app", "tests"],
+  "exclude": ["alembic/versions", "**/__pycache__", "**/*.pyc"],
+  "reportMissingImports": "error",
+  "reportMissingModuleSource": "none",
+  "reportUnusedImport": "warning",
+  "reportAttributeAccessIssue": "warning",
+  "reportReturnType": "warning",
+  "reportArgumentType": "warning",
+  "reportIndexIssue": "warning",
+  "reportOperatorIssue": "warning",
+  "reportOptionalMemberAccess": "warning",
+  "reportOptionalCall": "warning",
+  "reportOptionalIterable": "warning"
+}

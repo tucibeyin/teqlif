@@ -10,14 +10,14 @@ restart gerektirmez.
 """
 
 import json
-import time
 import logging
+import time
 from typing import Dict
 
 logger = logging.getLogger(__name__)
 
-_MEMORY_CACHE: Dict[str, Dict[str, str]] = {}
-_CACHE_TIME: Dict[str, float] = {}
+_MEMORY_CACHE: dict[str, dict[str, str]] = {}
+_CACHE_TIME: dict[str, float] = {}
 _CACHE_TTL = 300.0  # 5 dakika TTL
 _SUPPORTED = {"tr", "en", "ar", "ru"}
 
@@ -33,7 +33,9 @@ def _get_static_sync_engine():
     global _STATIC_SYNC_ENGINE
     if _STATIC_SYNC_ENGINE is None:
         from sqlalchemy import create_engine
+
         from app.config import settings
+
         sync_db_url = settings.database_url.replace("+asyncpg", "").replace("+aiosqlite", "")
         _STATIC_SYNC_ENGINE = create_engine(
             sync_db_url,
@@ -58,7 +60,7 @@ def _get_t(lang: str) -> dict:
         return _MEMORY_CACHE[lang]
 
     # Stale-while-revalidate: TTL dolmuş ama veri varsa hemen dön (I/O yok, event loop engellenmez)
-    if lang in _MEMORY_CACHE and _MEMORY_CACHE[lang]:
+    if _MEMORY_CACHE.get(lang):
         return _MEMORY_CACHE[lang]
 
     # Hiç veri yok (cold start veya preload başarısız): tr fallback veya {}
@@ -76,9 +78,10 @@ async def preload_i18n_cache() -> None:
     logger.info("[i18n] Tüm diller için bellek ön belleği (pre-load) başlatılıyor...")
     now = time.time()
     try:
-        from app.utils.redis_client import get_redis
-        from app.database import AsyncSessionLocal
         from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+        from app.utils.redis_client import get_redis
 
         redis = await get_redis()
         async with AsyncSessionLocal() as db:
@@ -88,13 +91,14 @@ async def preload_i18n_cache() -> None:
                     if cached_str:
                         _MEMORY_CACHE[lang] = json.loads(cached_str)
                         _CACHE_TIME[lang] = now
-                        logger.debug("[i18n] %s dili Redis'ten belleğe yüklendi (%d key)", lang, len(_MEMORY_CACHE[lang]))
+                        logger.debug(
+                            "[i18n] %s dili Redis'ten belleğe yüklendi (%d key)", lang, len(_MEMORY_CACHE[lang])
+                        )
                         continue
 
                     # Redis'te yoksa DB'den çek
                     res = await db.execute(
-                        text("SELECT key, value FROM translations WHERE lang = :lang"),
-                        {"lang": lang}
+                        text("SELECT key, value FROM translations WHERE lang = :lang"), {"lang": lang}
                     )
                     data = {row.key: row.value for row in res}
                     if data:
@@ -128,8 +132,9 @@ def get_locale(user=None, request=None, default: str = "tr") -> str:
             return loc
     return default
 
+
 def _msg(request, data, key: str, default: str) -> str:
-    lang = getattr(data, 'lang', None) if data else None
+    lang = getattr(data, "lang", None) if data else None
     if not lang and request:
         lang = get_locale(request=request)
     if not lang:
@@ -146,8 +151,9 @@ async def invalidate_user_i18n_caches(user_id: int, old_locale: str = None) -> N
     """
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
-        
+
         # Kesin tuşları doğrudan sil
         exact_keys = [
             f"session:user:{user_id}",
@@ -156,7 +162,7 @@ async def invalidate_user_i18n_caches(user_id: int, old_locale: str = None) -> N
             f"feed:foryou:{user_id}",
         ]
         await redis.delete(*exact_keys)
-        
+
         # Desen eşleşen tuşları bul ve sil
         patterns = [
             "cache:market_trends_*",
@@ -171,7 +177,7 @@ async def invalidate_user_i18n_caches(user_id: int, old_locale: str = None) -> N
                     keys_to_del = []
             if keys_to_del:
                 await redis.delete(*keys_to_del)
-                
+
         logger.info("[I18N] User i18n caches invalidated for user_id=%d (old_locale=%s)", user_id, old_locale)
     except Exception as e:
         logger.warning("[I18N] Failed to invalidate i18n caches for user_id=%d: %s", user_id, e)

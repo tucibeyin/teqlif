@@ -1,7 +1,9 @@
 import asyncio
 import time
 from pathlib import Path
+
 from aioapns import APNs, NotificationRequest, PushType
+
 from app.config import settings
 from app.core.logger import get_logger
 
@@ -12,10 +14,10 @@ _apns_clients: dict[bool, APNs | None] = {True: None, False: None}
 _apns_last_failures: dict[bool, float] = {True: 0.0, False: 0.0}
 _apns_consecutive_failures: dict[bool, int] = {True: 0, False: 0}
 
-_APNS_CIRCUIT_THRESHOLD = 5    # art arda kaç hatadan sonra devre açılır
-_APNS_CIRCUIT_COOLDOWN  = 10   # devre açıkken bekleme süresi (saniye)
-_APNS_SEND_RETRIES      = 2    # geçici hatalarda yeniden deneme sayısı
-_APNS_RETRY_DELAY       = 1.0  # ilk bekleme (her denemede 2x artar)
+_APNS_CIRCUIT_THRESHOLD = 5  # art arda kaç hatadan sonra devre açılır
+_APNS_CIRCUIT_COOLDOWN = 10  # devre açıkken bekleme süresi (saniye)
+_APNS_SEND_RETRIES = 2  # geçici hatalarda yeniden deneme sayısı
+_APNS_RETRY_DELAY = 1.0  # ilk bekleme (her denemede 2x artar)
 
 
 def _use_token_auth() -> bool:
@@ -51,7 +53,8 @@ def get_apns_client(sandbox: bool) -> APNs | None:
             )
             logger.warning(
                 "[APNs] Client initialized (cert-based / .pem) sandbox=%s — "
-                "sertifika yıllık yenilenmeli. Token-based (.p8) geçişi önerilir.", sandbox
+                "sertifika yıllık yenilenmeli. Token-based (.p8) geçişi önerilir.",
+                sandbox,
             )
         else:
             logger.warning("[APNs] Ne apns_key_path ne de apns_cert_path ayarlı — VoIP push devre dışı.")
@@ -87,7 +90,10 @@ async def send_voip_push(
     auth_method = "token" if _use_token_auth() else "cert"
     logger.info(
         "[CALL_PROCESS][APNS] send_voip_push | topic=%s auth=%s sandbox=%s token=%s…",
-        topic, auth_method, effective_sandbox, token[:10],
+        topic,
+        auth_method,
+        effective_sandbox,
+        token[:10],
     )
 
     request = NotificationRequest(
@@ -110,16 +116,21 @@ async def send_voip_push(
                 is_bad_token = response.description in ("BadDeviceToken", "Unregistered", "ExpiredToken")
                 logger.error(
                     "[CALL_PROCESS][APNS] VoIP push FAILED | topic=%s description=%s bad_token=%s",
-                    topic, response.description, is_bad_token,
+                    topic,
+                    response.description,
+                    is_bad_token,
                 )
                 return False, is_bad_token
         except Exception as exc:
             last_exc = exc
             if attempt < _APNS_SEND_RETRIES:
-                delay = _APNS_RETRY_DELAY * (2 ** attempt)
+                delay = _APNS_RETRY_DELAY * (2**attempt)
                 logger.warning(
                     "[CALL_PROCESS][APNS] geçici hata — retry %d/%d %.1fs bekliyor | %s",
-                    attempt + 1, _APNS_SEND_RETRIES, delay, exc,
+                    attempt + 1,
+                    _APNS_SEND_RETRIES,
+                    delay,
+                    exc,
                 )
                 await asyncio.sleep(delay)
 
@@ -131,7 +142,8 @@ async def send_voip_push(
         _apns_last_failures[effective_sandbox] = time.monotonic()
         logger.warning(
             "[CALL_PROCESS][APNS] Circuit breaker AÇILDI | sandbox=%s consecutive=%d",
-            effective_sandbox, _apns_consecutive_failures[effective_sandbox],
+            effective_sandbox,
+            _apns_consecutive_failures[effective_sandbox],
         )
         _apns_consecutive_failures[effective_sandbox] = 0
     return False, False

@@ -2,6 +2,7 @@
 Medya işleme — detection, validation, upload, thumbnail.
 Strateji deseni: her içerik tipi için ayrı Processor sınıfı.
 """
+
 import asyncio
 import io
 import shutil
@@ -11,10 +12,10 @@ from typing import Protocol, runtime_checkable
 
 from PIL import Image
 
+from app.constants.media_limits import VIDEO_MAX_SECS, VOICE_MAX_SECS
 from app.core.exceptions import BadRequestException
 from app.core.logger import get_logger
 from app.services import storage_service as storage
-from app.constants.media_limits import VIDEO_MAX_SECS, VOICE_MAX_SECS
 
 logger = get_logger(__name__)
 
@@ -30,6 +31,7 @@ IMAGE_CONTENT_TYPES: dict[str, str] = {
 
 # ── Sonuç veri sınıfı ────────────────────────────────────────────────────────
 
+
 @dataclass
 class MediaProcessResult:
     media_url: str
@@ -41,6 +43,7 @@ class MediaProcessResult:
 
 
 # ── Detection fonksiyonları ──────────────────────────────────────────────────
+
 
 def detect_image_type(data: bytes) -> str | None:
     if data[:3] == b"\xff\xd8\xff":
@@ -102,6 +105,7 @@ def validate_file_magic(data: bytes, ext: str) -> str | None:
 def _apply_thumbnail(img: "Image.Image", ext: str) -> bytes:
     try:
         from PIL import ImageOps
+
         img = ImageOps.exif_transpose(img)
     except Exception:
         pass
@@ -134,9 +138,13 @@ async def get_video_duration(path: str) -> float | None:
         return None
     try:
         proc = await asyncio.create_subprocess_exec(
-            "ffprobe", "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
             path,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -148,6 +156,7 @@ async def get_video_duration(path: str) -> float | None:
 
 
 # ── Strateji: Processor Protocol + Uygulamalar ──────────────────────────────
+
 
 @runtime_checkable
 class MediaProcessor(Protocol):
@@ -162,7 +171,7 @@ class MediaProcessor(Protocol):
 
 class VoiceProcessor:
     _EXT_MAP = {"aac": "aac", "ogg": "ogg", "m4a": "m4a", "mp3": "mp3"}
-    _CT_MAP  = {"aac": "audio/aac", "ogg": "audio/ogg", "m4a": "audio/mp4", "mp3": "audio/mpeg"}
+    _CT_MAP = {"aac": "audio/aac", "ogg": "audio/ogg", "m4a": "audio/mp4", "mp3": "audio/mpeg"}
     _ALLOWED_CT = {"audio/aac", "audio/mp4", "audio/x-m4a", "audio/mpeg", "audio/ogg", "audio/webm", "audio/opus"}
 
     async def process(self, file_path, file_content_type, original_filename, duration_secs):
@@ -196,7 +205,8 @@ class ImageProcessor:
             thumb_ext = "jpg" if ext != "png" else "png"
             thumb_key = f"messages/img/{uuid.uuid4().hex}_thumb.{thumb_ext}"
             thumb_url = await storage.upload_bytes_dm(
-                thumb_key, thumb_data,
+                thumb_key,
+                thumb_data,
                 "image/jpeg" if thumb_ext == "jpg" else "image/png",
             )
             uploaded.append(thumb_key)
@@ -229,7 +239,7 @@ class VideoProcessor:
 
 class FileProcessor:
     async def process(self, file_path, file_content_type, original_filename, duration_secs):
-        ext = (original_filename.rsplit(".", 1)[-1].lower() if "." in (original_filename or "") else "")
+        ext = original_filename.rsplit(".", 1)[-1].lower() if "." in (original_filename or "") else ""
         with open(file_path, "rb") as f:
             header = f.read(512)
         mime = validate_file_magic(header, ext)
@@ -245,7 +255,7 @@ PROCESSORS: dict[str, MediaProcessor] = {
     "voice": VoiceProcessor(),
     "image": ImageProcessor(),
     "video": VideoProcessor(),
-    "file":  FileProcessor(),
+    "file": FileProcessor(),
 }
 
 

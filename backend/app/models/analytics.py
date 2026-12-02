@@ -1,8 +1,10 @@
-from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Index
+from datetime import UTC, datetime, timezone
+
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Index, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.database import Base
+
 
 class AnalyticsEvent(Base):
     __tablename__ = "analytics_events"
@@ -22,7 +24,7 @@ class AnalyticsEvent(Base):
 
     event_metadata = Column(JSONB, nullable=True)
 
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
 
     __table_args__ = (
         Index("ix_analytics_events_session_type", "session_id", "event_type"),
@@ -36,6 +38,7 @@ class UserInteraction(Base):
     Implicit signal collection — kullanıcının içerikle etkileşim süreleri.
     Doğrudan DB'ye yazılmaz; Redis kuyruğundan periyodik bulk-insert ile dolar.
     """
+
     __tablename__ = "user_interactions"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -44,7 +47,7 @@ class UserInteraction(Base):
     item_type = Column(String(20), nullable=False)
     interaction_type = Column(String(30), nullable=False)
     duration_seconds = Column(Float, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
 
     __table_args__ = (
         Index("ix_user_interactions_user_item", "user_id", "item_id"),

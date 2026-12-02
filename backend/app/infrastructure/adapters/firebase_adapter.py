@@ -1,10 +1,10 @@
 import asyncio
-from typing import Dict, Any
+from typing import Any, Dict
 
-from app.core.ports.push_notification_port import PushNotificationPort
-from app.core.logger import get_logger, capture_exception
+from app.core.circuit_breaker import CircuitOpenError, fcm_breaker
 from app.core.exceptions import ServiceException
-from app.core.circuit_breaker import fcm_breaker, CircuitOpenError
+from app.core.logger import capture_exception, get_logger
+from app.core.ports.push_notification_port import PushNotificationPort
 
 logger = get_logger(__name__)
 
@@ -35,8 +35,9 @@ class FirebaseAdapter(PushNotificationPort):
     def _get_session(self):
         """İlk çağrıda credentials yükler ve AuthorizedSession oluşturur; sonraki çağrılarda paylaşır."""
         if self._session is None and self._sa_path and self._project_id:
-            from google.oauth2 import service_account
             import google.auth.transport.requests
+            from google.oauth2 import service_account
+
             creds = service_account.Credentials.from_service_account_file(
                 self._sa_path,
                 scopes=["https://www.googleapis.com/auth/cloud-platform"],
@@ -50,7 +51,7 @@ class FirebaseAdapter(PushNotificationPort):
         token: str,
         title: str,
         body: str,
-        data: Dict[str, Any] = None,
+        data: dict[str, Any] = None,
         is_silent: bool = False,
         ttl: int | None = None,
         android_channel_id: str | None = None,
@@ -66,9 +67,7 @@ class FirebaseAdapter(PushNotificationPort):
 
         try:
             async with fcm_breaker:
-                msg = self._build_message(
-                    token, title, body, data, is_silent, ttl, content_available
-                )
+                msg = self._build_message(token, title, body, data, is_silent, ttl, content_available)
                 message_id = await asyncio.to_thread(self._send_http, msg)
                 logger.info(
                     "[FirebaseAdapter] Push başarılı | message_id=%s | token=%s…",
@@ -78,9 +77,7 @@ class FirebaseAdapter(PushNotificationPort):
                 return True
 
         except CircuitOpenError:
-            logger.warning(
-                "[FirebaseAdapter] Circuit AÇIK — push atlandı | token=%s…", token[:12]
-            )
+            logger.warning("[FirebaseAdapter] Circuit AÇIK — push atlandı | token=%s…", token[:12])
             return False
         except _FCMTokenError:
             logger.warning(
@@ -89,6 +86,7 @@ class FirebaseAdapter(PushNotificationPort):
             )
             from app.core.event_bus import event_bus
             from app.core.events import TokenInvalidatedEvent
+
             event_bus.publish(TokenInvalidatedEvent(token=token))
             return False
         except Exception as exc:
@@ -106,7 +104,7 @@ class FirebaseAdapter(PushNotificationPort):
         token: str,
         title: str,
         body: str,
-        data: Dict[str, Any] | None,
+        data: dict[str, Any] | None,
         is_silent: bool,
         ttl: int | None,
         content_available: bool = False,
@@ -165,9 +163,7 @@ class FirebaseAdapter(PushNotificationPort):
             fcm_status = ""
 
         if resp.status_code in (400, 404):
-            raise _FCMTokenError(
-                f"Token geçersiz | http={resp.status_code} | fcm_status={fcm_status}"
-            )
+            raise _FCMTokenError(f"Token geçersiz | http={resp.status_code} | fcm_status={fcm_status}")
 
         resp.raise_for_status()
         return ""
@@ -175,6 +171,7 @@ class FirebaseAdapter(PushNotificationPort):
     def _get_bearer_token(self) -> str:
         """OAuth2 Bearer token döner; gerekirse yeniler. aiohttp paralel gönderim için kullanılır."""
         import google.auth.transport.requests
+
         s = self._get_session()
         if s is None:
             return ""
@@ -188,9 +185,7 @@ class FirebaseAdapter(PushNotificationPort):
 
     _MULTICAST_CHUNK = 5_000  # tek gather dalgasındaki max coroutine sayısı
 
-    async def send_multicast(
-        self, tokens: list[str], title: str, body: str, data: Dict[str, Any] = None
-    ) -> dict:
+    async def send_multicast(self, tokens: list[str], title: str, body: str, data: dict[str, Any] = None) -> dict:
         """FCM V1 — aiohttp + asyncio.Semaphore(50) ile paralel gönderim.
 
         Eski sıralı requests döngüsü 10.000 token için ~25 dk harcıyordu;
@@ -237,9 +232,7 @@ class FirebaseAdapter(PushNotificationPort):
         success = 0
         failure = 0
         connector = aiohttp.TCPConnector(limit=50)
-        async with aiohttp.ClientSession(
-            headers=req_headers, connector=connector
-        ) as session:
+        async with aiohttp.ClientSession(headers=req_headers, connector=connector) as session:
             for i in range(0, len(tokens), self._MULTICAST_CHUNK):
                 chunk = tokens[i : i + self._MULTICAST_CHUNK]
                 chunk_results = await asyncio.gather(
@@ -251,6 +244,8 @@ class FirebaseAdapter(PushNotificationPort):
 
         logger.info(
             "[FirebaseAdapter] Multicast tamamlandı | total=%d success=%d failure=%d",
-            len(tokens), success, failure,
+            len(tokens),
+            success,
+            failure,
         )
         return {"success": success, "failure": failure}

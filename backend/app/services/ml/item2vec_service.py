@@ -14,6 +14,7 @@ Depolama: .model_cache/item2vec.model
 Redis:    item2vec:sim:{listing_id} = JSON liste [id1, id2, ...] (top-20)
           TTL: 7 gün (haftalık eğitimle yenilenir)
 """
+
 from __future__ import annotations
 
 import json
@@ -33,12 +34,13 @@ _model_lock = threading.Lock()
 
 REDIS_SIM_TTL = 7 * 86400  # 7 gün
 TOP_N_SIMILAR = 20
-_LOCK_KEY     = "lock:ml:train_item2vec"
-_LOCK_TTL     = 7_200      # 2 saat — Word2Vec eğitimi bu süreden uzun sürmez
+_LOCK_KEY = "lock:ml:train_item2vec"
+_LOCK_TTL = 7_200  # 2 saat — Word2Vec eğitimi bu süreden uzun sürmez
 VECTOR_SIZE = 64
 
 
 # ── Model yükleme ─────────────────────────────────────────────────────────────
+
 
 def _load_model():
     global _model
@@ -50,6 +52,7 @@ def _load_model():
         if _MODEL_PATH.exists():
             try:
                 from gensim.models import Word2Vec
+
                 _model = Word2Vec.load(str(_MODEL_PATH))
                 logger.info("[Item2Vec] Model yüklendi: %s", _MODEL_PATH)
             except Exception as exc:
@@ -58,7 +61,7 @@ def _load_model():
     return _model
 
 
-def get_embedding(listing_id: int) -> Optional[list[float]]:
+def get_embedding(listing_id: int) -> list[float] | None:
     """Bir ilanın Item2Vec vektörünü döndürür (model yoksa None)."""
     model = _load_model()
     if model is None:
@@ -87,10 +90,12 @@ def get_similar_ids(listing_id: int, topn: int = TOP_N_SIMILAR) -> list[int]:
 
 # ── Redis yardımcıları ────────────────────────────────────────────────────────
 
+
 async def get_similar_from_redis(listing_id: int) -> list[int]:
     """Redis'ten benzer ilan ID'lerini döndürür (önbellek)."""
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         raw = await redis.get(f"item2vec:sim:{listing_id}")
         if raw:
@@ -107,6 +112,7 @@ async def _cache_similarities_to_redis(model) -> int:
     """
     try:
         from app.utils.redis_client import get_redis
+
         redis = await get_redis()
         count = 0
         vocab = list(model.wv.key_to_index.keys())
@@ -132,6 +138,7 @@ async def _cache_similarities_to_redis(model) -> int:
 
 # ── Oturum verisi ─────────────────────────────────────────────────────────────
 
+
 async def _fetch_sessions(db_session, days: int = 90) -> list[list[str]]:
     """
     analytics_events tablosundan kullanıcı oturumlarını çeker.
@@ -142,7 +149,8 @@ async def _fetch_sessions(db_session, days: int = 90) -> list[list[str]]:
     from sqlalchemy import text
 
     try:
-        rows = await db_session.execute(text("""
+        rows = await db_session.execute(
+            text("""
             WITH events AS (
                 SELECT
                     user_id,
@@ -173,7 +181,9 @@ async def _fetch_sessions(db_session, days: int = 90) -> list[list[str]]:
                AND COUNT(*) <= 100
             ORDER BY user_id, session_id
             LIMIT 500000
-        """), {"days": timedelta(days=days)})
+        """),
+            {"days": timedelta(days=days)},
+        )
         data = rows.fetchall()
     except Exception as exc:
         logger.error("[Item2Vec] Oturum verisi çekilemedi: %s", exc)
@@ -191,6 +201,7 @@ async def _fetch_sessions(db_session, days: int = 90) -> list[list[str]]:
 
 # ── Eğitim ───────────────────────────────────────────────────────────────────
 
+
 async def train_item2vec(db_session) -> int:
     """
     Oturum verisinden Word2Vec modeli eğitir ve kaydeder.
@@ -199,6 +210,7 @@ async def train_item2vec(db_session) -> int:
     Dönüş: oturum sayısı (0 ise model güncellenmedi).
     """
     from app.utils.redis_client import get_redis
+
     redis = await get_redis()
     if not await redis.set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL):
         logger.info("[Item2Vec] Kilit alınamadı — başka bir eğitim çalışıyor, atlandı")
@@ -225,8 +237,8 @@ async def _train_item2vec_impl(db_session) -> int:
         vector_size=VECTOR_SIZE,
         window=5,
         min_count=2,
-        workers=3,       # 6 vCPU VPS'te 3 worker güvenli
-        sg=1,            # skip-gram (seyrek veri için daha iyi)
+        workers=3,  # 6 vCPU VPS'te 3 worker güvenli
+        sg=1,  # skip-gram (seyrek veri için daha iyi)
         epochs=15,
         seed=42,
     )
@@ -238,10 +250,7 @@ async def _train_item2vec_impl(db_session) -> int:
     global _model
     _model = None
 
-    logger.info(
-        "[Item2Vec] Model eğitildi | oturum=%d vocab=%d",
-        len(sessions), len(model.wv)
-    )
+    logger.info("[Item2Vec] Model eğitildi | oturum=%d vocab=%d", len(sessions), len(model.wv))
 
     # Redis benzerlik cache'ini güncelle
     await _cache_similarities_to_redis(model)

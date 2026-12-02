@@ -2,21 +2,22 @@ import asyncio
 from typing import Optional
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update as sa_update
 
-from app.models.enums import UserStatus
-from app.database import get_db, get_uow
+from app.core.exceptions import BadRequestException, ConflictException, ForbiddenException, NotFoundException
+from app.core.read_cache import invalidate_user_profile_cache
 from app.core.uow import SqlAlchemyUnitOfWork
+from app.database import get_db, get_uow
+from app.models.enums import UserStatus
 from app.models.follow import Follow
-from app.models.user import User
 from app.models.message_thread import MessageThread
-from app.utils.auth import get_current_user, bearer_scheme, decode_token
-from app.core.exceptions import NotFoundException, BadRequestException, ForbiddenException, ConflictException
+from app.models.user import User
+from app.services.relationship_service import RelationshipStateService
 from app.use_cases.follows.queries.get_followers_query import GetFollowersQuery
 from app.use_cases.follows.queries.get_following_query import GetFollowingQuery
-from app.services.relationship_service import RelationshipStateService
-from app.core.read_cache import invalidate_user_profile_cache
+from app.utils.auth import bearer_scheme, decode_token, get_current_user
 
 router = APIRouter(prefix="/api/follows", tags=["follows"])
 
@@ -24,15 +25,13 @@ router = APIRouter(prefix="/api/follows", tags=["follows"])
 async def _optional_user(
     credentials=Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
-) -> Optional[User]:
+) -> User | None:
     if not credentials:
         return None
     user_id = decode_token(credentials.credentials)
     if not user_id:
         return None
-    result = await db.execute(
-        select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE)
-    )
+    result = await db.execute(select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE))
     return result.scalar_one_or_none()
 
 
@@ -91,9 +90,7 @@ async def follow_user(
     if user_id == current_user.id:
         raise ForbiddenException(code="SELF_FOLLOW_FORBIDDEN")
 
-    target = await db.scalar(
-        select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE)
-    )
+    target = await db.scalar(select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE))
     if not target:
         raise NotFoundException(code="USER_NOT_FOUND")
 
@@ -107,11 +104,7 @@ async def follow_user(
     follow = Follow(follower_id=current_user.id, followed_id=user_id, status=status)
     db.add(follow)
     if status == "accepted":
-        await db.execute(
-            sa_update(User)
-            .where(User.id == user_id)
-            .values(follower_count=User.follower_count + 1)
-        )
+        await db.execute(sa_update(User).where(User.id == user_id).values(follower_count=User.follower_count + 1))
     await db.commit()
 
     asyncio.create_task(invalidate_user_profile_cache(target.username))
@@ -123,36 +116,41 @@ async def follow_user(
         RelationshipStateService.broadcast(state)
 
     from app.routers.notifications import push_notification
+
     if status == "pending":
-        asyncio.create_task(push_notification(
-            user_id=user_id,
-            notif={
-                "type": "follow_request",
-                "i18n": {
-                    "title_key": "notifFollowRequestTitle",
-                    "title_params": {"username": current_user.username},
+        asyncio.create_task(
+            push_notification(
+                user_id=user_id,
+                notif={
+                    "type": "follow_request",
+                    "i18n": {
+                        "title_key": "notifFollowRequestTitle",
+                        "title_params": {"username": current_user.username},
+                    },
+                    "body": current_user.username,
+                    "related_id": current_user.id,
+                    "sender_username": current_user.username,
                 },
-                "body": current_user.username,
-                "related_id": current_user.id,
-                "sender_username": current_user.username,
-            },
-            pref_key="follows",
-        ))
+                pref_key="follows",
+            )
+        )
     else:
-        asyncio.create_task(push_notification(
-            user_id=user_id,
-            notif={
-                "type": "follow",
-                "i18n": {
-                    "title_key": "notifFollow",
-                    "title_params": {"username": current_user.username},
+        asyncio.create_task(
+            push_notification(
+                user_id=user_id,
+                notif={
+                    "type": "follow",
+                    "i18n": {
+                        "title_key": "notifFollow",
+                        "title_params": {"username": current_user.username},
+                    },
+                    "body": current_user.username,
+                    "related_id": current_user.id,
+                    "sender_username": current_user.username,
                 },
-                "body": current_user.username,
-                "related_id": current_user.id,
-                "sender_username": current_user.username,
-            },
-            pref_key="follows",
-        ))
+                pref_key="follows",
+            )
+        )
 
     return {"ok": True, "status": status}
 
@@ -163,9 +161,7 @@ async def unfollow_user(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    follow = await db.scalar(
-        select(Follow).where(Follow.follower_id == current_user.id, Follow.followed_id == user_id)
-    )
+    follow = await db.scalar(select(Follow).where(Follow.follower_id == current_user.id, Follow.followed_id == user_id))
     if not follow:
         raise NotFoundException(code="FOLLOW_RECORD_NOT_FOUND")
     target = await db.get(User, user_id)
@@ -190,7 +186,7 @@ async def unfollow_user(
 @router.get("/{user_id}/followers")
 async def get_followers(
     user_id: int,
-    current_user: Optional[User] = Depends(_optional_user),
+    current_user: User | None = Depends(_optional_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     return await GetFollowersQuery(uow).execute(user_id, current_user)
@@ -199,7 +195,7 @@ async def get_followers(
 @router.get("/{user_id}/following")
 async def get_following(
     user_id: int,
-    current_user: Optional[User] = Depends(_optional_user),
+    current_user: User | None = Depends(_optional_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     return await GetFollowingQuery(uow).execute(user_id, current_user)
@@ -222,11 +218,7 @@ async def accept_follow_request(
         raise NotFoundException(code="FOLLOW_REQUEST_NOT_FOUND")
 
     follow.status = "accepted"
-    await db.execute(
-        sa_update(User)
-        .where(User.id == current_user.id)
-        .values(follower_count=User.follower_count + 1)
-    )
+    await db.execute(sa_update(User).where(User.id == current_user.id).values(follower_count=User.follower_count + 1))
 
     # Follow kabul edilince mesaj isteği de normal konuşmaya dönüşür
     user_a, user_b = min(follower_id, current_user.id), max(follower_id, current_user.id)
@@ -243,6 +235,7 @@ async def accept_follow_request(
 
     if res.rowcount > 0:
         from app.utils.redis_client import get_redis
+
         _redis = await get_redis()
         await _redis.eval(
             """
@@ -266,20 +259,23 @@ async def accept_follow_request(
     asyncio.create_task(invalidate_user_profile_cache(current_user.username))
 
     from app.routers.notifications import push_notification
-    asyncio.create_task(push_notification(
-        user_id=follower_id,
-        notif={
-            "type": "follow_accepted",
-            "i18n": {
-                "title_key": "notifFollowAcceptedTitle",
-                "title_params": {"username": current_user.username},
+
+    asyncio.create_task(
+        push_notification(
+            user_id=follower_id,
+            notif={
+                "type": "follow_accepted",
+                "i18n": {
+                    "title_key": "notifFollowAcceptedTitle",
+                    "title_params": {"username": current_user.username},
+                },
+                "body": current_user.username,
+                "related_id": current_user.id,
+                "sender_username": current_user.username,
             },
-            "body": current_user.username,
-            "related_id": current_user.id,
-            "sender_username": current_user.username,
-        },
-        pref_key="follows",
-    ))
+            pref_key="follows",
+        )
+    )
 
     return {"ok": True}
 

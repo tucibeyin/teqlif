@@ -30,6 +30,7 @@ logger = get_logger(__name__)
 _bp_profanity = None
 try:
     from better_profanity import profanity as _bpp
+
     _tr_path = os.path.join(os.path.dirname(__file__), "bad_words", "tr.json")
     if os.path.exists(_tr_path):
         with open(_tr_path, encoding="utf-8") as _f_bp:
@@ -47,6 +48,7 @@ _PUNCT_RE = re.compile(r"[\.,\-_\*\+|\\/:;'\"!?@#$%^&()\[\]{}<>~`​­]+")
 
 # ── Metin normalleştirme ──────────────────────────────────────────────────────
 
+
 def normalize_text(text: str) -> str:
     """
     Metni küçük harfe çevirip SADECE noktalama işaretlerini kaldırır.
@@ -58,6 +60,7 @@ def normalize_text(text: str) -> str:
 
 
 # ── Sözlük yükleme (uygulama ömrü boyunca önbelleklenir) ────────────────────
+
 
 @lru_cache(maxsize=8)
 def _load_bad_words(language: str) -> frozenset[str]:
@@ -83,6 +86,7 @@ def _load_bad_words(language: str) -> frozenset[str]:
 
 # ── Analiz fonksiyonları ──────────────────────────────────────────────────────
 
+
 def analyze_text(text: str, language: str = "tr") -> bool:
     """
     Metni normalize edip tam kelime (token) eşleşmesi veya bitişik eşleşme arar.
@@ -91,19 +95,19 @@ def analyze_text(text: str, language: str = "tr") -> bool:
     normalized = normalize_text(text)
     if not normalized:
         return False
-    
+
     tokens = set(normalized.split())
     stripped_all = normalized.replace(" ", "")
     bad_words = _load_bad_words(language)
-    
+
     # 1. Normal boşluklu kelimelerden herhangi biri küfür mü?
     if not tokens.isdisjoint(bad_words):
         return True
-    
+
     # 2. Kullanıcı kelimeyi aralara boşluk koyarak (s i k) mi yazmış?
     if stripped_all in bad_words:
         return True
-        
+
     return False
 
 
@@ -164,6 +168,7 @@ def censor_text(text: str) -> str:
 
 
 # ── Geriye dönük uyumluluk — eski kod auto_mod.contains_profanity() kullanıyor ──
+
 
 def analyze_listing_text(title: str, description: str = "") -> bool:
     """

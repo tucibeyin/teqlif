@@ -16,29 +16,37 @@ Hata Yönetimi:
   DB hataları   → logger.error + capture_exception → DatabaseException (500)
   Disk hataları → FileNotFoundError sessizce yutulur, OSError loglanır
 """
+
 import os
 import uuid
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import List
 
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text, delete as sql_delete
-
 from fastapi import UploadFile
+from sqlalchemy import delete as sql_delete
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.exceptions import BadRequestException, DatabaseException, ForbiddenException, NotFoundException
+from app.core.logger import capture_exception, get_logger
+from app.models.block import UserBlock
+from app.models.follow import Follow
 from app.models.notification import Notification
 from app.models.story import Story, StoryView
-from app.models.user import User
-from app.models.follow import Follow
 from app.models.stream import LiveStream
-from app.models.block import UserBlock
-from app.schemas.story import StoryAuthorOut, StoryItemOut, UserStoryGroupResponse, StoryViewerOut, StoryViewersResponse, MyStoriesResponse
+from app.models.user import User
+from app.schemas.story import (
+    MyStoriesResponse,
+    StoryAuthorOut,
+    StoryItemOut,
+    StoryViewerOut,
+    StoryViewersResponse,
+    UserStoryGroupResponse,
+)
 from app.services.like_service import LikeService
-from app.core.exceptions import DatabaseException, BadRequestException, NotFoundException, ForbiddenException
 from app.utils.media_processor import detect_image_type, detect_video_type
-from app.core.logger import get_logger, capture_exception
 
 logger = get_logger(__name__)
 
@@ -49,9 +57,7 @@ class StoryService:
 
     # ── Hybrid: Video hikayeleri + Canlı yayın harmanlama ────────────────────
 
-    async def get_following_stories(
-        self, current_user_id: int
-    ) -> List[UserStoryGroupResponse]:
+    async def get_following_stories(self, current_user_id: int) -> list[UserStoryGroupResponse]:
         """
         Takip edilen kullanıcıların aktif video hikayelerini ve aktif canlı
         yayınlarını tek sorguda çekip kullanıcı bazlı birleştirir.
@@ -73,10 +79,9 @@ class StoryService:
         # ── Adım A: Video hikayeleri ──────────────────────────────────────────
         try:
             _blocked_users = (
-                select(UserBlock.blocked_id).where(UserBlock.blocker_id == current_user_id)
-                .union_all(
-                    select(UserBlock.blocker_id).where(UserBlock.blocked_id == current_user_id)
-                )
+                select(UserBlock.blocked_id)
+                .where(UserBlock.blocker_id == current_user_id)
+                .union_all(select(UserBlock.blocker_id).where(UserBlock.blocked_id == current_user_id))
             )
             video_query = (
                 select(Story, User)
@@ -112,7 +117,7 @@ class StoryService:
                 .where(
                     Follow.follower_id == current_user_id,
                     Follow.status == "accepted",
-                    LiveStream.is_live == True,  # noqa: E712
+                    LiveStream.is_live == True,
                     LiveStream.host_id.not_in(_blocked_users),
                 )
             )
@@ -157,27 +162,25 @@ class StoryService:
             g["live_stream"] = stream
             # Canlı yayın başlangıcını da latest_at hesabına kat
             stream_start = stream.started_at
-            if g["latest_at"] is None or (
-                stream_start is not None and stream_start > g["latest_at"]
-            ):
+            if g["latest_at"] is None or (stream_start is not None and stream_start > g["latest_at"]):
                 g["latest_at"] = stream_start
 
         # Grupları latest_activity_at DESC sırala
         sorted_groups = sorted(
             [g for g in groups.values() if g["user"] is not None],
-            key=lambda g: g["latest_at"] or datetime.min.replace(tzinfo=timezone.utc),
+            key=lambda g: g["latest_at"] or datetime.min.replace(tzinfo=UTC),
             reverse=True,
         )
 
         # ── Batch likes (video hikayeler için) ───────────────────────────────
         all_story_ids = [s.id for g in sorted_groups for s in g["video_stories"]]
-        like_counts, liked_set = await LikeService.batch_story_likes(
-            self.db, all_story_ids, current_user_id
-        )
+        like_counts, liked_set = await LikeService.batch_story_likes(self.db, all_story_ids, current_user_id)
 
         # ── Batch view counts (yalnızca kendi hikayeler için) ─────────────────
         my_story_ids = [
-            s.id for g in sorted_groups for s in g["video_stories"]
+            s.id
+            for g in sorted_groups
+            for s in g["video_stories"]
             if g["user"] is not None and g["user"].id == current_user_id
         ]
         view_counts: dict[int, int] = {}
@@ -193,10 +196,10 @@ class StoryService:
                 logger.warning("[STORY] View count batch başarısız | %s", exc)
 
         # ── Response inşası ───────────────────────────────────────────────────
-        response: List[UserStoryGroupResponse] = []
+        response: list[UserStoryGroupResponse] = []
         for g in sorted_groups:
             user_obj: User = g["user"]
-            items: List[StoryItemOut] = []
+            items: list[StoryItemOut] = []
 
             # 1. Video hikayeleri (created_at ASC — sorgu sırası korundu)
             for story in g["video_stories"]:
@@ -231,8 +234,7 @@ class StoryService:
                 UserStoryGroupResponse(
                     user=StoryAuthorOut.model_validate(user_obj),
                     items=items,
-                    latest_activity_at=g["latest_at"]
-                    or datetime.min.replace(tzinfo=timezone.utc),
+                    latest_activity_at=g["latest_at"] or datetime.min.replace(tzinfo=UTC),
                 )
             )
 
@@ -278,6 +280,7 @@ class StoryService:
             raise BadRequestException(code="INVALID_MEDIA_FORMAT")
 
         import tempfile
+
         from app.services import storage_service as storage
 
         filename = f"{uuid.uuid4().hex}{ext}"
@@ -292,12 +295,14 @@ class StoryService:
             except Exception as exc:
                 logger.error(
                     "[STORY UPLOAD] MinIO yükleme başarısız | user_id=%s | %s",
-                    user_id, exc, exc_info=True,
+                    user_id,
+                    exc,
+                    exc_info=True,
                 )
                 capture_exception(exc)
                 raise DatabaseException(code="STORY_LOAD_FAILED")
 
-        expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+        expires_at = datetime.now(UTC) + timedelta(hours=24)
         # Görseller hemen hazır; videolar ARQ işleyene kadar 'processing' olarak kalır
         initial_status = "ready" if is_image else "processing"
 
@@ -317,14 +322,19 @@ class StoryService:
             await storage.delete_object(minio_key)
             logger.error(
                 "[STORY UPLOAD] DB kaydı oluşturulamadı | user_id=%s | %s",
-                user_id, exc, exc_info=True,
+                user_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException("Hikaye kaydedilemedi")
 
         logger.info(
             "[STORY UPLOAD] Kabul edildi | story_id=%d | user_id=%s | status=%s | key=%s",
-            story.id, user_id, initial_status, minio_key,
+            story.id,
+            user_id,
+            initial_status,
+            minio_key,
         )
         return story
 
@@ -346,7 +356,9 @@ class StoryService:
         except Exception as exc:
             logger.error(
                 "[STORY] Kendi hikayeler getirilemedi | user_id=%s | %s",
-                user_id, exc, exc_info=True,
+                user_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="STORY_LOAD_FAILED")
@@ -380,7 +392,8 @@ class StoryService:
         ]
         logger.info(
             "[STORY] Kendi hikayeler listelendi | user_id=%s | adet=%d",
-            user_id, len(items),
+            user_id,
+            len(items),
         )
         return MyStoriesResponse(items=items, total=len(items))
 
@@ -394,14 +407,14 @@ class StoryService:
         """
         # Hikayenin var olup olmadığını ve sahibini kontrol et
         try:
-            result = await self.db.execute(
-                select(Story.user_id).where(Story.id == story_id)
-            )
+            result = await self.db.execute(select(Story.user_id).where(Story.id == story_id))
             row = result.scalar_one_or_none()
         except Exception as exc:
             logger.error(
                 "[STORY VIEW] Hikaye sorgulanamadı | story_id=%s | %s",
-                story_id, exc, exc_info=True,
+                story_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="STORY_VIEW_FAILED")
@@ -427,21 +440,28 @@ class StoryService:
         except Exception as exc:
             logger.error(
                 "[STORY VIEW] Kayıt oluşturulamadı | story_id=%s | viewer_id=%s | %s",
-                story_id, viewer_id, exc, exc_info=True,
+                story_id,
+                viewer_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="STORY_VIEW_FAILED")
 
         logger.info(
             "[STORY VIEW] Kaydedildi | story_id=%s | viewer_id=%s",
-            story_id, viewer_id,
+            story_id,
+            viewer_id,
         )
 
     # ── Hikaye görüntüleyenler listesi ────────────────────────────────────────
 
     async def get_story_viewers(
-        self, story_id: int, owner_id: int,
-        limit: int = 50, offset: int = 0,
+        self,
+        story_id: int,
+        owner_id: int,
+        limit: int = 50,
+        offset: int = 0,
     ) -> StoryViewersResponse:
         """
         Belirtilen hikayeyi kimler gördü? Yalnızca hikaye sahibi görebilir.
@@ -450,14 +470,14 @@ class StoryService:
         """
         # Sahiplik kontrolü
         try:
-            result = await self.db.execute(
-                select(Story.user_id).where(Story.id == story_id)
-            )
+            result = await self.db.execute(select(Story.user_id).where(Story.id == story_id))
             row = result.scalar_one_or_none()
         except Exception as exc:
             logger.error(
                 "[STORY VIEWERS] Hikaye sorgulanamadı | story_id=%s | %s",
-                story_id, exc, exc_info=True,
+                story_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="STORY_LOAD_FAILED")
@@ -470,14 +490,14 @@ class StoryService:
 
         # Toplam görüntülenme sayısı (sayfalama için)
         try:
-            count_result = await self.db.execute(
-                select(func.count()).where(StoryView.story_id == story_id)
-            )
+            count_result = await self.db.execute(select(func.count()).where(StoryView.story_id == story_id))
             total = count_result.scalar_one()
         except Exception as exc:
             logger.error(
                 "[STORY VIEWERS] Sayım getirilemedi | story_id=%s | %s",
-                story_id, exc, exc_info=True,
+                story_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="STORY_LOAD_FAILED")
@@ -503,7 +523,9 @@ class StoryService:
         except Exception as exc:
             logger.error(
                 "[STORY VIEWERS] Görüntüleyenler getirilemedi | story_id=%s | %s",
-                story_id, exc, exc_info=True,
+                story_id,
+                exc,
+                exc_info=True,
             )
             capture_exception(exc)
             raise DatabaseException(code="STORY_LOAD_FAILED")
@@ -520,7 +542,11 @@ class StoryService:
         ]
         logger.info(
             "[STORY VIEWERS] Listelendi | story_id=%s | owner_id=%s | offset=%d | adet=%d | total=%d",
-            story_id, owner_id, offset, len(viewers), total,
+            story_id,
+            owner_id,
+            offset,
+            len(viewers),
+            total,
         )
         return StoryViewersResponse(story_id=story_id, viewers=viewers, total=total)
 
@@ -615,10 +641,7 @@ class StoryService:
         try:
             # Atomik DELETE — story_views ve StoryLike DB CASCADE ile silinir
             result = await db.execute(
-                text(
-                    "DELETE FROM stories WHERE expires_at < NOW() "
-                    "RETURNING id, video_path, thumbnail_url"
-                )
+                text("DELETE FROM stories WHERE expires_at < NOW() RETURNING id, video_path, thumbnail_url")
             )
             rows = result.fetchall()
         except Exception as exc:
@@ -672,6 +695,8 @@ class StoryService:
 
         logger.info(
             "[STORY CLEANUP] DB fazı tamamlandı | silinen=%d | minio_key=%d | disk=%d",
-            len(rows), len(minio_keys), len(disk_paths),
+            len(rows),
+            len(minio_keys),
+            len(disk_paths),
         )
         return len(rows), minio_keys

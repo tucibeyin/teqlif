@@ -1,6 +1,7 @@
 import logging
 import os
 from logging.handlers import TimedRotatingFileHandler
+
 from pythonjsonlogger import jsonlogger
 
 LOGS_DIR = os.path.join(os.path.dirname(__file__), "..", "logs")
@@ -9,6 +10,7 @@ LOGS_DIR = os.path.join(os.path.dirname(__file__), "..", "logs")
 _JSON_FIELDS = "%(asctime)s %(levelname)s %(name)s %(user_id)s %(message)s"
 
 from app.core.log_context import user_id_var
+
 
 class UserIdFilter(logging.Filter):
     def filter(self, record):
@@ -25,12 +27,14 @@ def _make_json_handler(path: str, level: int) -> TimedRotatingFileHandler:
         encoding="utf-8",
     )
     handler.setLevel(level)
-    handler.setFormatter(jsonlogger.JsonFormatter(
-        _JSON_FIELDS,
-        datefmt="%Y-%m-%dT%H:%M:%SZ",
-        rename_fields={"asctime": "timestamp", "levelname": "level", "name": "logger"},
-        json_ensure_ascii=False,
-    ))
+    handler.setFormatter(
+        jsonlogger.JsonFormatter(
+            _JSON_FIELDS,
+            datefmt="%Y-%m-%dT%H:%M:%SZ",
+            rename_fields={"asctime": "timestamp", "levelname": "level", "name": "logger"},
+            json_ensure_ascii=False,
+        )
+    )
     handler.addFilter(UserIdFilter())
     return handler
 

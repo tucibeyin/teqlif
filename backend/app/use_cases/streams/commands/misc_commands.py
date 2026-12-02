@@ -1,17 +1,19 @@
 from fastapi import UploadFile
 from sqlalchemy import select, text
-from app.core.uow import AbstractUnitOfWork
-from app.core.exceptions import NotFoundException, ForbiddenException, BadRequestException, DatabaseException
-from app.models.stream import LiveStream
-from app.models.enums import StreamStatus
-from app.models.user import User
-from app.core.logger import get_logger, capture_exception
-from app.use_cases.streams.stream_utils import delete_livekit_room
-from app.use_cases.chat.chat_utils import publish_chat
-from app.constants import ws_types as WS
+
 from app.config import settings
+from app.constants import ws_types as WS
+from app.core.exceptions import BadRequestException, DatabaseException, ForbiddenException, NotFoundException
+from app.core.logger import capture_exception, get_logger
+from app.core.uow import AbstractUnitOfWork
+from app.models.enums import StreamStatus
+from app.models.stream import LiveStream
+from app.models.user import User
+from app.use_cases.chat.chat_utils import publish_chat
+from app.use_cases.streams.stream_utils import delete_livekit_room
 
 logger = get_logger(__name__)
+
 
 class EndStreamCommand:
     def __init__(self, uow: AbstractUnitOfWork):
@@ -44,12 +46,14 @@ class EndStreamCommand:
                 pass
 
             from app.use_cases.streams.stream_finalizer import finalize_stream
+
             await finalize_stream(stream, self.uow.session)
 
         # Commit sonrası: MinIO'dan highlight videolarını sil
         for url in highlight_video_urls:
             try:
                 from app.services import storage_service as storage
+
                 await storage.delete_object(url)
                 logger.info("[EndStream] MinIO highlight silindi | url=%s", url)
             except Exception as exc:
@@ -57,12 +61,14 @@ class EndStreamCommand:
 
         return {"message": "Yayın sonlandırıldı"}
 
+
 class UpdateThumbnailCommand:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
     async def execute(self, stream_id: int, user: User, file: UploadFile) -> dict:
         from app.utils.media_processor import detect_image_type as _detect_image_type
+
         async with self.uow:
             stream = await self.uow.session.scalar(select(LiveStream).where(LiveStream.id == stream_id))
             if not stream:
@@ -81,7 +87,9 @@ class UpdateThumbnailCommand:
                 raise BadRequestException(code="INVALID_IMAGE_FORMAT")
 
             import uuid
+
             from app.services import storage_service as storage
+
             _CONTENT_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
             filename = f"thumb_{uuid.uuid4().hex}.{ext}"
             thumbnail_url = await storage.upload_bytes(filename, data, _CONTENT_TYPES[ext])
@@ -90,8 +98,10 @@ class UpdateThumbnailCommand:
 
         try:
             from app.core.ws_manager import ws_manager
+
             await ws_manager.publish(
-                "chat_broadcast", "global",
+                "chat_broadcast",
+                "global",
                 {"type": WS.STREAM_THUMBNAIL_UPDATED, "stream_id": stream_id, "thumbnail_url": thumbnail_url},
             )
         except Exception:

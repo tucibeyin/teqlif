@@ -28,9 +28,11 @@ Stampede-safe erişim (yeni API):
         ttl=60,
     )
 """
+
 from __future__ import annotations
 
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from app.infrastructure.adapters.redis_cache_service import RedisCacheService
 
@@ -126,6 +128,4 @@ async def cache_get_or_compute(
     Cache hit → veriyi döner.  Miss → distributed lock → compute_fn()
     çalıştırır → cache'e yazar.
     """
-    return await _cache.get_or_compute(
-        namespace, params, compute_fn, ttl=ttl, prefix_key=prefix_key
-    )
+    return await _cache.get_or_compute(namespace, params, compute_fn, ttl=ttl, prefix_key=prefix_key)

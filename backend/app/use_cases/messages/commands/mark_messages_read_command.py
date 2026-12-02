@@ -1,4 +1,5 @@
 from sqlalchemy import update
+
 from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
 from app.services.dm_broadcast import broadcast_dm

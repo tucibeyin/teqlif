@@ -8,9 +8,10 @@
 
 store_subscription_id NULL ise needs_restore=True döner — Flutter "Restore Purchases" gösterir.
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logger import get_logger
 from app.services.store.apple_server_api import get_subscription_status
 from app.services.subscription.tier import (
-    tier_from_product, plan_type_from_product, has_subscription,
+    has_subscription,
+    plan_type_from_product,
+    tier_from_product,
 )
 
 logger = get_logger(__name__)
@@ -71,7 +74,8 @@ class ReconcileSubscriptionCommand:
         if not apple_status.is_active:
             logger.info(
                 "[SubReconcile] Apple aktif değil (status=%s), reconcile atlandı | user=%s",
-                apple_status.status, user_id,
+                apple_status.status,
+                user_id,
             )
             return {
                 "changed": False,
@@ -84,7 +88,8 @@ class ReconcileSubscriptionCommand:
         if not apple_plan or not apple_tier:
             logger.warning(
                 "[SubReconcile] Bilinmeyen Apple productId | user=%s product=%s",
-                user_id, apple_status.product_id,
+                user_id,
+                apple_status.product_id,
             )
             return {"changed": False, "plan_type": plan_type}
 
@@ -92,11 +97,11 @@ class ReconcileSubscriptionCommand:
         expires_changed = (
             apple_status.expires_at is not None
             and sub_expires_at is not None
-            and abs((apple_status.expires_at - sub_expires_at.astimezone(timezone.utc)).total_seconds()) > 60
+            and abs((apple_status.expires_at - sub_expires_at.astimezone(UTC)).total_seconds()) > 60
         ) or (apple_status.expires_at is not None and sub_expires_at is None)
 
-        plan_changed  = apple_plan != plan_type
-        tier_changed  = apple_tier != user_type
+        plan_changed = apple_plan != plan_type
+        tier_changed = apple_tier != user_type
 
         if not plan_changed and not tier_changed and not expires_changed:
             return {
@@ -107,10 +112,7 @@ class ReconcileSubscriptionCommand:
 
         # Güncelle
         await self._session.execute(
-            text(
-                "UPDATE users SET user_type = :tier, plan_type = :plan, sub_expires_at = :exp "
-                "WHERE id = :uid"
-            ),
+            text("UPDATE users SET user_type = :tier, plan_type = :plan, sub_expires_at = :exp WHERE id = :uid"),
             {
                 "tier": apple_tier,
                 "plan": apple_plan,
@@ -121,7 +123,11 @@ class ReconcileSubscriptionCommand:
 
         logger.info(
             "[SubReconcile] Güncellendi | user=%s tier=%s→%s plan=%s→%s expires=%s",
-            user_id, user_type, apple_tier, plan_type, apple_plan,
+            user_id,
+            user_type,
+            apple_tier,
+            plan_type,
+            apple_plan,
             apple_status.expires_at.isoformat() if apple_status.expires_at else "?",
         )
 

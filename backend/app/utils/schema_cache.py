@@ -13,6 +13,7 @@ Mekanizma:
 
 Bkz: documents/architectural_decisions.md — ADR #9
 """
+
 import logging
 from typing import Optional
 
@@ -50,18 +51,19 @@ async def init_schema_version() -> None:
     except Exception as exc:
         logger.warning(
             "[schema_cache] Redis'e bağlanılamadı, v%s ile devam: %s",
-            _cached_version, exc,
+            _cached_version,
+            exc,
         )
 
 
 def static_schema_key_builder(
     func,
-    namespace: Optional[str] = "",
+    namespace: str | None = "",
     *,
-    request: Optional[Request] = None,
-    response: Optional[Response] = None,
-    args: Optional[tuple] = (),
-    kwargs: Optional[dict] = None,
+    request: Request | None = None,
+    response: Response | None = None,
+    args: tuple | None = (),
+    kwargs: dict | None = None,
 ) -> str:
     """
     Schema-driven statik endpoint'ler için versiyon-isimli cache key üretici.

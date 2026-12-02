@@ -7,22 +7,29 @@ Her endpoint sadece:
 
 İş mantığı tamamen use_cases/direct_sales/commands/direct_sale_commands.py içindedir.
 """
-from fastapi import APIRouter, Depends, Request
+
 from typing import List, Union
 
-from app.database import get_uow, get_db
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.idempotency import idempotency_key, store_idempotency_result
+from app.core.rate_limit import get_user_id_or_ip, limiter
 from app.core.uow import SqlAlchemyUnitOfWork
+from app.database import get_db, get_uow
 from app.models.user import User
 from app.schemas.direct_sale import (
-    DirectSaleStartIn, DirectSaleCancelIn, DirectSalePurchaseIn,
-    DirectSaleStateOut, DirectSaleSummaryOut, DirectSaleOrderOut,
-    SellerSummaryOut, BuyerSummaryOut,
+    BuyerSummaryOut,
+    DirectSaleCancelIn,
+    DirectSaleOrderOut,
+    DirectSalePurchaseIn,
+    DirectSaleStartIn,
+    DirectSaleStateOut,
+    DirectSaleSummaryOut,
+    SellerSummaryOut,
 )
-from app.utils.auth import get_current_user
-from app.core.rate_limit import limiter, get_user_id_or_ip
-from app.core.idempotency import idempotency_key, store_idempotency_result
 from app.use_cases.direct_sales.commands import direct_sale_commands as cmd
-from sqlalchemy.ext.asyncio import AsyncSession
+from app.utils.auth import get_current_user
 
 router = APIRouter(prefix="/api/direct-sales", tags=["direct-sales"])
 
@@ -37,6 +44,7 @@ async def get_sale_state(stream_id: int):
 
 
 # ── Host komutları ────────────────────────────────────────────────────────────
+
 
 @router.post("/{stream_id}/start")
 @limiter.limit("10/minute", key_func=get_user_id_or_ip)
@@ -93,6 +101,7 @@ async def cancel_sale(
 
 # ── Satın alma ────────────────────────────────────────────────────────────────
 
+
 @router.post("/{sale_id}/purchase")
 @limiter.limit("10/minute", key_func=get_user_id_or_ip)
 async def purchase_sale(
@@ -110,6 +119,7 @@ async def purchase_sale(
 
 # ── Özet ve siparişler ────────────────────────────────────────────────────────
 
+
 @router.get("/{sale_id}/summary", response_model=Union[SellerSummaryOut, BuyerSummaryOut])
 async def get_sale_summary(
     sale_id: int,
@@ -119,7 +129,7 @@ async def get_sale_summary(
     return await cmd.get_sale_summary(sale_id, current_user, db)
 
 
-@router.get("/{sale_id}/orders", response_model=List[DirectSaleOrderOut])
+@router.get("/{sale_id}/orders", response_model=list[DirectSaleOrderOut])
 async def get_sale_orders(
     sale_id: int,
     db: AsyncSession = Depends(get_db),

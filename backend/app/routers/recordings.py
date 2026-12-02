@@ -3,8 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.user import User
-from app.utils.auth import get_current_user
 from app.use_cases.streams.queries.get_my_recordings import GetMyRecordingsQuery
+from app.utils.auth import get_current_user
 
 router = APIRouter(prefix="/api/recordings", tags=["recordings"])
 

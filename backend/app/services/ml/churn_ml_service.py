@@ -22,6 +22,7 @@ Eğitim frekansı: ARQ cron, her Pazartesi 05:00
 Label: kullanıcı mevcut pencerede aktif, ama 14 gün sonrasında hiç etkinlik yok → churn=1
 (Gerçek label hesaplaması: son 30+14 gün penceresi — önceki 30 gün aktif, son 14 gün sessiz)
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -33,7 +34,7 @@ from typing import TYPE_CHECKING
 
 logger = logging.getLogger(__name__)
 
-_MODEL_DIR  = Path("/var/www/teqlif.com/models")
+_MODEL_DIR = Path("/var/www/teqlif.com/models")
 _MODEL_PATH = _MODEL_DIR / "churn_model.pkl"
 _MIN_SAMPLES = 200  # Bu kadar örnek yoksa eğitimi atla
 
@@ -123,6 +124,7 @@ async def train_churn_model() -> bool:
     Döner True → model kaydedildi, False → yetersiz veri.
     """
     import asyncio
+
     X, y = await _fetch_features()
 
     if len(X) < _MIN_SAMPLES:
@@ -136,20 +138,18 @@ async def train_churn_model() -> bool:
 
 def _train_sync(X: list[list[float]], y: list[int]) -> None:
     """CPU-yoğun eğitim — executor'da çalışır."""
+    import numpy as np
     from sklearn.ensemble import GradientBoostingClassifier
     from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import StandardScaler
-    import numpy as np
 
     X_arr = np.array(X, dtype=np.float32)
     y_arr = np.array(y, dtype=np.int32)
 
-    X_tr, X_val, y_tr, y_val = train_test_split(
-        X_arr, y_arr, test_size=0.15, random_state=42, stratify=y_arr
-    )
+    X_tr, X_val, y_tr, y_val = train_test_split(X_arr, y_arr, test_size=0.15, random_state=42, stratify=y_arr)
 
     scaler = StandardScaler()
-    X_tr  = scaler.fit_transform(X_tr)
+    X_tr = scaler.fit_transform(X_tr)
     X_val = scaler.transform(X_val)
 
     clf = GradientBoostingClassifier(
@@ -228,14 +228,14 @@ def predict_churn_risk(user_features: list[list[float]]) -> list[float]:
         return []
 
     try:
-        from sklearn.exceptions import NotFittedError
         import numpy as np
+        from sklearn.exceptions import NotFittedError
 
         with open(path, "rb") as f:
             bundle = pickle.load(f)
 
         scaler = bundle["scaler"]
-        clf    = bundle["clf"]
+        clf = bundle["clf"]
         X = scaler.transform(np.array(user_features, dtype=np.float32))
         probs = clf.predict_proba(X)[:, 1]  # sınıf=1 (churn) olasılığı
         return probs.tolist()

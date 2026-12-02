@@ -1,24 +1,31 @@
-from sqlalchemy import select, or_, and_
+from sqlalchemy import and_, or_, select
 
+from app.core.exceptions import BadRequestException, DatabaseException, ForbiddenException, NotFoundException
+from app.core.logger import capture_exception, get_logger
 from app.core.uow import AbstractUnitOfWork
-from app.core.logger import get_logger, capture_exception
-from app.core.exceptions import NotFoundException, BadRequestException, DatabaseException, ForbiddenException
-from app.models.listing import Listing
-from app.models.enums import ListingStatus
-from app.models.listing_offer import ListingOffer
 from app.models.block import UserBlock
+from app.models.enums import ListingStatus
+from app.models.listing import Listing
+from app.models.listing_offer import ListingOffer
 from app.models.user import User
 
 logger = get_logger(__name__)
 
+
 class CreateListingOfferCommand:
     """CQRS Command: Kullanıcı bir ilana teklif verir."""
+
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
     async def execute(self, listing_id: int, current_user: User, amount: float) -> dict:
-        logger.info("[CreateListingOfferCommand] Başlatıldı | listing_id=%s user_id=%s amount=%s", listing_id, current_user.id, amount)
-        
+        logger.info(
+            "[CreateListingOfferCommand] Başlatıldı | listing_id=%s user_id=%s amount=%s",
+            listing_id,
+            current_user.id,
+            amount,
+        )
+
         async with self.uow:
             result = await self.uow.session.execute(
                 select(Listing).where(Listing.id == listing_id, Listing.status != ListingStatus.DELETED)
@@ -31,12 +38,14 @@ class CreateListingOfferCommand:
                 raise ForbiddenException(code="SELF_BID_FORBIDDEN")
 
             block = await self.uow.session.scalar(
-                select(UserBlock).where(
+                select(UserBlock)
+                .where(
                     or_(
                         and_(UserBlock.blocker_id == current_user.id, UserBlock.blocked_id == listing.user_id),
                         and_(UserBlock.blocker_id == listing.user_id, UserBlock.blocked_id == current_user.id),
                     )
-                ).limit(1)
+                )
+                .limit(1)
             )
             if block:
                 raise ForbiddenException(code="OFFER_FORBIDDEN")
@@ -51,13 +60,16 @@ class CreateListingOfferCommand:
 
         logger.info(
             "[CreateListingOfferCommand] Teklif verildi | listing_id=%s user_id=%s amount=%s",
-            listing_id, current_user.id, amount,
+            listing_id,
+            current_user.id,
+            amount,
         )
 
         # Satıcıya bildirim + WS sinyali (commit sonrası)
         try:
-            from app.services.notification_service import push_notification
             from app.core.ws_manager import ws_manager
+            from app.services.notification_service import push_notification
+
             await push_notification(
                 user_id=listing.user_id,
                 notif={
@@ -73,7 +85,12 @@ class CreateListingOfferCommand:
             await ws_manager.publish(
                 "dm_broadcast",
                 f"dm:{listing.user_id}",
-                {"type": "new_listing_offer", "listing_id": listing_id, "amount": amount, "buyer": current_user.username},
+                {
+                    "type": "new_listing_offer",
+                    "listing_id": listing_id,
+                    "amount": amount,
+                    "buyer": current_user.username,
+                },
             )
         except Exception as _ne:
             logger.warning("[CreateListingOfferCommand] Bildirim gönderilemedi: %s", _ne)

@@ -28,6 +28,7 @@ Frontend (Flutter/iOS/Android):
 
 import httpx
 from fastapi import Header
+
 from app.core.exceptions import ForbiddenException
 from app.core.logger import get_logger
 
@@ -48,6 +49,7 @@ def _get_captcha_config() -> tuple[bool, str, str | None]:
     """
     try:
         from app.config import settings
+
         enabled = getattr(settings, "captcha_enabled", False)
         provider = getattr(settings, "captcha_provider", "turnstile")
         secret = getattr(settings, "captcha_secret_key", None)
@@ -79,14 +81,16 @@ async def verify_captcha_token(
     # Token yoksa her zaman reddet (mock mod dahil)
     if not x_captcha_token:
         logger.warning(
-            "[CAPTCHA] Token eksik | captcha_enabled=%s", captcha_enabled,
+            "[CAPTCHA] Token eksik | captcha_enabled=%s",
+            captcha_enabled,
         )
         raise ForbiddenException(code="CAPTCHA_MISSING")
 
     # Token mevcut — kısa özet logla (debug)
     logger.debug(
         "[CAPTCHA] Token alındı | ilk_10=%s... | uzunluk=%d",
-        x_captcha_token[:10], len(x_captcha_token),
+        x_captcha_token[:10],
+        len(x_captcha_token),
     )
 
     # Mock mod — token varlığı yeterli, API çağrısı yok
@@ -117,7 +121,8 @@ async def verify_captcha_token(
             error_codes = result.get("error-codes", [])
             logger.warning(
                 "[CAPTCHA] Doğrulama başarısız | provider=%s | error_codes=%s",
-                provider, error_codes,
+                provider,
+                error_codes,
             )
             raise ForbiddenException(code="CAPTCHA_FAILED")
 
@@ -129,5 +134,7 @@ async def verify_captcha_token(
         # Dış servis hatası → fail-open: captcha servisi çöktüğünde işlemler durmamalı
         logger.error(
             "[CAPTCHA] Doğrulama servisi hatası — fail-open | provider=%s | %s",
-            provider, exc, exc_info=True,
+            provider,
+            exc,
+            exc_info=True,
         )

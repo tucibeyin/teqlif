@@ -15,17 +15,18 @@ Hata Yönetimi:
     İş kuralları → BadRequest / Forbidden / NotFound (HTTP exception)
     LiveKit hataları → logger.warning (non-critical, işlem yine de tamamlanır)
 """
+
 import json
 
 import aiohttp
-from livekit.api.room_service import RoomService, RoomParticipantIdentity
-from sqlalchemy.ext.asyncio import AsyncSession
+from livekit.api.room_service import RoomParticipantIdentity, RoomService
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.exceptions import NotFoundException, ForbiddenException
-from app.core.logger import get_logger
 from app.constants import ws_types as WS
+from app.core.exceptions import ForbiddenException, NotFoundException
+from app.core.logger import get_logger
 from app.models.stream import LiveStream
 from app.models.user import User
 from app.utils.redis_client import get_redis
@@ -62,13 +63,16 @@ async def publish_mod_event(
     extra kwargs payload'a düz olarak eklenir (örn: username=, promoted_by=).
     """
     from app.core.stream_listener import STREAM_MAXLEN
+
     redis = await get_redis()
-    data = json.dumps({
-        "_stream_id": stream_id,
-        "type": event_type,
-        "user_id": target_user_id,
-        **extra,
-    })
+    data = json.dumps(
+        {
+            "_stream_id": stream_id,
+            "type": event_type,
+            "user_id": target_user_id,
+            **extra,
+        }
+    )
     await redis.xadd(MOD_CHANNEL, {"data": data}, maxlen=STREAM_MAXLEN, approximate=True)
 
 
@@ -78,12 +82,15 @@ async def remove_from_livekit(room_name: str, user_id: int, livekit_url: str | N
     try:
         logger.info(
             "[MOD] LiveKit katılımcı çıkarılıyor | room=%s user_id=%s identity=%s",
-            room_name, user_id, str(user_id),
+            room_name,
+            user_id,
+            str(user_id),
         )
         if livekit_url:
             api_url = livekit_url
         else:
-            from app.services.edge_orchestrator import orchestrator, ServiceType
+            from app.services.edge_orchestrator import ServiceType, orchestrator
+
             node = await orchestrator.allocate_node(ServiceType.MEDIA)
             api_url = node["livekit_url"]
         async with aiohttp.ClientSession() as session:
@@ -96,7 +103,9 @@ async def remove_from_livekit(room_name: str, user_id: int, livekit_url: str | N
     except Exception as exc:
         logger.warning(
             "[MOD] LiveKit katılımcı çıkarılamadı | room=%s user_id=%s | %s",
-            room_name, user_id, exc,
+            room_name,
+            user_id,
+            exc,
         )
 
 
@@ -128,9 +137,7 @@ class ModerationService:
         host_only=True  → sadece yayın sahibi geçebilir (promote/demote gibi kritik işlemler).
         host_only=False → host VEYA Redis mods set'indeki co-host geçebilir.
         """
-        stream_res = await self.db.execute(
-            select(LiveStream).where(LiveStream.id == stream_id)
-        )
+        stream_res = await self.db.execute(select(LiveStream).where(LiveStream.id == stream_id))
         stream = stream_res.scalar_one_or_none()
         if not stream or not stream.is_live:
             raise NotFoundException(code="STREAM_NOT_FOUND")
@@ -174,7 +181,9 @@ class ModerationService:
         await publish_mod_event(stream_id, WS.MUTED, user_id, reason=reason, source="system")
         logger.warning(
             "[MOD] SYSTEM_MUTE | stream_id=%s user_id=%s reason=%s",
-            stream_id, user_id, reason,
+            stream_id,
+            user_id,
+            reason,
         )
 
     # ── Sustur ───────────────────────────────────────────────────────────────
@@ -188,7 +197,9 @@ class ModerationService:
         await publish_mod_event(stream_id, WS.MUTED, target.id)
         logger.info(
             "[MOD] MUTE | stream_id=%s by=%s target=%s",
-            stream_id, current_user.username, target.username,
+            stream_id,
+            current_user.username,
+            target.username,
         )
         return {"message": f"@{target.username} susturuldu"}
 
@@ -204,7 +215,9 @@ class ModerationService:
         await publish_mod_event(stream_id, WS.UNMUTED, target.id)
         logger.info(
             "[MOD] UNMUTE | stream_id=%s by=%s target=%s",
-            stream_id, current_user.username, target.username,
+            stream_id,
+            current_user.username,
+            target.username,
         )
         return {"message": f"@{target.username} susturma kaldırıldı"}
 
@@ -221,16 +234,16 @@ class ModerationService:
         await remove_from_livekit(stream.room_name, target.id, stream.livekit_url)
         logger.info(
             "[MOD] KICK | stream_id=%s by=%s target=%s",
-            stream_id, current_user.username, target.username,
+            stream_id,
+            current_user.username,
+            target.username,
         )
         return {"message": f"@{target.username} yayından atıldı"}
 
     # ── Moderatör Ata ─────────────────────────────────────────────────────────
     async def promote(self, stream_id: int, username: str, current_user: User) -> dict:
         """İzleyiciyi Co-Host (moderatör) olarak atar. Sadece host çağırabilir."""
-        _, target = await self._resolve_actors(
-            stream_id, username, current_user, host_only=True
-        )
+        _, target = await self._resolve_actors(stream_id, username, current_user, host_only=True)
 
         redis = await get_redis()
         await redis.sadd(mod_key(stream_id), str(target.id))
@@ -245,16 +258,16 @@ class ModerationService:
         )
         logger.info(
             "[MOD] PROMOTE | stream_id=%s by=%s target=%s",
-            stream_id, current_user.username, target.username,
+            stream_id,
+            current_user.username,
+            target.username,
         )
         return {"message": f"@{target.username} moderatör yapıldı"}
 
     # ── Moderatörlüğü Geri Al ────────────────────────────────────────────────
     async def demote(self, stream_id: int, username: str, current_user: User) -> dict:
         """Kullanıcının moderatörlüğünü geri alır. Sadece host çağırabilir."""
-        _, target = await self._resolve_actors(
-            stream_id, username, current_user, host_only=True
-        )
+        _, target = await self._resolve_actors(stream_id, username, current_user, host_only=True)
 
         redis = await get_redis()
         await redis.srem(mod_key(stream_id), str(target.id))
@@ -268,7 +281,9 @@ class ModerationService:
         )
         logger.info(
             "[MOD] DEMOTE | stream_id=%s by=%s target=%s",
-            stream_id, current_user.username, target.username,
+            stream_id,
+            current_user.username,
+            target.username,
         )
         return {"message": f"@{target.username} moderatörlükten alındı"}
 
@@ -278,7 +293,7 @@ class ModerationService:
         stream_res = await self.db.execute(
             select(LiveStream).where(
                 LiveStream.id == stream_id,
-                LiveStream.is_live == True,  # noqa: E712
+                LiveStream.is_live == True,
             )
         )
         if not stream_res.scalar_one_or_none():
@@ -291,9 +306,7 @@ class ModerationService:
     # ── Moderasyon Durumu ────────────────────────────────────────────────────
     async def get_status(self, stream_id: int, current_user: User) -> dict:
         """Host için mevcut mute/kick/mods listelerini döndürür."""
-        stream_res = await self.db.execute(
-            select(LiveStream).where(LiveStream.id == stream_id)
-        )
+        stream_res = await self.db.execute(select(LiveStream).where(LiveStream.id == stream_id))
         stream = stream_res.scalar_one_or_none()
         if not stream:
             raise NotFoundException(code="STREAM_NOT_FOUND")
