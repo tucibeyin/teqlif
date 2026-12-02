@@ -4,6 +4,7 @@ import '../config/app_colors.dart';
 import '../config/theme.dart';
 import '../services/localization_service.dart';
 import '../ui_library/components/overlays/teq_snackbar.dart';
+import '../repositories/search_alert_repository.dart';
 import 'viewmodels/notification_settings_view_model.dart';
 import 'viewmodels/search_alert_settings_view_model.dart';
 

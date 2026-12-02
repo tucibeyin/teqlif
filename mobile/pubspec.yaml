@@ -13,7 +13,7 @@ dependencies:
   http: ^1.2.0
   shared_preferences: ^2.3.0
   flutter_secure_storage: ^9.2.4
-  livekit_client: ^2.3.0
+  livekit_client: ^2.14.0
   flutter_webrtc: ^1.2.1
   http_parser: ^4.1.2
   flutter_native_splash: ^2.4.5
@@ -36,7 +36,7 @@ dependencies:
   sentry: ^9.14.0
   flutter_riverpod: ^2.4.9
   confetti: ^0.7.0
-  connectivity_plus: ^6.1.4
+  connectivity_plus: ^7.3.1
   cached_network_image: ^3.3.1
   shimmer: ^3.0.0
   cloudflare_turnstile: ^3.7.1
@@ -52,7 +52,7 @@ dependencies:
   in_app_update: ^4.2.3
   audio_service: ^0.18.18
   audio_session: ^0.2.3
-  font_awesome_flutter: ^10.8.0
+  font_awesome_flutter: ^11.0.0
   record: ^6.0.0
   audioplayers: ^6.1.0
   file_picker: ^8.3.6
