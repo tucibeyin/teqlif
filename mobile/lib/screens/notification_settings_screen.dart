@@ -29,16 +29,6 @@ class NotificationSettingsScreen extends ConsumerWidget {
       loc.t("notifSettingsAuctionWonDesc"),
       Icons.emoji_events_outlined,
     ),
-    'stream_started': (
-      loc.t("notifSettingsStreamStartedTitle"),
-      loc.t("notifSettingsStreamStartedDesc"),
-      Icons.live_tv_outlined,
-    ),
-    'new_listing': (
-      loc.t("notifSettingsNewListingTitle"),
-      loc.t("notifSettingsNewListingDesc"),
-      Icons.storefront_outlined,
-    ),
     'new_bid': (
       loc.t("notifSettingsNewBidTitle"),
       loc.t("notifSettingsNewBidDesc"),
@@ -49,6 +39,21 @@ class NotificationSettingsScreen extends ConsumerWidget {
       loc.t("notifSettingsOutbidDesc"),
       Icons.trending_up_outlined,
     ),
+    'stream_started': (
+      loc.t("notifSettingsStreamStartedTitle"),
+      loc.t("notifSettingsStreamStartedDesc"),
+      Icons.live_tv_outlined,
+    ),
+    'new_listing': (
+      loc.t("notifSettingsNewListingTitle"),
+      loc.t("notifSettingsNewListingDesc"),
+      Icons.storefront_outlined,
+    ),
+    'search_alert': (
+      loc.t("notifSettingsSearchAlertTitle"),
+      loc.t("notifSettingsSearchAlertDesc"),
+      Icons.saved_search_outlined,
+    ),
     'ratings': (
       loc.t("notifSettingsRatingsTitle"),
       loc.t("notifSettingsRatingsDesc"),
@@ -58,11 +63,6 @@ class NotificationSettingsScreen extends ConsumerWidget {
       loc.t("notifSettingsGiftReceivedTitle"),
       loc.t("notifSettingsGiftReceivedDesc"),
       Icons.card_giftcard_outlined,
-    ),
-    'search_alert': (
-      loc.t("notifSettingsSearchAlertTitle"),
-      loc.t("notifSettingsSearchAlertDesc"),
-      Icons.saved_search_outlined,
     ),
   };
 
