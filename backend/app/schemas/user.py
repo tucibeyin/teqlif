@@ -163,6 +163,7 @@ DEFAULT_NOTIF_PREFS = {
     "new_bid": True,
     "outbid": True,
     "smart_alert": True,
+    "search_alert": True,
     "ratings": True,
     "gift_received": True,
     "bid_threshold_tl": 0,
@@ -185,6 +186,7 @@ class NotificationPrefs(BaseModel):
     new_bid: bool = True
     outbid: bool = True
     smart_alert: bool = True
+    search_alert: bool = True
     ratings: bool = True
     gift_received: bool = True
     bid_threshold_tl: int = Field(default=0, ge=0, le=50000)
