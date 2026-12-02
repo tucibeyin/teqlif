@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from app.core.exceptions import AppException
 from app.core.i18n import I18nService
 from app.core.idempotency import _IdempotencyReplay
-from app.core.logger import capture_exception
+from app.core.logger import capture_exception, fire_and_forget
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +157,6 @@ def setup_exception_handlers(app: FastAPI):
         capture_exception(exc)
 
         try:
-            import asyncio
 
             from app.utils.telegram import send_telegram_alert
 
@@ -166,7 +165,7 @@ def setup_exception_handlers(app: FastAPI):
                 f"<code>{type(exc).__name__}: {str(exc)[:300]}</code>\n"
                 f"user={user_label} req_id={req_id}"
             )
-            asyncio.create_task(send_telegram_alert(tg_msg, rate_key=request.url.path))
+            fire_and_forget(send_telegram_alert(tg_msg, rate_key=request.url.path))
         except Exception:
             pass
 

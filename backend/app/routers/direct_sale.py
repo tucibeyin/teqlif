@@ -8,7 +8,6 @@ Her endpoint sadece:
 İş mantığı tamamen use_cases/direct_sales/commands/direct_sale_commands.py içindedir.
 """
 
-from typing import Union
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -119,7 +118,7 @@ async def purchase_sale(
 # ── Özet ve siparişler ────────────────────────────────────────────────────────
 
 
-@router.get("/{sale_id}/summary", response_model=Union[SellerSummaryOut, BuyerSummaryOut])
+@router.get("/{sale_id}/summary", response_model=SellerSummaryOut | BuyerSummaryOut)
 async def get_sale_summary(
     sale_id: int,
     db: AsyncSession = Depends(get_db),

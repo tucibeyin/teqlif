@@ -8,7 +8,7 @@ import io
 import shutil
 import uuid
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import ClassVar, Protocol, runtime_checkable
 
 from PIL import Image
 
@@ -170,9 +170,9 @@ class MediaProcessor(Protocol):
 
 
 class VoiceProcessor:
-    _EXT_MAP = {"aac": "aac", "ogg": "ogg", "m4a": "m4a", "mp3": "mp3"}
-    _CT_MAP = {"aac": "audio/aac", "ogg": "audio/ogg", "m4a": "audio/mp4", "mp3": "audio/mpeg"}
-    _ALLOWED_CT = {"audio/aac", "audio/mp4", "audio/x-m4a", "audio/mpeg", "audio/ogg", "audio/webm", "audio/opus"}
+    _EXT_MAP: ClassVar[dict[str, str]] = {"aac": "aac", "ogg": "ogg", "m4a": "m4a", "mp3": "mp3"}
+    _CT_MAP: ClassVar[dict[str, str]] = {"aac": "audio/aac", "ogg": "audio/ogg", "m4a": "audio/mp4", "mp3": "audio/mpeg"}
+    _ALLOWED_CT: ClassVar[set[str]] = {"audio/aac", "audio/mp4", "audio/x-m4a", "audio/mpeg", "audio/ogg", "audio/webm", "audio/opus"}
 
     async def process(self, file_path, file_content_type, original_filename, duration_secs):
         with open(file_path, "rb") as f:

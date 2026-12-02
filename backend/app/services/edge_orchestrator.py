@@ -40,7 +40,7 @@ class EdgeOrchestrator:
                 try:
                     result.append(json.loads(val))
                 except Exception as e:
-                    logger.error(f"JSON parse error: {e}")
+                    logger.error("JSON parse error: %s", e)
         return result
 
     async def all_media_nodes(self) -> list[dict[str, Any]]:
@@ -150,10 +150,11 @@ class EdgeOrchestrator:
 
         best = min(candidates, key=score)
         logger.info(
-            f"Media node seçildi: {best['node_id']} "
-            f"(score={score(best):.1f}, "
-            f"cpu={best.get('cpu_percent')}%, "
-            f"participants={best.get('services', {}).get('livekit', {}).get('participants', 0)})"
+            "Media node seçildi: %s (score=%.1f, cpu=%s%%, participants=%s)",
+            best["node_id"],
+            score(best),
+            best.get("cpu_percent"),
+            best.get("services", {}).get("livekit", {}).get("participants", 0),
         )
         return best
 
@@ -171,10 +172,10 @@ class EdgeOrchestrator:
         best = min(candidates, key=lambda m: m.get("disk_percent", 100.0))
         if best.get("disk_percent", 0) > settings.minio_storage_quota_percent:
             logger.warning(
-                f"Storage {best['node_id']} disk={best.get('disk_percent')}% "
-                f"(kota={settings.minio_storage_quota_percent}%)"
+                "Storage %s disk=%s%% (kota=%s%%)",
+                best["node_id"], best.get("disk_percent"), settings.minio_storage_quota_percent,
             )
-        logger.info(f"Storage node seçildi: {best['node_id']} ({best.get('disk_percent')}% disk)")
+        logger.info("Storage node seçildi: %s (%s% disk)", best['node_id'], best.get('disk_percent'))
         return best
 
     def _pick_ai(self, metrics: list[dict]) -> dict:
@@ -194,7 +195,8 @@ class EdgeOrchestrator:
             key=lambda m: m.get("cpu_percent", 50.0) + m.get("ram_percent", 50.0),
         )
         logger.info(
-            f"AI node seçildi: {best['node_id']} (cpu={best.get('cpu_percent')}%, ram={best.get('ram_percent')}%)"
+            "AI node seçildi: %s (cpu=%s%%, ram=%s%%)",
+            best["node_id"], best.get("cpu_percent"), best.get("ram_percent"),
         )
         return best
 

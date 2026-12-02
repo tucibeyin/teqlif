@@ -15,12 +15,13 @@ import asyncio
 import contextlib
 import json
 from datetime import UTC
+from typing import ClassVar
 
 from arq import cron
 from arq.connections import RedisSettings
 
 from app.config import settings
-from app.core.logger import capture_exception, get_logger
+from app.core.logger import capture_exception, fire_and_forget, get_logger
 from app.models.enums import ListingStatus
 from app.schedule_loader import build_cron_jobs
 from app.services.edge_orchestrator import ServiceType, orchestrator
@@ -3051,7 +3052,8 @@ async def delayed_call_timeout_task(ctx: dict, call_id: int, caller_id: int, cal
 
     except Exception as exc:
         logger.error(
-            f"[CALL_PROCESS][END] delayed_call_timeout_task ERROR | call_id={call_id} err={exc}", exc_info=True
+            "[CALL_PROCESS][END] delayed_call_timeout_task ERROR | call_id=%s err=%s",
+            call_id, exc, exc_info=True,
         )
         from sentry_sdk import capture_exception
 
@@ -5420,7 +5422,7 @@ class WorkerSettings:
     keep_result: Tamamlanan task sonuçlarının Redis'te tutulma süresi.
     """
 
-    functions = [
+    functions: ClassVar[list] = [
         send_verification_email_task,
         send_welcome_email_task,
         send_push_notification_task,
@@ -5506,7 +5508,7 @@ class WorkerSettings:
         admin_broadcast_push_task,
     ]
 
-    cron_jobs = [
+    cron_jobs: ClassVar[list] = [
         # ── Sürekli görevler (schedule.yaml dışında, sabit) ──────────────────
         # Her saat başında
         cron(cleanup_expired_stories_task, minute=0),
@@ -5552,7 +5554,6 @@ class WorkerSettings:
 
     @staticmethod
     async def on_startup(ctx: dict) -> None:
-        import asyncio
 
         from app.core.di import init_di
         from app.core.task_queue import set_pool
@@ -5563,7 +5564,7 @@ class WorkerSettings:
         init_di()
         set_pool(ctx["redis"])
         await preload_i18n_cache()
-        asyncio.create_task(_catchup_ml_pipeline_if_missed(ctx))
+        fire_and_forget(_catchup_ml_pipeline_if_missed(ctx))
 
     @staticmethod
     async def on_shutdown(_ctx: dict) -> None:
@@ -5587,7 +5588,7 @@ class WorkerSettingsCritical:
     Systemd örneği: /etc/systemd/system/teqlif-worker-critical.service
     """
 
-    functions = [
+    functions: ClassVar[list] = [
         send_push_notification_task,
         notify_outbid_task,
         notify_auction_losers_task,
@@ -5638,7 +5639,7 @@ class WorkerSettingsVideo:
     Systemd: deploy/scale/V2.1/node1/systemd/teqlif-worker-video.service
     """
 
-    functions = [
+    functions: ClassVar[list] = [
         stream_concat_task,
         capture_hype_highlight,
         process_listing_video_task,
@@ -5646,7 +5647,7 @@ class WorkerSettingsVideo:
         generate_dm_video_thumbnail_task,
     ]
 
-    cron_jobs = [
+    cron_jobs: ClassVar[list] = [
         cron(stream_concat_task, minute=set(range(0, 60, 2))),
     ]
 

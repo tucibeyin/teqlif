@@ -22,7 +22,7 @@ from app.core.exceptions import TooManyRequestsException
 from app.core.idempotency import idempotency_key, store_idempotency_result
 from app.core.ip_utils import mask_ip
 from app.core.log_context import user_id_var
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.rate_limit import get_user_id_or_ip, limiter
 from app.core.uow import SqlAlchemyUnitOfWork
 from app.core.ws_manager import ws_manager
@@ -121,7 +121,7 @@ async def place_bid(
 
     bidder_ip = mask_ip(request.client.host if request.client else None)
     result = await AuctionCommands(uow).place_bid(stream_id, data, current_user, bidder_ip=bidder_ip)
-    asyncio.create_task(
+    fire_and_forget(
         buffer_user_event(
             event_type="bid_placed",
             item_id=result.get("listing_id") or stream_id,

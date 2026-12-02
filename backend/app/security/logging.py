@@ -2,7 +2,7 @@
 # Phase 5: Security Monitoring
 import json
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import Request
 
@@ -37,7 +37,7 @@ class SecurityLogger:
     def _log(self, event_type: str, user_id: int | None, ip: str, details: dict):
         """Internal logging method"""
         log_entry = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "event": event_type,
             "user_id": user_id,
             "ip": ip,
@@ -112,7 +112,7 @@ class SecurityMonitor:
         await get_redis()
 
         # This would need more sophisticated queries in production
-        return {"recorded_at": datetime.utcnow().isoformat(), "monitoring": True}
+        return {"recorded_at": datetime.now(UTC).isoformat(), "monitoring": True}
 
 
 class RequestSanitizer:

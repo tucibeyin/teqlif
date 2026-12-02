@@ -175,12 +175,9 @@ async def get_subscription_status(
             )
 
             # Aktif olanı tercih et; yoksa en yüksek bitiş tarihini al
-            if best is None or (candidate.is_active and not best.is_active):
+            if best is None or (candidate.is_active and not best.is_active) or (candidate.is_active == best.is_active and (candidate.expires_at or datetime.min.replace(tzinfo=UTC)) > (
+                best.expires_at or datetime.min.replace(tzinfo=UTC)
+            )):
                 best = candidate
-            elif candidate.is_active == best.is_active:
-                if (candidate.expires_at or datetime.min.replace(tzinfo=UTC)) > (
-                    best.expires_at or datetime.min.replace(tzinfo=UTC)
-                ):
-                    best = candidate
 
     return best

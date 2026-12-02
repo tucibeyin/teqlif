@@ -1,5 +1,5 @@
 from app.core.exceptions import ForbiddenException, NotFoundException
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import ListingStatus
 
@@ -28,13 +28,12 @@ class DeleteListingCommand:
             listing.status = ListingStatus.DELETED
 
             try:
-                import asyncio
 
                 from app.services.feed.listing_cache_service import invalidate_listing
 
-                asyncio.create_task(invalidate_listing(listing_id))
+                fire_and_forget(invalidate_listing(listing_id))
             except Exception as e:
-                logger.error(f"[DeleteListingCommand] invalidate_listing hatası: {e}")
+                logger.error("[DeleteListingCommand] invalidate_listing hatası: %s", e)
 
             # TODO: EventBus publish ListingDeletedEvent
 

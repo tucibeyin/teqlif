@@ -3,6 +3,7 @@ import asyncio
 from sqlalchemy import func, or_, select
 from sqlalchemy import text as sa_text
 
+from app.core.logger import fire_and_forget
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import ListingStatus, UserStatus
 from app.models.listing import Listing
@@ -85,7 +86,7 @@ class SearchAllQuery:
                 .limit(12)
             )
             result = await self.uow.session.execute(listing_q)
-            listings = [listing_dict(l, u) for l, u in result.all()]
+            listings = [listing_dict(lst, u) for lst, u in result.all()]
 
         elif len(words) >= 3:
             search_type = "semantic"
@@ -176,10 +177,10 @@ class SearchAllQuery:
 
             from app.database_clickhouse import buffer_search_event
 
-            cat_counts = Counter(l["category"] for l in listings if l.get("category"))
+            cat_counts = Counter(item["category"] for item in listings if item.get("category"))
             if cat_counts:
                 top_cat, _ = cat_counts.most_common(1)[0]
-                asyncio.ensure_future(
+                fire_and_forget(
                     buffer_search_event(
                         user_id=current_user_id,
                         query=q,

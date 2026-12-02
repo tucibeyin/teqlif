@@ -4,6 +4,7 @@ Admin şifre hash'leme ve güvenli authentication utilities
 """
 
 import secrets
+from typing import ClassVar
 
 from passlib.context import CryptContext
 
@@ -79,7 +80,7 @@ class PasswordPolicy:
     REQUIRE_LOWERCASE = True
     REQUIRE_DIGITS = True
     REQUIRE_SPECIAL = True
-    RESERVED_PASSWORDS = ["password123", "admin", "123456"]
+    RESERVED_PASSWORDS: ClassVar[list[str]] = ["password123", "admin", "123456"]
 
     @classmethod
     def validate_password(cls, password: str) -> tuple[bool, str | None]:

@@ -3,8 +3,11 @@ Güvenlik middleware'leri ve rate limiting
 """
 
 import time
+from typing import ClassVar
 
 from fastapi import Request
+
+from app.core.logger import fire_and_forget
 
 # Kanonik limiter ve standart 429 handler — app/core/rate_limit.py'de tanımlı
 from app.core.rate_limit import limiter
@@ -77,9 +80,8 @@ def block_suspicious_ip(ip_address: str, ttl_minutes: int = 30):
         ip_address (str): Engellenecek IP adresi
         ttl_minutes (int): Engelleme süresi (varsayılan 30 dk)
     """
-    import asyncio
 
-    asyncio.create_task(_block_ip_async(ip_address, ttl_minutes))
+    fire_and_forget(_block_ip_async(ip_address, ttl_minutes))
 
 
 async def _block_ip_async(ip_address: str, ttl_minutes: int):
@@ -141,7 +143,7 @@ class SecurityConfig:
     """Güvenlik ayarları yapılandırması"""
 
     # Rate limiting thresholds
-    RATE_LIMITS = {
+    RATE_LIMITS: ClassVar[dict] = {
         "login_attempts": {"limit": 10, "per": "minute"},
         "auction_bids": {"limit": 10, "per": "minute"},
         "file_uploads": {"limit": 50, "per": "hour"},
@@ -150,10 +152,10 @@ class SecurityConfig:
     }
 
     # Suspend thresholds
-    SUSPEND_THRESHOLDS = {"failed_logins": 5, "malicious_requests": 10, "rate_limit_violations": 3}
+    SUSPEND_THRESHOLDS: ClassVar[dict] = {"failed_logins": 5, "malicious_requests": 10, "rate_limit_violations": 3}
 
     # Security headers
-    ENABLED = {"hsts": True, "csp": True, "xss_protection": True, "frame_protection": True}
+    ENABLED: ClassVar[dict] = {"hsts": True, "csp": True, "xss_protection": True, "frame_protection": True}
 
 
 # Security utilities
@@ -177,7 +179,7 @@ class SecurityLogger:
 
         logger = logging.getLogger("security")
         log_data = {"event_type": event_type, "timestamp": time.time(), **kwargs}
-        logger.info(f"SECURITY_EVENT: {log_data}")
+        logger.info("SECURITY_EVENT: %s", log_data)
 
         # Real-time alerts for critical events
         if event_type in ["ip_blocked", "multiple_failed_logins", "admin_access_violation"]:

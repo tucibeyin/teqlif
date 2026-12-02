@@ -1,4 +1,3 @@
-import asyncio
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -6,6 +5,7 @@ from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, ForbiddenException, NotFoundException
+from app.core.logger import fire_and_forget
 from app.core.read_cache import invalidate_user_profile_cache
 from app.core.uow import SqlAlchemyUnitOfWork
 from app.database import get_db, get_uow
@@ -106,8 +106,8 @@ async def follow_user(
         await db.execute(sa_update(User).where(User.id == user_id).values(follower_count=User.follower_count + 1))
     await db.commit()
 
-    asyncio.create_task(invalidate_user_profile_cache(target.username))
-    asyncio.create_task(invalidate_user_profile_cache(current_user.username))
+    fire_and_forget(invalidate_user_profile_cache(target.username))
+    fire_and_forget(invalidate_user_profile_cache(current_user.username))
 
     # Public hesap: follow anında "accepted" — relationship state değişti
     if status == "accepted":
@@ -117,7 +117,7 @@ async def follow_user(
     from app.routers.notifications import push_notification
 
     if status == "pending":
-        asyncio.create_task(
+        fire_and_forget(
             push_notification(
                 user_id=user_id,
                 notif={
@@ -134,7 +134,7 @@ async def follow_user(
             )
         )
     else:
-        asyncio.create_task(
+        fire_and_forget(
             push_notification(
                 user_id=user_id,
                 notif={
@@ -176,8 +176,8 @@ async def unfollow_user(
     state = await RelationshipStateService.recompute_and_cache(current_user.id, user_id, db)
     RelationshipStateService.broadcast(state)
     if target:
-        asyncio.create_task(invalidate_user_profile_cache(target.username))
-    asyncio.create_task(invalidate_user_profile_cache(current_user.username))
+        fire_and_forget(invalidate_user_profile_cache(target.username))
+    fire_and_forget(invalidate_user_profile_cache(current_user.username))
 
     return {"ok": True}
 
@@ -254,12 +254,12 @@ async def accept_follow_request(
     RelationshipStateService.broadcast(state)
     follower = await db.get(User, follower_id)
     if follower:
-        asyncio.create_task(invalidate_user_profile_cache(follower.username))
-    asyncio.create_task(invalidate_user_profile_cache(current_user.username))
+        fire_and_forget(invalidate_user_profile_cache(follower.username))
+    fire_and_forget(invalidate_user_profile_cache(current_user.username))
 
     from app.routers.notifications import push_notification
 
-    asyncio.create_task(
+    fire_and_forget(
         push_notification(
             user_id=follower_id,
             notif={
@@ -302,7 +302,7 @@ async def reject_follow_request(
     RelationshipStateService.broadcast(state)
     follower = await db.get(User, follower_id)
     if follower:
-        asyncio.create_task(invalidate_user_profile_cache(follower.username))
-    asyncio.create_task(invalidate_user_profile_cache(current_user.username))
+        fire_and_forget(invalidate_user_profile_cache(follower.username))
+    fire_and_forget(invalidate_user_profile_cache(current_user.username))
 
     return {"ok": True}

@@ -53,7 +53,7 @@ class SearchListingsQuery:
             .limit(12)
         )
         result = await self.uow.session.execute(stmt)
-        return {"listings": [listing_dict(l, u) for l, u in result.all()], "search_type": "text"}
+        return {"listings": [listing_dict(lst, u) for lst, u in result.all()], "search_type": "text"}
 
     async def _semantic(self, q: str, offset: int, current_user_id: int | None) -> dict:
         loop = asyncio.get_running_loop()

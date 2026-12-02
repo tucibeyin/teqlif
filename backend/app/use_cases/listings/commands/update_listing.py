@@ -4,7 +4,7 @@ from typing import Any
 
 from app.core.auto_mod import analyze_listing_text
 from app.core.exceptions import BadRequestException, ContentPolicyException, ForbiddenException, NotFoundException
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.services import storage_service as storage
 from app.use_cases.listings.commands.create_listing import VALID_CONDITIONS
@@ -165,7 +165,6 @@ class UpdateListingCommand:
             pass
 
         try:
-            import asyncio
 
             from app.services.feed.listing_cache_service import (
                 cache_listing_snapshot,
@@ -173,13 +172,13 @@ class UpdateListingCommand:
                 remove_from_recent_feed_cache,
             )
 
-            asyncio.create_task(cache_listing_snapshot(_listing_snapshot))
+            fire_and_forget(cache_listing_snapshot(_listing_snapshot))
             if _listing_snapshot.get("status") == "active":
-                asyncio.create_task(push_to_recent_feed_cache(_listing_snapshot["id"]))
+                fire_and_forget(push_to_recent_feed_cache(_listing_snapshot["id"]))
             else:
-                asyncio.create_task(remove_from_recent_feed_cache(_listing_snapshot["id"]))
+                fire_and_forget(remove_from_recent_feed_cache(_listing_snapshot["id"]))
         except Exception as e:
-            logger.error(f"[UpdateListingCommand] cache_listing hatası: {e}")
+            logger.error("[UpdateListingCommand] cache_listing hatası: %s", e)
 
         logger.info(
             "[UpdateListingCommand] Başarılı | listing_id=%s | silinen_dosya=%d", listing_id, len(files_to_delete)

@@ -360,7 +360,8 @@ async def get_campaign_report(
     except Exception as exc:
         client = f"{request.client.host}:{request.client.port}" if request.client else "unknown:0"
         logger.error(
-            f'[Ads] Redis bütçe okuması başarısız: {client} - "{request.method} {request.url.path} HTTP/1.1" 500 Internal Server Error - {exc}'
+            '[Ads] Redis bütçe okuması başarısız: %s - "%s %s HTTP/1.1" 500 Internal Server Error - %s',
+            client, request.method, request.url.path, exc,
         )
 
     actual_spent = round(max(0.0, campaign.total_budget - remaining_budget), 2)
@@ -432,7 +433,8 @@ async def get_campaign_report(
     except Exception as exc:
         client = f"{request.client.host}:{request.client.port}" if request.client else "unknown:0"
         logger.error(
-            f'[Ads] ClickHouse rapor sorgusu başarısız: {client} - "{request.method} {request.url.path} HTTP/1.1" 500 Internal Server Error - {exc}'
+            '[Ads] ClickHouse rapor sorgusu başarısız: %s - "%s %s HTTP/1.1" 500 Internal Server Error - %s',
+            client, request.method, request.url.path, exc,
         )
 
     # Kategori ortalama CTR (PostgreSQL + ClickHouse)
@@ -491,7 +493,8 @@ async def get_campaign_report(
     except Exception as exc:
         client = f"{request.client.host}:{request.client.port}" if request.client else "unknown:0"
         logger.error(
-            f'[Ads] Kategori CTR sorgusu başarısız: {client} - "{request.method} {request.url.path} HTTP/1.1" 500 Internal Server Error - {exc}'
+            '[Ads] Kategori CTR sorgusu başarısız: %s - "%s %s HTTP/1.1" 500 Internal Server Error - %s',
+            client, request.method, request.url.path, exc,
         )
 
     ctr = round(clicks / impressions * 100, 2) if impressions > 0 else 0.0

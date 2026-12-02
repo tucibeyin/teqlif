@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.exceptions import UnauthorizedException
+from app.core.logger import fire_and_forget
 from app.core.task_queue import get_pool
 from app.database import AsyncSessionLocal
 from app.models.stream import LiveStream
@@ -107,8 +108,8 @@ async def _on_call_room_finished(room_name: str) -> None:
             # Presence temizleme — 10 dk busy kilidi kaldır
             from app.services.call_presence import clear_presence as _clear_presence
 
-            asyncio.create_task(_clear_presence(caller_id))
-            asyncio.create_task(_clear_presence(callee_id))
+            fire_and_forget(_clear_presence(caller_id))
+            fire_and_forget(_clear_presence(callee_id))
 
             # NX lock: if end_call API already set this key, skip — avoids duplicate delivery.
             from app.utils.redis_client import get_redis as _get_redis
@@ -140,7 +141,7 @@ async def _on_call_room_finished(room_name: str) -> None:
             await _clear_call_redis(call_id)
 
     except Exception as exc:
-        logger.error(f"Error closing ghost call {room_name} via webhook: {exc}", exc_info=True)
+        logger.error("Error closing ghost call %s via webhook: %s", room_name, exc, exc_info=True)
 
 
 async def _on_host_left(room_name: str, identity: str, disconnected_at: float) -> None:

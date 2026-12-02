@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import or_, select
 
@@ -45,13 +45,13 @@ class GetMyListingsQuery:
             query = query.where(or_(Listing.title.ilike(search_term), Listing.description.ilike(search_term)))
         if date_from:
             try:
-                sd = datetime.strptime(date_from, "%Y-%m-%d")
+                sd = datetime.strptime(date_from, "%Y-%m-%d").replace(tzinfo=UTC)
                 query = query.where(Listing.created_at >= sd)
             except ValueError:
                 pass
         if date_to:
             try:
-                ed = datetime.strptime(date_to, "%Y-%m-%d") + timedelta(days=1)
+                ed = datetime.strptime(date_to, "%Y-%m-%d").replace(tzinfo=UTC) + timedelta(days=1)
                 query = query.where(Listing.created_at < ed)
             except ValueError:
                 pass

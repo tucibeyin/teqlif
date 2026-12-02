@@ -27,16 +27,16 @@ def block_filters(query, model_id_col, current_user_id: int):
     )
 
 
-def listing_dict(l: Listing, u: User) -> dict:
+def listing_dict(lst: Listing, u: User) -> dict:
     return {
-        "id": l.id,
-        "title": l.title,
-        "price": l.price,
-        "category": l.category,
-        "location": l.location,
-        "image_url": l.image_url,
-        "image_urls": l.image_urls or [],
-        "created_at": l.created_at.isoformat() if l.created_at else None,
+        "id": lst.id,
+        "title": lst.title,
+        "price": lst.price,
+        "category": lst.category,
+        "location": lst.location,
+        "image_url": lst.image_url,
+        "image_urls": lst.image_urls or [],
+        "created_at": lst.created_at.isoformat() if lst.created_at else None,
         "user": {"id": u.id, "username": u.username, "full_name": u.full_name},
     }
 

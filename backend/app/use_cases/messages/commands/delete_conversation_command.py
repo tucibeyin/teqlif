@@ -1,11 +1,10 @@
-import asyncio
 from datetime import UTC, datetime
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import update as sa_update
 
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
 from app.models.message_thread import MessageThread
@@ -110,7 +109,7 @@ class DeleteConversationCommand:
             rel_state = await RelationshipStateService.recompute_and_cache(user_a_id, user_b_id, fresh_session)
 
         if media_urls:
-            asyncio.create_task(_purge_media(media_urls))
+            fire_and_forget(_purge_media(media_urls))
             logger.info("[DeleteConversation] %d medya dosyası silinmek üzere kuyruğa alındı", len(media_urls))
 
         if rel_state is not None:

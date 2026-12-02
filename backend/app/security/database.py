@@ -1,6 +1,8 @@
 # Redis and Database Security Configuration
 # Phase 5: Infrastructure Security
 
+from typing import ClassVar
+
 import redis
 
 from app.config import settings
@@ -50,10 +52,10 @@ class DatabaseSecurity:
     """Database security helpers"""
 
     # Sensitive fields that should be encrypted
-    ENCRYPTED_FIELDS = ["email", "phone", "fcm_token", "notification_prefs", "hashed_password"]
+    ENCRYPTED_FIELDS: ClassVar[list[str]] = ["email", "phone", "fcm_token", "notification_prefs", "hashed_password"]
 
     # Fields to exclude from logs
-    EXCLUDED_FIELDS = ["password", "hashed_password", "fcm_token", "token", "secret", "api_key"]
+    EXCLUDED_FIELDS: ClassVar[list[str]] = ["password", "hashed_password", "fcm_token", "token", "secret", "api_key"]
 
     @staticmethod
     def should_log_field(field_name: str) -> bool:

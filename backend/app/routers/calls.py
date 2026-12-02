@@ -34,7 +34,7 @@ from app.core.exceptions import (
     ForbiddenException,
     NotFoundException,
 )
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.task_queue import get_pool
 from app.core.ws_manager import ws_manager
 from app.database import AsyncSessionLocal, get_db
@@ -350,7 +350,7 @@ async def _mark_call_unreachable(call_id: int, caller_id: int, callee_id: int) -
             # background isolate FlutterCallkitIncoming.endCall() çağırarak bildirimi kapatır,
             # böylece sonraki aramada hasActiveCall=true kaynaklı otomatik red engellenir.
             if callee and caller:
-                asyncio.create_task(_send_missed_call_push(callee, caller, call_id))
+                fire_and_forget(_send_missed_call_push(callee, caller, call_id))
             try:
                 await clear_call_redis(call_id)
             except Exception as _e:
@@ -665,8 +665,8 @@ async def start_call(
             )
             await db.commit()
 
-            asyncio.create_task(clear_presence(current_user.id))
-            asyncio.create_task(clear_presence(stale_callee_id))
+            fire_and_forget(clear_presence(current_user.id))
+            fire_and_forget(clear_presence(stale_callee_id))
             await _ws_broadcast(stale_callee_id, {"type": "call_missed", "call_id": stale_call_id})
             await lk_broadcast_delete(stale_room_name, livekit_url=stale_lk_url)
             if stale_callee:
@@ -720,8 +720,8 @@ async def start_call(
     db.add(call)
     await db.commit()
     await db.refresh(call)
-    asyncio.create_task(set_presence(current_user.id, "ringing", call.id, [callee_id]))
-    asyncio.create_task(set_presence(callee_id, "ringing", call.id, [current_user.id]))
+    fire_and_forget(set_presence(current_user.id, "ringing", call.id, [callee_id]))
+    fire_and_forget(set_presence(callee_id, "ringing", call.id, [current_user.id]))
     logger.info("[CALL_PROCESS][OUT] start_call: DB call created | call_id=%d room=%s", call.id, room_name)
 
     token = _make_livekit_token(room_name, current_user)
@@ -749,7 +749,7 @@ async def start_call(
         # WS bağlı görünüyor: client'ın call_incoming_ack göndermesini arka planda bekle.
         # ACK gelirse foreground + WS teslim onaylandı → push atla (iOS CallKit flash önlenir).
         # ACK gelmezse WS race condition → push fallback. /start response'u engellenmez.
-        asyncio.create_task(
+        fire_and_forget(
             _push_unless_acked(
                 call.id,
                 callee_id,
@@ -767,7 +767,7 @@ async def start_call(
         # Callee offline — push tek güvenilir teslimat yolu.
         # Fire-and-forget: APNs/FCM gecikmesi (1-3s) /start'ı engellemez.
         # ACK gelirse call_ringing; 8s timeout → call_unreachable.
-        asyncio.create_task(_push_await_ring(callee_id, current_user.id, call.id, room_name, callee_token))
+        fire_and_forget(_push_await_ring(callee_id, current_user.id, call.id, room_name, callee_token))
         logger.info(
             "[CALL_PROCESS][OUT] start_call: push+ring-wait scheduled | call_id=%d callee=%d voip=%s fcm=%s",
             call.id,
@@ -860,8 +860,8 @@ async def accept_call(
     caller_id = call.caller_id
     call_id_val = call.id
     await db.commit()
-    asyncio.create_task(set_presence(caller_id, "in_call", call_id_val, [current_user.id]))
-    asyncio.create_task(set_presence(current_user.id, "in_call", call_id_val, [caller_id]))
+    fire_and_forget(set_presence(caller_id, "in_call", call_id_val, [current_user.id]))
+    fire_and_forget(set_presence(current_user.id, "in_call", call_id_val, [caller_id]))
 
     # Send WS IMMEDIATELY before LK token generation.
     # Token gen takes ~200-500ms; the caller's TrackSubscribed event may already have fired
@@ -1013,8 +1013,8 @@ async def reject_call(
     call.status = "rejected"
     call.ended_at = datetime.now(UTC)
     await db.commit()
-    asyncio.create_task(clear_presence(caller_id))
-    asyncio.create_task(clear_presence(current_user.id))
+    fire_and_forget(clear_presence(caller_id))
+    fire_and_forget(clear_presence(current_user.id))
 
     try:
         await clear_call_redis(call_id_val)
@@ -1121,8 +1121,8 @@ async def end_call(
             logger.info("[CALL_PROCESS][END] end_call: duplicate suppressed by Redis NX | call_id=%d", call_id_val)
             with contextlib.suppress(Exception):
                 await clear_call_redis(call_id_val)
-            asyncio.create_task(clear_presence(current_user.id))
-            asyncio.create_task(clear_presence(other_id))
+            fire_and_forget(clear_presence(current_user.id))
+            fire_and_forget(clear_presence(other_id))
             return {"ok": True}
     except Exception:
         pass  # Redis failure is non-fatal — proceed without webhook dedup
@@ -1135,7 +1135,8 @@ async def end_call(
     other_user = await db.get(User, other_id)
     if other_user and other_user.fcm_token:
         logger.info(
-            f"[Calls] Sending '{ws_type}' FCM push to {other_user.username} from end_call endpoint (call_id={call_id})"
+            "[Calls] Sending '%s' FCM push to %s from end_call endpoint (call_id=%s)",
+            ws_type, other_user.username, call_id,
         )
         try:
             await send_push(
@@ -1147,15 +1148,15 @@ async def end_call(
                 is_silent=True,
             )
         except Exception as push_err:
-            logger.warning(f"[Calls] Failed to send 'call_ended' push: {push_err}")
+            logger.warning("[Calls] Failed to send 'call_ended' push: %s", push_err)
 
     # Redis temizleme — broadcast'lerden SONRA (participants SET'i artık okunmadı)
     try:
         await clear_call_redis(call_id_val)
     except Exception as _e:
         logger.warning("[CALL_PROCESS][END] end_call: clear_call_redis FAILED | call_id=%d %s", call_id_val, _e)
-    asyncio.create_task(clear_presence(current_user.id))
-    asyncio.create_task(clear_presence(other_id))
+    fire_and_forget(clear_presence(current_user.id))
+    fire_and_forget(clear_presence(other_id))
 
     await lk_broadcast_delete(room_name, livekit_url=room_lk_url_end)
 
@@ -1174,7 +1175,7 @@ async def end_call(
 async def _send_missed_call_push(callee: User, caller: User, call_id: int) -> None:
     if not callee.fcm_token:
         return
-    logger.info(f"[Calls] Sending 'call_missed' FCM push to {callee.username}")
+    logger.info("[Calls] Sending 'call_missed' FCM push to %s", callee.username)
     locale = get_locale(callee)
     t = _get_t(locale)
 
@@ -1237,8 +1238,8 @@ async def missed_call(
         db.add(n)
 
         await db.commit()
-        asyncio.create_task(clear_presence(current_user.id))
-        asyncio.create_task(clear_presence(call.callee_id))
+        fire_and_forget(clear_presence(current_user.id))
+        fire_and_forget(clear_presence(call.callee_id))
 
         try:
             await clear_call_redis(call.id)

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import ClassVar
 
 _LOCALES_DIR = Path(__file__).parent / "locales"
 _SUPPORTED: frozenset[str] = frozenset({"tr", "en", "ar", "ru", "de"})
@@ -21,7 +22,7 @@ _DEFAULT = "tr"
 
 
 class I18nService:
-    _data: dict[str, dict[str, str]] = {}
+    _data: ClassVar[dict[str, dict[str, str]]] = {}
 
     # ── Startup ──────────────────────────────────────────────────────────────
 

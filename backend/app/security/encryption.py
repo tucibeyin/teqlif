@@ -3,7 +3,7 @@
 import base64
 import hashlib
 import os
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
@@ -57,20 +57,20 @@ class GDPRCompliance:
     @staticmethod
     def should_delete_message(created_at: datetime) -> bool:
         """Check if message should be deleted based on retention policy"""
-        retention_date = datetime.utcnow() - timedelta(days=GDPRCompliance.MESSAGE_RETENTION_DAYS)
+        retention_date = datetime.now(UTC) - timedelta(days=GDPRCompliance.MESSAGE_RETENTION_DAYS)
         return created_at < retention_date
 
     @staticmethod
     def should_delete_file(created_at: datetime) -> bool:
         """Check if file should be deleted based on retention policy"""
-        retention_date = datetime.utcnow() - timedelta(days=GDPRCompliance.FILE_RETENTION_DAYS)
+        retention_date = datetime.now(UTC) - timedelta(days=GDPRCompliance.FILE_RETENTION_DAYS)
         return created_at < retention_date
 
     @staticmethod
     def get_data_export_template() -> dict:
         """Template for user data export"""
         return {
-            "export_date": datetime.utcnow().isoformat(),
+            "export_date": datetime.now(UTC).isoformat(),
             "user_data": {"profile": {}, "listings": [], "messages": [], "auctions": [], "notifications": []},
             "privacy_settings": {},
             "consent_history": [],

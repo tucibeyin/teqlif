@@ -36,9 +36,8 @@ class RefreshStreamTokenQuery:
 
             # Host reconnect sırasında kaynak node'un sağlığını kontrol et.
             # Node down ise 503/NODE_UNAVAILABLE dönerek Flutter'ın failover başlatmasını sağla.
-            if stream.source_node_id and stream.host_id == current_user.id:
-                if not await orchestrator.is_node_healthy(stream.source_node_id):
-                    raise NodeUnavailableException()
+            if stream.source_node_id and stream.host_id == current_user.id and not await orchestrator.is_node_healthy(stream.source_node_id):
+                raise NodeUnavailableException()
 
             is_publisher = stream.host_id == current_user.id
 

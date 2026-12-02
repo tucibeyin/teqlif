@@ -11,10 +11,10 @@ TTL kasıtlı olarak uzun tutulmuştur (10 dk) — aramanın azami süresi +
 bir server crash'inde bile orphan presence'ın otomatik temizlenmesi için.
 """
 
-import asyncio
 import contextlib
 import json
 
+from app.core.logger import fire_and_forget
 from app.utils.redis_client import get_redis
 
 _PRESENCE_TTL = 600  # saniye — 10 dakika
@@ -42,7 +42,7 @@ async def set_presence(uid: int, status: str, call_id: int, peers: list[int]) ->
         ex=_PRESENCE_TTL,
     )
     if peers:
-        asyncio.create_task(_invalidate_relationship_pairs(uid, peers))
+        fire_and_forget(_invalidate_relationship_pairs(uid, peers))
 
 
 async def clear_presence(uid: int) -> None:
@@ -55,7 +55,7 @@ async def clear_presence(uid: int) -> None:
             data = json.loads(raw)
             peers = data.get("peers", [])
             if peers:
-                asyncio.create_task(_invalidate_relationship_pairs(uid, peers))
+                fire_and_forget(_invalidate_relationship_pairs(uid, peers))
         except Exception:
             pass
 

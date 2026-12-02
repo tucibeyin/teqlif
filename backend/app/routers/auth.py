@@ -1,4 +1,3 @@
-import asyncio
 import contextlib
 import re
 import secrets
@@ -22,7 +21,7 @@ from app.core.exceptions import (
     ServiceException,
     UnauthorizedException,
 )
-from app.core.logger import capture_exception, get_logger
+from app.core.logger import capture_exception, fire_and_forget, get_logger
 from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.enums import UserStatus
@@ -442,7 +441,7 @@ async def forgot_password(request: Request, data: ForgotPassword, db: AsyncSessi
     try:
         await send_reset_password_email(data.email, user.full_name, code, lang)
     except Exception as e:
-        logger.error(f"Reset password email failed for {data.email}: {e}")
+        logger.error("Reset password email failed for %s: %s", data.email, e)
         capture_exception(e)
         raise ServiceException(
             _msg(
@@ -750,15 +749,14 @@ async def update_me(
 
         # Stale request koruması: Eğer DB'deki zaman damgası gelen zaman damgasından daha yeniyse yoksay.
         should_update = True
-        if current_user.locale_updated_at is not None and new_updated_at is not None:
-            if new_updated_at < current_user.locale_updated_at:
-                should_update = False
-                logger.info(
-                    "[CALL_PROCESS][LOCALE] Stale locale update ignored for user=%d | db_time=%s req_time=%s",
-                    current_user.id,
-                    current_user.locale_updated_at,
-                    new_updated_at,
-                )
+        if current_user.locale_updated_at is not None and new_updated_at is not None and new_updated_at < current_user.locale_updated_at:
+            should_update = False
+            logger.info(
+                "[CALL_PROCESS][LOCALE] Stale locale update ignored for user=%d | db_time=%s req_time=%s",
+                current_user.id,
+                current_user.locale_updated_at,
+                new_updated_at,
+            )
 
         if should_update:
             if current_user.locale != new_locale:
@@ -770,7 +768,7 @@ async def update_me(
     await db.refresh(user)
 
     if going_public:
-        asyncio.create_task(_auto_accept_pending_follows(user.id))
+        fire_and_forget(_auto_accept_pending_follows(user.id))
 
     if locale_changed:
         from app.utils.i18n import invalidate_user_i18n_caches

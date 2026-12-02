@@ -2,7 +2,7 @@
 # Phase 3: Authentication Improvements
 import secrets
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from jose import JWTError, jwt
 
@@ -21,7 +21,7 @@ class TokenManager:
     @staticmethod
     def create_access_token(user_id: int, additional_claims: dict | None = None) -> str:
         """Create access token with short expiry"""
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
 
         payload = {
@@ -40,7 +40,7 @@ class TokenManager:
     @staticmethod
     def create_refresh_token(user_id: int) -> str:
         """Create refresh token with longer expiry"""
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
 
         payload = {"sub": str(user_id), "exp": expire, "iat": now, "type": "refresh", "jti": secrets.token_urlsafe(16)}
@@ -146,7 +146,7 @@ class PasswordResetManager:
     @staticmethod
     def create_reset_token(user_id: int) -> str:
         """Create password reset token"""
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         expire = now + timedelta(minutes=PasswordResetManager.RESET_TOKEN_EXPIRE_MINUTES)
 
         payload = {

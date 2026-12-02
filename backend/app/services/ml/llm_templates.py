@@ -9,11 +9,13 @@ Listing description generation için kategori × kondisyon şablon sistemi.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 
 class ListingTemplates:
     # ── Tarz/ton few-shot örnekler ────────────────────────────────────────────
     # (ex1, ex2): sistem promptunda stil referansı olarak kullanılır.
-    _FEW_SHOT: dict[tuple[str, str], tuple[str, str]] = {
+    _FEW_SHOT: ClassVar[dict[tuple[str, str], tuple[str, str]]] = {
         # ELEKTRONİK ──────────────────────────────────────────────────────────
         ("electronics", "new"): (
             "Hiç açmadım, orijinal kutusunda ve naylonunda duruyor. Garanti süresi başlamadı, tüm aksesuarları kutusunda tam.",
@@ -156,7 +158,7 @@ class ListingTemplates:
     # LLM'e "bu kombinasyonda hangi detayları düşünmeli?" sorusuna ilham verir.
     # User mesajına "Bu tür ürünlerde genellikle şunlar konuşulur" başlığıyla girer.
     # Direktif değil, LLM'in kendi düşünce sürecine girdi sağlayan fikir kataloğu.
-    _COMBO_HINT: dict[tuple[str, str], str] = {
+    _COMBO_HINT: ClassVar[dict[tuple[str, str], str]] = {
         # ELEKTRONİK ──────────────────────────────────────────────────────────
         ("electronics", "new"): (
             "orijinal kutusunda ve naylonunda, garanti henüz başlamamış, "

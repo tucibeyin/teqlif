@@ -1,11 +1,10 @@
-import asyncio
 
 from sqlalchemy import select
 from sqlalchemy import text as sa_text
 
 from app.core.auto_mod import censor_text
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import UserStatus
 from app.models.follow import Follow
@@ -140,6 +139,6 @@ class UpsertRatingCommand:
 
         # UoW commit tamamlandı; bildirim bağımsız async görev olarak başlatılır
         if notif_payload:
-            asyncio.create_task(push_notification(**notif_payload))
+            fire_and_forget(push_notification(**notif_payload))
 
         return {"ok": True}

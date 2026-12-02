@@ -168,7 +168,7 @@ async def _train_swipe_live_als_impl() -> None:
             stream_subcat[sid] = sc
 
     data, rows_idx, cols_idx = [], [], []
-    for uid, sid, sc, dwells, skips, avg_dwell, hearts, strong in rows:
+    for uid, sid, _sc, dwells, skips, avg_dwell, hearts, strong in rows:
         # 1. GÜVENLİK: ClickHouse'dan gelen "NaN" zehrini temizle
         safe_avg_dwell = 0.0 if avg_dwell is None or math.isnan(float(avg_dwell)) else float(avg_dwell)
 

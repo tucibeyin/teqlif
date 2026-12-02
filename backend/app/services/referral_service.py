@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestException, NotFoundException
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.models.referral import Referral
 from app.models.teqlik_transaction import TeqlikTransaction
 from app.models.user import User
@@ -176,10 +176,9 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
     # Referans sahibine bildirim gönder
     if referrer.fcm_token:
         try:
-            import asyncio
 
             t_ref = _get_t(referrer.locale or "tr")
-            asyncio.create_task(
+            fire_and_forget(
                 send_push(
                     token=referrer.fcm_token,
                     title=t_ref.get("notifReferralTitle", ""),
@@ -190,15 +189,14 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
                 )
             )
         except Exception as e:
-            logger.error(f"[REFERRAL] Push notification failed for referrer {referrer.id}: {e}")
+            logger.error("[REFERRAL] Push notification failed for referrer %s: %s", referrer.id, e)
 
     # Davet edilene (yeni kullanıcıya) bildirim gönder
     if current_user.fcm_token:
         try:
-            import asyncio
 
             t_cur = _get_t(current_user.locale or "tr")
-            asyncio.create_task(
+            fire_and_forget(
                 send_push(
                     token=current_user.fcm_token,
                     title=t_cur.get("notifReferralTitle", ""),
@@ -209,7 +207,7 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
                 )
             )
         except Exception as e:
-            logger.error(f"[REFERRAL] Push notification failed for referred user {current_user.id}: {e}")
+            logger.error("[REFERRAL] Push notification failed for referred user %s: %s", current_user.id, e)
 
     return {
         "ok": True,

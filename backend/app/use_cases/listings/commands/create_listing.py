@@ -1,7 +1,7 @@
 
 from app.core.auto_mod import analyze_listing_text
 from app.core.exceptions import BadRequestException, ContentPolicyException
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import ListingStatus
 
@@ -113,7 +113,6 @@ class CreateListingCommand:
         )
 
         try:
-            import asyncio
 
             from app.services.feed.listing_cache_service import (
                 build_listing_snapshot,
@@ -124,11 +123,11 @@ class CreateListingCommand:
             snapshot = build_listing_snapshot(new_listing)
             new_listing_id = new_listing.id
             new_listing_active = new_listing.status == ListingStatus.ACTIVE
-            asyncio.create_task(cache_listing_snapshot(snapshot))
+            fire_and_forget(cache_listing_snapshot(snapshot))
             if new_listing_active:
-                asyncio.create_task(push_to_recent_feed_cache(new_listing_id))
+                fire_and_forget(push_to_recent_feed_cache(new_listing_id))
         except Exception as e:
-            logger.error(f"[CreateListingCommand] cache_listing hatası: {e}")
+            logger.error("[CreateListingCommand] cache_listing hatası: %s", e)
 
         logger.info("[CreateListingCommand] Başarılı | listing_id=%s", new_listing.id)
         return {"id": new_listing.id, "status": "created"}

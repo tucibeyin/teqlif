@@ -19,7 +19,8 @@ import contextlib
 import json
 import logging
 import random
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import ClassVar
 
 import numpy as np
 from sqlalchemy import select, text
@@ -258,7 +259,7 @@ class FeedQueries:
         hesitated_ids: set[int] = {int(x) for x in hes_raw} if hes_raw else set()
 
         # ── Saat dilimi bağlam sinyali ────────────────────────────────────────────
-        hour = datetime.now().hour
+        hour = datetime.now(UTC).hour
         if user_embedding is not None and len(user_embedding) > 0:
             freshness_w = 0.22 if 6 <= hour <= 10 else 0.15
             social_w = 0.12 if 19 <= hour <= 23 else 0.08
@@ -624,7 +625,7 @@ class FeedQueries:
         except Exception as exc:
             # 2. ZOMBİ İŞLEM ÇÖZÜMÜ: Olası bir hatada kilitli kalan oturumu temizliyoruz.
             await self.uow.session.rollback()
-            logger.warning(f"[Feed] Impression yazılamadı, rollback yapıldı: {exc}")
+            logger.warning("[Feed] Impression yazılamadı, rollback yapıldı: %s", exc)
 
     # ── For-You Feed (pgvector cosine distance) ──────────────────────────────────
 
@@ -1145,7 +1146,7 @@ class FeedQueries:
             active_ids = {c.id for c, _, _ in candidates}
             suspect = [cid for cid in campaign_ids if cid not in active_ids]
             if suspect:
-                import asyncio as _asyncio
+                from app.core.logger import fire_and_forget as _fire_and_forget
 
                 async def _purge_stale(ids: list[int]) -> None:
                     try:
@@ -1168,7 +1169,7 @@ class FeedQueries:
                     except Exception:
                         pass
 
-                _asyncio.create_task(_purge_stale(suspect))
+                _fire_and_forget(_purge_stale(suspect))
 
         if not candidates:
             return []
@@ -1251,7 +1252,7 @@ class FeedQueries:
     # ── Son İlanlar — Karışık Feed ────────────────────────────────────────────────
 
     _RECENT_PAGE_SIZE = 20
-    _INTEREST_SLOTS = [5, 10, 15]  # ilgi enjeksiyonu pozisyonları (0-indexed, insert)
+    _INTEREST_SLOTS: ClassVar[list[int]] = [5, 10, 15]  # ilgi enjeksiyonu pozisyonları (0-indexed, insert)
 
     async def get_mixed_recent_feed(
         self,
@@ -1425,7 +1426,7 @@ class FeedQueries:
                 if mapping:
                     await redis.zadd("feed:recent", mapping)
             except Exception as e:
-                logger.error(f"[FeedQueries] Lazy Cache Refill hatası: {e}")
+                logger.error("[FeedQueries] Lazy Cache Refill hatası: %s", e)
 
         # ── İlgi enjeksiyonu (since_id=delta fetch hariç) ────────────────────────
         # since_id: yalnızca gerçekten yeni ilanlar isteniyor; interest enjeksiyonu

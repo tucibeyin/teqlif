@@ -558,7 +558,7 @@ def _parse_dt(val) -> datetime:
     try:
         return datetime.strptime(str(val), "%Y-%m-%d %H:%M:%S")
     except Exception:
-        return datetime.utcnow()
+        return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _fail_key(buf_key: str) -> str:

@@ -251,7 +251,7 @@ async def create_listing(
     try:
         from app.database_clickhouse import buffer_user_event
 
-        asyncio.create_task(
+        fire_and_forget(
             buffer_user_event(
                 event_type="listing_created",
                 item_id=result["id"],

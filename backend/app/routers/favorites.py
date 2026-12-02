@@ -18,8 +18,8 @@ from app.utils.auth import get_current_user
 router = APIRouter(prefix="/api/favorites", tags=["favorites"])
 
 
-def _listing_dict(l: Listing, u: User, likes_count: int = 0, is_liked: bool = False) -> dict:
-    raw = l.image_urls
+def _listing_dict(lst: Listing, u: User, likes_count: int = 0, is_liked: bool = False) -> dict:
+    raw = lst.image_urls
     if isinstance(raw, str):
         try:
             raw = json.loads(raw)
@@ -27,16 +27,16 @@ def _listing_dict(l: Listing, u: User, likes_count: int = 0, is_liked: bool = Fa
             raw = []
     image_urls = raw if isinstance(raw, list) else []
     return {
-        "id": l.id,
-        "title": l.title,
-        "description": l.description,
-        "price": l.price,
-        "category": l.category,
-        "location": l.location,
-        "image_url": l.image_url,
+        "id": lst.id,
+        "title": lst.title,
+        "description": lst.description,
+        "price": lst.price,
+        "category": lst.category,
+        "location": lst.location,
+        "image_url": lst.image_url,
         "image_urls": image_urls,
-        "created_at": l.created_at.isoformat() if l.created_at else None,
-        "status": l.status.value,
+        "created_at": lst.created_at.isoformat() if lst.created_at else None,
+        "status": lst.status.value,
         "user": {"id": u.id, "username": u.username, "full_name": u.full_name},
         "likes_count": likes_count,
         "is_liked": True,
@@ -66,11 +66,11 @@ async def get_favorites(
     if not rows:
         return []
 
-    listing_ids = [l.id for l, _, _ in rows]
+    listing_ids = [lst.id for lst, _, _ in rows]
 
     like_counts, liked_set = await LikeService.batch_listing_likes(db, listing_ids, current_user.id)
 
-    return [_listing_dict(l, u, likes_count=like_counts.get(l.id, 0), is_liked=l.id in liked_set) for l, u, _ in rows]
+    return [_listing_dict(lst, u, likes_count=like_counts.get(lst.id, 0), is_liked=lst.id in liked_set) for lst, u, _ in rows]
 
 
 @router.get("/{listing_id}")

@@ -1,11 +1,10 @@
-import asyncio
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.sql import text
 
 from app.core.exceptions import InsufficientFundsException, NotFoundException
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.ad_campaign import AdCampaign
 from app.models.enums import ListingStatus
@@ -84,7 +83,7 @@ class ToggleListingCommand:
                 )
                 if deduct.fetchone() is None:
                     raise InsufficientFundsException(code="insufficient_balance")
-                asyncio.create_task(invalidate_user_session_cache(current_user.id))
+                fire_and_forget(invalidate_user_session_cache(current_user.id))
                 self.uow.session.add(
                     TeqlikTransaction(
                         user_id=current_user.id,
@@ -103,7 +102,7 @@ class ToggleListingCommand:
         try:
             from app.core.read_cache import invalidate_cache
 
-            asyncio.create_task(invalidate_cache(f"listing:{listing_id}"))
+            fire_and_forget(invalidate_cache(f"listing:{listing_id}"))
         except Exception:
             pass
 
@@ -117,12 +116,12 @@ class ToggleListingCommand:
 
                 snapshot = build_listing_snapshot(listing)
                 listing_id_for_feed = listing.id
-                asyncio.create_task(cache_listing_snapshot(snapshot))
-                asyncio.create_task(push_to_recent_feed_cache(listing_id_for_feed))
+                fire_and_forget(cache_listing_snapshot(snapshot))
+                fire_and_forget(push_to_recent_feed_cache(listing_id_for_feed))
             else:
                 from app.utils.listing_cleanup import cleanup_listing_redis
 
-                asyncio.create_task(cleanup_listing_redis(listing_id))
+                fire_and_forget(cleanup_listing_redis(listing_id))
         except Exception:
             pass
 
@@ -130,7 +129,7 @@ class ToggleListingCommand:
             try:
                 from app.services.ad_service import load_active_campaigns_to_redis
 
-                asyncio.create_task(load_active_campaigns_to_redis())
+                fire_and_forget(load_active_campaigns_to_redis())
             except Exception:
                 pass
 

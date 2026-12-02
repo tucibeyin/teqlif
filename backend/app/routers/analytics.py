@@ -1884,7 +1884,7 @@ async def competitor_radar(
             return []
         try:
             return _json.loads(raw_str)
-        except:
+        except Exception:
             return []
 
     competitors = [

@@ -1,11 +1,10 @@
-import asyncio
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 
 from app.core.auto_mod import censor_text
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.rating import Rating
 from app.models.user import User
@@ -49,7 +48,7 @@ class ReplyRatingCommand:
 
         replier = await self.uow.session.scalar(select(User).where(User.id == replier_id))
         if replier:
-            asyncio.create_task(
+            fire_and_forget(
                 push_notification(
                     user_id=rater_id,
                     notif={

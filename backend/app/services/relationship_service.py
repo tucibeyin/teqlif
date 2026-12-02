@@ -8,13 +8,13 @@ Sonuç Redis'e yazılır; her iki tarafa 'relationship_changed' WS eventi yayıl
 Kural: başka hiçbir dosyada can_call veya relationship broadcast mantığı olmaz.
 """
 
-import asyncio
 import json
 from dataclasses import dataclass
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logger import fire_and_forget
 from app.models.block import UserBlock
 from app.models.follow import Follow
 from app.models.message_thread import MessageThread
@@ -323,8 +323,8 @@ class RelationshipStateService:
     @staticmethod
     def broadcast(state: PairRelationshipState) -> None:
         """Her iki tarafa 'relationship_changed' WS event'i gönder (fire-and-forget)."""
-        asyncio.create_task(broadcast_dm(state.uid_a, state.payload_for(state.uid_a)))
-        asyncio.create_task(broadcast_dm(state.uid_b, state.payload_for(state.uid_b)))
+        fire_and_forget(broadcast_dm(state.uid_a, state.payload_for(state.uid_a)))
+        fire_and_forget(broadcast_dm(state.uid_b, state.payload_for(state.uid_b)))
 
     @staticmethod
     async def invalidate(uid_a: int, uid_b: int) -> None:

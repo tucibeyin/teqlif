@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 from app.constants import ws_types as WS
 from app.core.defender import MAX_CONCURRENT_SESSIONS, register_ws_session, release_ws_session
 from app.core.log_context import user_id_var
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.ws_manager import safe_send_json, ws_manager
 from app.database import AsyncSessionLocal
 from app.models.block import UserBlock
@@ -331,11 +331,8 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
         return
     except (TimeoutError, Exception):
         # 5 saniye dolduysa veya başka bir hata olduysa bağlantıyı BİZ kapatıyoruz.
-        try:
+        with contextlib.suppress(RuntimeError):
             await websocket.close(code=_WS_CODE_UNAUTHORIZED)
-        except RuntimeError:
-            # Eğer tam bu esnada bağlantı koptuysa, Uvicorn'un fırlatacağı "Unexpected ASGI message" hatasını yut.
-            pass
         return
 
     user_id = decode_token(token)
@@ -510,7 +507,7 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
             if current_viewer_count < _SYSTEM_JOIN_THRESHOLD:
                 await publish_chat(stream_id, {"type": WS.SYSTEM_JOIN, "username": username})
             if host_id:
-                asyncio.create_task(_check_whale_status(user_id, username, stream_id, host_id))
+                fire_and_forget(_check_whale_status(user_id, username, stream_id, host_id))
 
         # ── 8. Geçmiş mesajlar, mevcut izleyici sayısı ve mod durumu ─────────
         try:

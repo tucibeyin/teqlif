@@ -63,7 +63,7 @@ async def get_version_config(db: AsyncSession = Depends(get_db)):
             default_config["android"]["store_url"] = config_map["android_store_url"]
 
     except Exception as exc:
-        logger.warning(f"AppConfig okuma hatası: {exc}")
+        logger.warning("AppConfig okuma hatası: %s", exc)
 
     await cache_set("app_config", {}, default_config, ttl=600)
     return default_config

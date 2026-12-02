@@ -1,5 +1,6 @@
 # Input validation and sanitization
 import re
+from typing import ClassVar
 
 import bleach
 
@@ -92,8 +93,8 @@ class SecureInputValidator:
 
 
 class FileUploadSecurity:
-    IMG_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
-    DOC_TYPES = {"application/pdf"}
+    IMG_TYPES: ClassVar[set[str]] = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+    DOC_TYPES: ClassVar[set[str]] = {"application/pdf"}
     MAX_IMG = 10 * 1024 * 1024
     MAX_DOC = 50 * 1024 * 1024
 
@@ -144,7 +145,7 @@ class FileUploadSecurity:
 
 
 class SQLInjectionProtection:
-    SQL_KW = ["SELECT", "INSERT", "UPDATE", "DELETE", "DROP", "CREATE", "ALTER", "EXEC", "UNION"]
+    SQL_KW: ClassVar[list[str]] = ["SELECT", "INSERT", "UPDATE", "DELETE", "DROP", "CREATE", "ALTER", "EXEC", "UNION"]
 
     @classmethod
     def has_sql(cls, val: str) -> bool:

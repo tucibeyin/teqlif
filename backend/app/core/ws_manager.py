@@ -38,6 +38,7 @@ Topic tabanlı birleşik WebSocket bağlantı yönetimi. Tüm WS tipleri
 """
 
 import asyncio
+import contextlib
 import json
 
 try:
@@ -420,10 +421,8 @@ class GlobalWSManager:
         )
 
         async def _close_one(ws: WebSocket) -> None:
-            try:
+            with contextlib.suppress(Exception):
                 await ws.close(code=1001)
-            except Exception:
-                pass  # Zaten kapalı olabilir — sessizce geç
 
         await asyncio.gather(
             *[_close_one(ws) for ws in all_ws],

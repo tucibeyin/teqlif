@@ -18,6 +18,7 @@ import logging
 
 from sqlalchemy import select, update
 
+from app.core.logger import fire_and_forget
 from app.database import AsyncSessionLocal
 from app.models.ad_campaign import AdCampaign
 from app.utils.redis_client import get_redis
@@ -161,9 +162,8 @@ async def record_ad_click(campaign_id: int, user_id: int) -> bool:
         except Exception as exc:
             logger.warning("[AdService] spent_budget DB sync başarısız: campaign=%d %s", campaign_id, exc)
 
-    import asyncio
 
-    asyncio.create_task(_sync_spent())
+    fire_and_forget(_sync_spent())
 
     if new_budget <= 0:
         # Bütçe tükendi — PostgreSQL'de kampanyayı tamamla

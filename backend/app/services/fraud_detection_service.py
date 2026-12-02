@@ -9,14 +9,13 @@ FraudDetectionService.evaluate_bid():
   - MUTE → sistem otomatik susturma uygular, teklif bloke edilir
 """
 
-import asyncio
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.models.user import User
 from app.utils.redis_client import get_redis
 
@@ -138,7 +137,7 @@ class FraudDetectionService:
             # Kalıcı ban atarsak kullanıcı bir daha teklif veremez ve Flutter sadece "Susturuldunuz" mesajı gösterir.
             # Bunun yerine sadece MUTE kararını dönüyoruz, auction_commands "BID_BLOCKED_SUSPICIOUS" fırlatıp
             # Flutter'da "Lütfen Hesabınızı Doğrulayın" modalını tetikleyecek.
-            asyncio.create_task(
+            fire_and_forget(
                 track_user_event(
                     event_type="bid_fraud_mute",
                     item_id=stream_id,
@@ -152,7 +151,7 @@ class FraudDetectionService:
         if shill_score >= _SHILL_THRESHOLD_WARN:
             await redis.incr(shill_counter_key)
             await redis.expire(shill_counter_key, _SHILL_COUNTER_TTL)
-            asyncio.create_task(
+            fire_and_forget(
                 track_user_event(
                     event_type="bid_fraud_warn",
                     item_id=stream_id,

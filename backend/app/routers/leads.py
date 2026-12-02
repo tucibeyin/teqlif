@@ -211,6 +211,7 @@ async def send_blast(
         raise HTTPException(status_code=503, detail="WORKER_UNAVAILABLE")
 
     # ── 24 saatlik cooldown: aynı kullanıcı 24 saat içinde tekrar lead blast gönderemesin ──
+    from datetime import UTC
     from datetime import datetime as _dt
     from datetime import timedelta as _td
 
@@ -220,7 +221,7 @@ async def send_blast(
         select(_MNC.id)
         .where(
             _MNC.user_id == current_user.id,
-            _MNC.created_at >= _dt.utcnow() - _td(hours=24),
+            _MNC.created_at >= _dt.now(UTC) - _td(hours=24),
         )
         .order_by(_MNC.created_at.desc())
         .limit(1)

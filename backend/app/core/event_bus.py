@@ -2,6 +2,8 @@ import asyncio
 import logging
 from collections.abc import Callable
 
+from app.core.logger import fire_and_forget
+
 logger = logging.getLogger(__name__)
 
 
@@ -38,7 +40,7 @@ class EventBus:
             return
 
         for handler in handlers:
-            asyncio.create_task(self._safe_invoke(handler, event))
+            fire_and_forget(self._safe_invoke(handler, event))
 
     async def _safe_invoke(self, handler: Callable, event: DomainEvent):
         try:

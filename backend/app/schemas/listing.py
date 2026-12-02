@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.base import BaseSchema
 
@@ -32,7 +32,7 @@ class ListingOut(BaseSchema):
     condition: str | None = None
     extra_fields: Any | None = None
     image_url: str | None = None
-    image_urls: list[str] = []
+    image_urls: list[str] = Field(default_factory=list)
     thumbnail_url: str | None = None
     video_url: str | None = None
     province: str | None = None

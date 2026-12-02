@@ -3,10 +3,10 @@ Teklif doğrulama servisi - Troll teklif koruması ve temel limitleri yönetir.
 Clean Architecture gereği auction_commands içinden izole edilmiştir.
 """
 
-import asyncio
 import math
 
 from app.core.exceptions import BadRequestException, ForbiddenException
+from app.core.logger import fire_and_forget
 from app.database_clickhouse import track_user_event
 from app.models.user import User
 from app.services.fraud_detection_service import _log_fraud_attempt
@@ -93,7 +93,7 @@ class BidValidationService:
                 extra={"amount": data_amount, "current_bid": current_bid, "is_verified": user.is_verified},
             )
 
-            asyncio.create_task(
+            fire_and_forget(
                 track_user_event(
                     event_type="bid_blocked_verify",
                     item_id=stream_id,

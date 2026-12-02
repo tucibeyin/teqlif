@@ -1,4 +1,4 @@
-from app.use_cases.auctions.auction_utils import auction_key, broadcast_to_stream_viewers, fmt_price
+from app.use_cases.auctions.auction_utils import broadcast_to_stream_viewers
 from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery
 
 """
@@ -55,12 +55,11 @@ _PUBSUB_CHANNEL = "auction_broadcast"
 # ── Fiyat formatlama yardımcısı ──────────────────────────────────────────────
 def fmt_price(v: float) -> str:
     s = str(int(v))
-    r, i = "", 0
-    for ch in reversed(s):
+    r = ""
+    for i, ch in enumerate(reversed(s)):
         if i and i % 3 == 0:
             r = "." + r
         r = ch + r
-        i += 1
     return f"₺{r}"
 
 
@@ -78,22 +77,6 @@ async def get_bids(stream_id: int, db: AsyncSession, limit: int = 50) -> list:
         select(Bid).where(Bid.stream_id == stream_id).order_by(Bid.created_at.desc()).limit(limit)
     )
     return result.scalars().all()
-
-    listing_id_raw = data.get("listing_id")
-    bin_raw = data.get("buy_it_now_price")
-    result = {
-        "status": data.get("status", "idle"),
-        "item_name": data.get("item_name"),
-        "start_price": float(data["start_price"]) if data.get("start_price") else None,
-        "buy_it_now_price": float(bin_raw) if bin_raw else None,
-        "current_bid": float(data["current_bid"]) if data.get("current_bid") else None,
-        "current_bidder": data.get("current_bidder_name") or None,
-        "bid_count": int(data.get("bid_count", 0)),
-        "listing_id": int(listing_id_raw) if listing_id_raw else None,
-    }
-    if data.get("status") == "buy_it_now_pending":
-        result["bin_buyer_username"] = data.get("bin_buyer_username") or None
-    return result
 
 
 # ── Servis sınıfı ────────────────────────────────────────────────────────────
@@ -652,7 +635,7 @@ class AuctionCommands:
     async def accept_buy_it_now(self, stream_id: int, user: User, proof_image_url: str | None = None) -> dict:
         await self._require_host(stream_id, user)
 
-        logger.info(f"[DEBUG_PROOF] accept_buy_it_now called for stream {stream_id}. proof_image_url={proof_image_url}")
+        logger.info("[DEBUG_PROOF] accept_buy_it_now called for stream %s. proof_image_url=%s", stream_id, proof_image_url)
 
         ok, msg, buyer_id_str, buyer_username = await self.redis_repo.accept_buy_it_now(stream_id)
         if ok == 0:

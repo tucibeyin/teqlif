@@ -1,10 +1,9 @@
-import asyncio
 import json
 import uuid
 from datetime import UTC, datetime
 
 from app.constants import ws_types as WS
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.ws_manager import ws_manager
 from app.services.moderation_service import MOD_CHANNEL
 from app.utils.redis_client import get_redis
@@ -55,7 +54,7 @@ async def chat_pubsub_listener() -> None:
 
     async def _on_message(data: dict) -> None:
         topic = data.pop("_topic")
-        asyncio.create_task(ws_manager.broadcast_local(topic, data))
+        fire_and_forget(ws_manager.broadcast_local(topic, data))
 
     await stream_listener(_CHAT_CHANNEL, _on_message)
 

@@ -1,18 +1,4 @@
 
-from app.core.logger import get_logger
-
-logger = get_logger(__name__)
-
-
-class InvalidFCMTokenError(Exception):
-    """FCM token geçersiz veya süresi dolmuş — DB'den temizlenmeli."""
-
-    def __init__(self, token: str):
-        self.token = token
-        super().__init__(f"Invalid FCM token: {token[:12]}…")
-
-
-
 from app.core.di import container
 from app.core.logger import get_logger
 from app.core.ports.push_notification_port import PushNotificationPort

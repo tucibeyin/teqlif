@@ -26,7 +26,7 @@ from sqlalchemy import distinct, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import DatabaseException, NotFoundException
-from app.core.logger import capture_exception, get_logger
+from app.core.logger import capture_exception, fire_and_forget, get_logger
 from app.models.enums import ListingStatus
 from app.models.like import ListingLike, StoryLike
 from app.models.listing import Listing
@@ -119,7 +119,6 @@ class LikeService:
         Güncel `likes_count` ve `is_liked` durumu döner.
         Beğeni eklendiğinde hikaye sahibine push bildirimi gönderilir (öz-beğeni hariç).
         """
-        import asyncio
 
         from app.routers.notifications import push_notification
 
@@ -173,7 +172,7 @@ class LikeService:
         )
 
         if is_liked and story_owner_id != user_id:
-            asyncio.create_task(
+            fire_and_forget(
                 push_notification(
                     user_id=story_owner_id,
                     notif={

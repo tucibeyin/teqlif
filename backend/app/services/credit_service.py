@@ -58,7 +58,7 @@ def per_op_cap(feature: CreditFeature, user_type: str) -> int | None:
 
 def billing_period_start(premium_since: datetime) -> date:
     """Abonelik dönümüne göre mevcut fatura dönemi başlangıcı."""
-    today = date.today()
+    today = datetime.now(UTC).date()
     day = premium_since.day
     last_this = calendar.monthrange(today.year, today.month)[1]
     ann_this = date(today.year, today.month, min(day, last_this))

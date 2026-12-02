@@ -49,6 +49,6 @@ class ExploreQuery:
                 .limit(20)
             )
             listings_result = await self.uow.session.execute(listing_q)
-            listings = [listing_dict(l, u) for l, u in listings_result.all()]
+            listings = [listing_dict(lst, u) for lst, u in listings_result.all()]
 
         return {"listings": listings, "streams": streams}

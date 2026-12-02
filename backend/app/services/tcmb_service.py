@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from xml.etree import ElementTree
 
 import httpx
@@ -60,7 +60,7 @@ async def fetch_and_save_tcmb_rates(db: AsyncSession):
             )
             logger.warning("[TCMB] EUR kur verisi yok (hafta sonu/tatil) — önceki kur kullanıldı: %.4f", eur_try)
 
-        today = datetime.now().date()
+        today = datetime.now(UTC).date()
         stmt = (
             insert(ExchangeRates)
             .values(date=today, usd_try=usd_try, eur_try=eur_try)

@@ -29,7 +29,7 @@ from app.core.exceptions import (  # BadRequestException imported above
     NotFoundException,
 )
 from app.core.log_context import user_id_var
-from app.core.logger import get_logger
+from app.core.logger import fire_and_forget, get_logger
 from app.core.rate_limit import get_user_id_or_ip, limiter
 from app.core.uow import SqlAlchemyUnitOfWork
 from app.core.ws_manager import ws_manager
@@ -66,7 +66,7 @@ async def dm_pubsub_listener() -> None:
 
     async def _on_message(data: dict) -> None:
         topic = data.pop("_topic")
-        asyncio.create_task(ws_manager.broadcast_local(topic, data))
+        fire_and_forget(ws_manager.broadcast_local(topic, data))
 
     await stream_listener(DM_CHANNEL, _on_message)
 
@@ -157,24 +157,22 @@ _CHUNK = 65536  # 64 KB
 
 async def _stream_to_tmpfile(file: UploadFile, max_bytes: int) -> tuple[str, int]:
     """Chunk okuyarak temp dosyaya yazar — RAM'e tampon almaz."""
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
-    tmp_path = tmp.name
-    total = 0
-    try:
-        while True:
-            chunk = await file.read(_CHUNK)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise BadRequestException(code="FILE_TOO_LARGE")
-            tmp.write(chunk)
-    except Exception:
-        tmp.close()
-        with contextlib.suppress(OSError):
-            os.unlink(tmp_path)
-        raise
-    tmp.close()
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as tmp:
+        tmp_path = tmp.name
+        total = 0
+        try:
+            while True:
+                chunk = await file.read(_CHUNK)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    raise BadRequestException(code="FILE_TOO_LARGE")
+                tmp.write(chunk)
+        except Exception:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_path)
+            raise
     return tmp_path, total
 
 

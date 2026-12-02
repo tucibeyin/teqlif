@@ -1,9 +1,9 @@
-import asyncio
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 
 from app.core.exceptions import ForbiddenException, NotFoundException
+from app.core.logger import fire_and_forget
 from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
 from app.services import storage_service as _storage
@@ -56,4 +56,4 @@ class DeleteMessageCommand:
             await broadcast_dm(other_user_id, {"type": "message_deleted", "id": message_id})
 
         for url in media_to_delete:
-            asyncio.create_task(_storage.delete_object_dm(url))
+            fire_and_forget(_storage.delete_object_dm(url))

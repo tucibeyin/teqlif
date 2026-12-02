@@ -81,13 +81,13 @@ class SearchListingsQuery:
             q_stmt = q_stmt.where(Listing.price <= max_price)
         if date_from:
             try:
-                sd = datetime.strptime(date_from, "%Y-%m-%d")
+                sd = datetime.strptime(date_from, "%Y-%m-%d").replace(tzinfo=UTC)
                 q_stmt = q_stmt.where(Listing.created_at >= sd)
             except ValueError:
                 pass
         if date_to:
             try:
-                ed = datetime.strptime(date_to, "%Y-%m-%d") + timedelta(days=1)
+                ed = datetime.strptime(date_to, "%Y-%m-%d").replace(tzinfo=UTC) + timedelta(days=1)
                 q_stmt = q_stmt.where(Listing.created_at < ed)
             except ValueError:
                 pass

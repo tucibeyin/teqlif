@@ -28,6 +28,7 @@ GET Optimizasyonu
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import random
@@ -262,12 +263,10 @@ class RedisCacheService(ICacheService):
                     await self.set(namespace, params, result, ttl=ttl, prefix_key=prefix_key)
                     return result
                 finally:
-                    try:
+                    with contextlib.suppress(Exception):
                         # Redlock: yalnızca kendi token'ımızı sil — TTL aşımında
                         # başka worker'ın kilidini silmemek için atomik Lua script.
                         await redis.eval(_UNLOCK_SCRIPT, 1, lock_key, token)
-                    except Exception:
-                        pass
             else:
                 # Lock başka worker'da; jitter ile bekle ve tekrar dene.
                 # Sabit 50ms yerine 30-70ms arası rastgele bekleme: kilit açılınca

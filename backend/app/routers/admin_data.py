@@ -424,16 +424,16 @@ async def get_admin_listings(
     listings = result.scalars().all()
 
     data = []
-    for l in listings:
-        user = await db.get(User, l.user_id)
+    for listing in listings:
+        user = await db.get(User, listing.user_id)
         data.append(
             {
-                "id": l.id,
-                "title": l.title,
-                "price": l.price,
-                "status": l.status.value if hasattr(l.status, "value") else str(l.status),
+                "id": listing.id,
+                "title": listing.title,
+                "price": listing.price,
+                "status": listing.status.value if hasattr(listing.status, "value") else str(listing.status),
                 "username": user.username if user else "Bilinmiyor",
-                "created_at": l.created_at,
+                "created_at": listing.created_at,
             }
         )
     return data
