@@ -225,7 +225,7 @@ async def main():
     # ── 4b. push_notification() pipeline ─────────────────────────────────────
     hdr("4b. push_notification() — tam pipeline")
 
-    from app.routers.notifications import push_notification
+    from app.services.notification_service import push_notification
     from app.schemas.user import DEFAULT_NOTIF_PREFS
 
     async with AsyncSessionLocal() as db:
