@@ -22,7 +22,6 @@ class NotificationSettingsState {
       'outbid': true,
       'stream_started': true,
       'new_listing': true,
-      'search_alert': true,
       'ratings': true,
       'gift_received': true,
     },

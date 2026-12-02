@@ -63,6 +63,7 @@ class StorageService {
   static String? get cacheNotificationSettings  => userScopedKey('cache_notification_settings');
   static String? get cacheBlockedUsers          => userScopedKey('cache_blocked_users');
   static String? get cacheWalletData            => userScopedKey('user_wallet_data');
+  static String? get cacheSearchAlerts          => userScopedKey('cache_search_alerts');
 
 
   /// JWT payload'dan userId ayrıştırır — tek parse noktası.

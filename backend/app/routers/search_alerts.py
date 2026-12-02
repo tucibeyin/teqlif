@@ -26,9 +26,14 @@ _MAX_ALERTS_PER_USER = 5
 
 
 class SearchAlertCreate(BaseModel):
+    name: str | None = Field(None, max_length=100)
     category: str | None = Field(None, max_length=50)
     query: str | None = Field(None, max_length=200)
     max_price: float | None = Field(None, gt=0)
+
+
+class SearchAlertUpdate(BaseModel):
+    name: str | None = Field(None, max_length=100)
 
 
 @router.get("")
@@ -45,9 +50,10 @@ async def list_alerts(
     return [
         {
             "id": a.id,
+            "name": a.name,
             "category": a.category,
             "query": a.query,
-            "max_price": a.max_price,
+            "max_price": float(a.max_price) if a.max_price else None,
             "created_at": a.created_at.isoformat() if a.created_at else None,
         }
         for a in alerts
@@ -75,6 +81,7 @@ async def create_alert(
 
     alert = SearchAlert(
         user_id=current_user.id,
+        name=payload.name,
         category=payload.category,
         query=payload.query,
         max_price=payload.max_price,
@@ -84,6 +91,26 @@ async def create_alert(
     await db.refresh(alert)
     logger.info("[SearchAlert] Oluşturuldu | user_id=%s id=%s", current_user.id, alert.id)
     return {"id": alert.id}
+
+
+@router.patch("/{alert_id}")
+async def update_alert(
+    alert_id: int,
+    payload: SearchAlertUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(SearchAlert).where(SearchAlert.id == alert_id))
+    alert = result.scalar_one_or_none()
+    if not alert:
+        raise NotFoundException(code="ALARM_NOT_FOUND")
+    if alert.user_id != current_user.id:
+        raise ForbiddenException(code="ALARM_ACCESS_FORBIDDEN")
+
+    alert.name = payload.name
+    await db.commit()
+    logger.info("[SearchAlert] İsim güncellendi | id=%s name=%s", alert_id, payload.name)
+    return {"id": alert.id, "name": alert.name}
 
 
 @router.delete("/{alert_id}", status_code=status.HTTP_204_NO_CONTENT)

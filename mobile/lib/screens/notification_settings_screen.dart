@@ -8,6 +8,7 @@ import 'viewmodels/notification_settings_view_model.dart';
 import '../core/user_tier.dart';
 import '../widgets/tier_badge.dart';
 import 'profile_screen.dart';
+import 'search_alert_settings_screen.dart';
 
 class NotificationSettingsScreen extends ConsumerWidget {
   final String userType;
@@ -48,11 +49,6 @@ class NotificationSettingsScreen extends ConsumerWidget {
       loc.t("notifSettingsNewListingTitle"),
       loc.t("notifSettingsNewListingDesc"),
       Icons.storefront_outlined,
-    ),
-    'search_alert': (
-      loc.t("notifSettingsSearchAlertTitle"),
-      loc.t("notifSettingsSearchAlertDesc"),
-      Icons.saved_search_outlined,
     ),
     'ratings': (
       loc.t("notifSettingsRatingsTitle"),
@@ -169,6 +165,16 @@ class NotificationSettingsScreen extends ConsumerWidget {
                   onChanged: (v) => ref.read(notificationSettingsProvider.notifier).togglePref(key, v),
                 );
               }),
+              // ── Arama alarmı yönetim ekranı ────────────────────────
+              _SearchAlertNavTile(
+                label: loc.t('notifSettingsSearchAlertTitle'),
+                subtitle: loc.t('notifSettingsSearchAlertDesc'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const SearchAlertSettingsScreen(),
+                  ),
+                ),
+              ),
               const SizedBox(height: 12),
               // ── Pro Bildirim Ayarları ─────────────────────────────
               _ProSection(
@@ -727,4 +733,60 @@ class _NotifTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+// ── Arama alarmı navigasyon tile ───────────────────────────────────────────────
+
+class _SearchAlertNavTile extends StatelessWidget {
+  final String label;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _SearchAlertNavTile({
+    required this.label,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.card(context),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border(context)),
+          ),
+          child: ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            leading: Icon(
+              Icons.saved_search_outlined,
+              color: AppColors.iconColor(context),
+              size: 22,
+            ),
+            title: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary(context),
+              ),
+            ),
+            subtitle: Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary(context),
+              ),
+            ),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: AppColors.textTertiary(context),
+              size: 20,
+            ),
+          ),
+        ),
+      );
 }
