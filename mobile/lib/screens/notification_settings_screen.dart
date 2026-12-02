@@ -59,6 +59,11 @@ class NotificationSettingsScreen extends ConsumerWidget {
       loc.t("notifSettingsGiftReceivedDesc"),
       Icons.card_giftcard_outlined,
     ),
+    'search_alert': (
+      loc.t("notifSettingsSearchAlertTitle"),
+      loc.t("notifSettingsSearchAlertDesc"),
+      Icons.saved_search_outlined,
+    ),
   };
 
   void _showUpgradeSheet(BuildContext context, WidgetRef ref, TranslationPack loc) {

@@ -6426,6 +6426,8 @@
   "notifSettingsRatingsDesc": "Wenn eine Bewertung aktualisiert oder beantwortet wird",
   "notifSettingsGiftReceivedTitle": "Geschenk-Benachrichtigungen",
   "notifSettingsGiftReceivedDesc": "Wenn jemand dir während eines Streams ein Geschenk sendet",
+  "notifSettingsSearchAlertTitle": "Suchalarm-Benachrichtigungen",
+  "notifSettingsSearchAlertDesc": "Wenn ein neues Inserat deinem Suchalarm entspricht",
   "extraField_listing_type": "Anzeigenstatus",
   "opt_for_sale": "Zu verkaufen",
   "opt_for_rent": "Zu vermieten",

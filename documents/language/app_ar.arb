@@ -6354,6 +6354,8 @@
   "notifSettingsRatingsDesc": "عند تحديث تقييم أو الرد عليه",
   "notifSettingsGiftReceivedTitle": "إشعارات الهدايا",
   "notifSettingsGiftReceivedDesc": "عندما يرسل لك أحدهم هدية أثناء البث",
+  "notifSettingsSearchAlertTitle": "إشعارات تنبيه البحث",
+  "notifSettingsSearchAlertDesc": "عند إضافة إعلان جديد يطابق تنبيه البحث الخاص بك",
   "extraField_listing_type": "حالة الإعلان",
   "opt_for_sale": "للبيع",
   "opt_for_rent": "للإيجار",

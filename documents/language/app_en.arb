@@ -6426,6 +6426,8 @@
   "notifSettingsRatingsDesc": "When a rating is updated or replied to",
   "notifSettingsGiftReceivedTitle": "Gift Notifications",
   "notifSettingsGiftReceivedDesc": "When someone sends you a gift during a stream",
+  "notifSettingsSearchAlertTitle": "Search Alert Notifications",
+  "notifSettingsSearchAlertDesc": "When a new listing matches your search alert",
   "extraField_listing_type": "Listing Status",
   "opt_for_sale": "For Sale",
   "opt_for_rent": "For Rent",

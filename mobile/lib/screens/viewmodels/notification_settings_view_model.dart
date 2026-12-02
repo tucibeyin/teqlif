@@ -23,6 +23,7 @@ class NotificationSettingsState {
       'new_bid': true,
       'outbid': true,
       'ratings': true,
+      'search_alert': true,
     },
     this.bidThreshold = 0,
     this.quietEnabled = false,

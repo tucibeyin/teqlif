@@ -6355,6 +6355,8 @@
   "notifSettingsRatingsDesc": "Değerlendirme güncellendiğinde veya yanıtlandığında",
   "notifSettingsGiftReceivedTitle": "Hediye Bildirimleri",
   "notifSettingsGiftReceivedDesc": "Birisi sana yayında hediye gönderdiğinde",
+  "notifSettingsSearchAlertTitle": "Arama Alarmı Bildirimleri",
+  "notifSettingsSearchAlertDesc": "Arama alarmınla eşleşen yeni ilan eklendiğinde",
   "extraField_listing_type": "İlan Durumu",
   "opt_for_sale": "Satılık",
   "opt_for_rent": "Kiralık",

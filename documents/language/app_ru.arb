@@ -6354,6 +6354,8 @@
   "notifSettingsRatingsDesc": "При обновлении оценки или ответе на неё",
   "notifSettingsGiftReceivedTitle": "Уведомления о подарках",
   "notifSettingsGiftReceivedDesc": "Когда кто-то отправляет вам подарок во время трансляции",
+  "notifSettingsSearchAlertTitle": "Уведомления о поисковых оповещениях",
+  "notifSettingsSearchAlertDesc": "Когда новое объявление соответствует вашему поисковому оповещению",
   "extraField_listing_type": "Статус объявления",
   "opt_for_sale": "Продажа",
   "opt_for_rent": "Аренда",
