@@ -1,7 +1,8 @@
 from app.core.uow import AbstractUnitOfWork
 from app.services.relationship_service import (
-    _REASON_USER_BUSY,  # re-export
-    RelationshipStateService,  # re-export: calls.py ve diğerleri buradan import eder
+    _REASON_USER_BUSY,  # noqa: F401 — re-export
+    _compute_can_call,  # noqa: F401 — calls.py + get_user_profile.py buradan import eder
+    RelationshipStateService,  # noqa: F401 — re-export: calls.py ve diğerleri buradan import eder
 )
 
 
