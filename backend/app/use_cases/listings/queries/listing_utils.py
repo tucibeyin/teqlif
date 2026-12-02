@@ -1,6 +1,5 @@
 import json
 import logging
-from typing import Optional, Tuple
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,9 +46,9 @@ async def _fetch_seller_meta(
         all_vals = await redis.mget(*all_keys) if all_keys else []
         n = len(user_ids)
         badge_vals, trust_vals, inf_vals = all_vals[:n], all_vals[n : 2 * n], all_vals[2 * n :]
-        badge_map = {uid: (val or None) for uid, val in zip(user_ids, badge_vals)}
-        trust_map = {uid: (int(val) if val is not None else None) for uid, val in zip(user_ids, trust_vals)}
-        influence_map = {uid: (int(val) if val is not None else None) for uid, val in zip(user_ids, inf_vals)}
+        badge_map = {uid: (val or None) for uid, val in zip(user_ids, badge_vals, strict=False)}
+        trust_map = {uid: (int(val) if val is not None else None) for uid, val in zip(user_ids, trust_vals, strict=False)}
+        influence_map = {uid: (int(val) if val is not None else None) for uid, val in zip(user_ids, inf_vals, strict=False)}
         pipe = redis.pipeline()
         pipe.smembers("trending:categories")
         pipe.smembers("trending:listings")

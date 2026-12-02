@@ -9,8 +9,6 @@ Listing description generation için kategori × kondisyon şablon sistemi.
 
 from __future__ import annotations
 
-import random
-
 
 class ListingTemplates:
     # ── Tarz/ton few-shot örnekler ────────────────────────────────────────────

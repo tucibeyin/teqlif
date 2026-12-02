@@ -3,7 +3,6 @@ from sqlalchemy import text
 from app.core.exceptions import BadRequestException, ForbiddenException, InsufficientFundsException, NotFoundException
 from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
-from app.models.teqlik_transaction import TeqlikTransaction
 
 logger = get_logger(__name__)
 

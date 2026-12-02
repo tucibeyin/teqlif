@@ -26,6 +26,8 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
 
+import contextlib
+
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -73,17 +75,17 @@ async def get_als_scores(
     raw_vecs = await redis.mget(*item_keys)
 
     # Cold-start: subcategory centroid'leri için eksik olanları topla
-    missing_lids = [lid for lid, raw in zip(listing_ids, raw_vecs) if not raw]
+    missing_lids = [lid for lid, raw in zip(listing_ids, raw_vecs, strict=False) if not raw]
     subcat_vecs: dict[str, bytes] = {}
     if missing_lids and listing_subcats:
         needed_keys = {listing_subcats[lid] for lid in missing_lids if lid in listing_subcats}
         if needed_keys:
             sc_keys = [_SUBCAT_VEC_KEY.format(key=k) for k in needed_keys]
             sc_raws = await redis.mget(*sc_keys)
-            subcat_vecs = {k: v for k, v in zip(needed_keys, sc_raws) if v}
+            subcat_vecs = {k: v for k, v in zip(needed_keys, sc_raws, strict=False) if v}
 
     scores: dict[int, float] = {}
-    for lid, raw in zip(listing_ids, raw_vecs):
+    for lid, raw in zip(listing_ids, raw_vecs, strict=False):
         if not raw and listing_subcats and lid in listing_subcats:
             raw = subcat_vecs.get(listing_subcats[lid])
         if not raw:
@@ -181,10 +183,8 @@ async def _train_feed_als_impl(db_session=None) -> None:
             LIMIT 500000
         """)
         for uid_s, lid_s, cnt in hes_result.result_rows:
-            try:
+            with contextlib.suppress(ValueError, TypeError):
                 hes_map[(int(uid_s), int(lid_s))] = int(cnt)
-            except (ValueError, TypeError):
-                pass
     except Exception as hes_exc:
         logger.warning("[FeedALS] bid_hesitation sorgusu başarısız, atlanıyor: %s", hes_exc)
 

@@ -3,7 +3,6 @@
 import secrets
 import time
 from datetime import datetime, timedelta
-from typing import Optional
 
 from jose import JWTError, jwt
 
@@ -20,7 +19,7 @@ class TokenManager:
     """Enhanced token management with blacklisting"""
 
     @staticmethod
-    def create_access_token(user_id: int, additional_claims: dict = None) -> str:
+    def create_access_token(user_id: int, additional_claims: dict | None = None) -> str:
         """Create access token with short expiry"""
         now = datetime.utcnow()
         expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -93,7 +92,7 @@ class SessionManager:
     """User session management"""
 
     @staticmethod
-    async def create_session(user_id: int, device_info: dict = None) -> str:
+    async def create_session(user_id: int, device_info: dict | None = None) -> str:
         """Create new session"""
         session_id = secrets.token_urlsafe(32)
         redis = await get_redis()
@@ -111,7 +110,7 @@ class SessionManager:
         """Get session data"""
         redis = await get_redis()
         data = await redis.hgetall(f"session:{session_id}")
-        return data if data else None
+        return data or None
 
     @staticmethod
     async def delete_session(session_id: str):
@@ -122,7 +121,7 @@ class SessionManager:
     @staticmethod
     async def get_user_sessions(user_id: int) -> list:
         """Get all active sessions for user"""
-        redis = await get_redis()
+        await get_redis()
         # This would require maintaining a user->sessions mapping
         # Simplified version
         return []
@@ -134,10 +133,7 @@ class SessionManager:
         user_sessions_key = f"user_sessions:{user_id}"
 
         current_count = await redis.scard(user_sessions_key)
-        if current_count >= max_sessions:
-            return False
-
-        return True
+        return not current_count >= max_sessions
 
 
 class PasswordResetManager:

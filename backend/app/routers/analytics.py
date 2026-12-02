@@ -1,43 +1,37 @@
 import asyncio
+import contextlib
 import json
 import logging
-import math
 from datetime import UTC
 from datetime import datetime as _dt
 from datetime import timedelta as _td
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
     AppException,
     ForbiddenException,
-    InsufficientFundsException,
     NotFoundException,
     ServiceException,
 )
 from app.database import get_db
 from app.database_clickhouse import get_buffered_user_event_stats, get_clickhouse_client
-from app.models.ad_campaign import AdCampaign
 from app.models.analytics import AnalyticsEvent
 from app.models.auction import Auction
 from app.models.enums import ListingStatus
 from app.models.listing import Listing
-from app.models.market_index import ExchangeRates
-from app.models.purchase import Purchase
 from app.models.stream import LiveStream
-from app.models.teqlik_transaction import TeqlikTransaction
 from app.models.user import User
 from app.schemas.analytics import AnalyticsEventCreate, FeedEventBatch, SearchEventCreate
 from app.services import credit_service
 from app.services.credit_service import CreditFeature
-from app.services.ml.ner_service import extract_ner
 from app.services.subscription.tier import has_subscription
-from app.utils.auth import decode_token, get_current_user, invalidate_user_session_cache
+from app.utils.auth import decode_token, get_current_user
 from app.utils.i18n import _get_t, get_locale
 from app.utils.redis_client import get_redis
 
@@ -113,10 +107,8 @@ async def track_event(
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
         token = auth_header.split(" ")[1]
-        try:
+        with contextlib.suppress(Exception):
             user_id = decode_token(token)
-        except Exception:
-            pass
 
     # Extract and mask IP address (KVKK: son oktet sıfırlanır)
     from app.core.ip_utils import mask_ip
@@ -156,15 +148,13 @@ async def track_interactions_batch(
     user_id = None
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
-        try:
+        with contextlib.suppress(Exception):
             user_id = decode_token(auth_header.split(" ")[1])
-        except Exception:
-            pass
 
     if await _is_analytics_opted_out(user_id):
         return {"status": "opted_out"}
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     now = datetime.now(UTC).isoformat()
     records = [
@@ -207,15 +197,13 @@ async def track_interaction(
     user_id = None
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
-        try:
+        with contextlib.suppress(Exception):
             user_id = decode_token(auth_header.split(" ")[1])
-        except Exception:
-            pass
 
     if await _is_analytics_opted_out(user_id):
         return {"status": "opted_out"}
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     record = {
         "user_id": user_id,
@@ -368,7 +356,7 @@ async def get_seller_report(
         raise ForbiddenException()
 
     # Yayın süresi (dakika)
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     ended = stream.ended_at or datetime.now(UTC)
     duration_minutes = max(0, int((ended - stream.started_at).total_seconds() / 60))
@@ -444,7 +432,7 @@ async def get_seller_report(
                   AND user_id != 0
             """)
             row = result.result_rows[0] if result.result_rows else (0, None, 0)
-            ue_unique = int(row[0] or 0)
+            int(row[0] or 0)
             avg_budget = float(row[1]) if row[1] else None
             hesitation_count = int(row[2] or 0)
 
@@ -505,7 +493,7 @@ async def get_seller_report(
     # CACHE-21: 30s flush penceresindeki buffered olayları ClickHouse sonucuna ekle.
     try:
         buf = await get_buffered_user_event_stats(
-            listing_ids if listing_ids else [],
+            listing_ids or [],
             "listing",
             ts_start,
             ts_end,
@@ -990,7 +978,7 @@ async def ingest_feed_events(
     if not batch.events:
         return
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     now = datetime.now(UTC)
     uid = current_user.id
@@ -1056,7 +1044,7 @@ async def ingest_swipe_live_events(
     if not batch.events:
         return
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models.listing import Listing
 
@@ -1250,10 +1238,8 @@ async def track_search(
     user_id = None
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
-        try:
+        with contextlib.suppress(Exception):
             user_id = decode_token(auth_header.split(" ")[1])
-        except Exception:
-            pass
 
     intent = _classify_search_intent(
         query=body.query.strip(),
@@ -1468,7 +1454,6 @@ async def gallery_stats(
     if not listings:
         return {"stats": []}
 
-    import json as _json
 
     listing_map = {r.id: r.title for r in listings}
     listing_ids = [r.id for r in listings]
@@ -1948,7 +1933,6 @@ async def category_velocity(
     PRO: Kategoride (ve opsiyonel subcategory'de) son 90 günde satılan ilanların
     ortalama satış süresi, fiyat hassasiyeti ve en iyi fiyat aralığı.
     """
-    from app.models.bid import Bid
 
     _subcat = subcategory or ""
 
@@ -2035,14 +2019,13 @@ async def category_velocity(
     # Öneri metni
     t = _get_t(get_locale(current_user, request))
     tip = None
-    if avg_days and avg_days > 0:
-        if price_sensitivity:
-            ucuz = next((p for p in price_sensitivity if p["bucket"] == "ucuz"), None)
-            pahali = next((p for p in price_sensitivity if p["bucket"] == "pahalı"), None)
-            if ucuz and pahali and pahali["avg_days"] > 0 and ucuz["avg_days"] > 0:
-                speed_ratio = round(pahali["avg_days"] / ucuz["avg_days"], 1)
-                if speed_ratio >= 1.5:
-                    tip = t.get("proSalesSpeedTip", "").replace("{ratio}", str(speed_ratio))
+    if avg_days and avg_days > 0 and price_sensitivity:
+        ucuz = next((p for p in price_sensitivity if p["bucket"] == "ucuz"), None)
+        pahali = next((p for p in price_sensitivity if p["bucket"] == "pahalı"), None)
+        if ucuz and pahali and pahali["avg_days"] > 0 and ucuz["avg_days"] > 0:
+            speed_ratio = round(pahali["avg_days"] / ucuz["avg_days"], 1)
+            if speed_ratio >= 1.5:
+                tip = t.get("proSalesSpeedTip", "").replace("{ratio}", str(speed_ratio))
 
     return {
         "category": t.get(f"cat_{category}", category),
@@ -2085,7 +2068,8 @@ async def demand_trends(
 
         import re as _re
 
-        _safe = lambda s: _re.sub(r"[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ\-_]", "", s) if s else ""
+        def _safe(s):
+            return _re.sub(r"[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ\-_]", "", s) if s else ""
         cat_safe = _safe(category)
         sub_safe = _safe(subcategory)
 
@@ -2172,4 +2156,4 @@ async def demand_trends(
         raise
     except Exception as exc:
         logger.warning("[DemandTrends] Hata: %s", exc)
-        raise ServiceException(code="ANALYTICS_SERVICE_ERROR")
+        raise ServiceException(code="ANALYTICS_SERVICE_ERROR") from exc

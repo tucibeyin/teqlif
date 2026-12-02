@@ -1,18 +1,17 @@
 import asyncio
+import contextlib
 import json as _json
-from datetime import UTC, datetime, timedelta, timezone
-from typing import List, Optional
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import Date, cast, desc, func, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import desc, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.constants import ws_types as WS
 from app.core.exceptions import BadRequestException, ConflictException, ForbiddenException, NotFoundException
-from app.core.logger import capture_exception, get_logger
+from app.core.logger import get_logger
 from app.database import AsyncSessionLocal, get_db
 from app.models.ad_campaign import AdCampaign
 from app.models.analytics import AnalyticsEvent
@@ -22,8 +21,6 @@ from app.models.report import Report
 from app.models.stream import LiveStream
 from app.models.teqlik_transaction import TeqlikTransaction
 from app.models.user import User
-from app.routers.chat import _publish_chat
-from app.schemas.user import UserOut
 from app.services.subscription.tier import SUBSCRIPTION_TIERS, TIER_1, TIER_2, TIER_3, TIER_4, TIER_STANDARD
 from app.utils.auth import get_current_user, hash_password, invalidate_user_session_cache
 from app.utils.redis_client import get_redis
@@ -209,7 +206,7 @@ async def get_recent_users(
                 "username": u.username,
                 "email": u.email,
                 "full_name": u.full_name,
-                "status": u.status.value if hasattr(u.status, "value") else (u.status if u.status else "active"),
+                "status": u.status.value if hasattr(u.status, "value") else (u.status or "active"),
                 "is_active": u.status == UserStatus.ACTIVE,
                 "is_verified": u.is_verified,
                 "user_type": u.user_type,
@@ -245,10 +242,8 @@ async def update_user_info(
             user.token_version = (user.token_version or 0) + 1
             user.fcm_token = None
     await db.commit()
-    try:
+    with contextlib.suppress(Exception):
         await invalidate_user_session_cache(user_id)
-    except Exception:
-        pass
     return {"message": "Updated successfully."}
 
 
@@ -373,7 +368,7 @@ async def reset_user_password(
 @router.get("/streams/active")
 async def get_admin_active_streams(db: AsyncSession = Depends(get_db), admin: User = Depends(check_admin_access)):
     result = await db.execute(
-        select(LiveStream).where(LiveStream.is_live == True).order_by(desc(LiveStream.started_at))
+        select(LiveStream).where(LiveStream.is_live).order_by(desc(LiveStream.started_at))
     )
     streams = result.scalars().all()
     stream_list = []
@@ -570,7 +565,7 @@ async def delete_user(
     if user.status == UserStatus.DELETED:
         raise ConflictException(code="USER_ALREADY_DELETED")
 
-    now = datetime.now(UTC)
+    datetime.now(UTC)
 
     # Soft delete: hesabı kapat, token geçersiz kıl
     user.status = UserStatus.DELETED
@@ -592,10 +587,8 @@ async def delete_user(
         )
     except Exception:
         pass
-    try:
+    with contextlib.suppress(Exception):
         await invalidate_user_session_cache(user_id)
-    except Exception:
-        pass
 
     return {"message": f"User @{user.username} deactivated."}
 
@@ -617,7 +610,7 @@ async def purge_user(
         raise ForbiddenException(code="ADMIN_DELETE_FORBIDDEN")
 
     old_username = user.username
-    now = datetime.now(UTC)
+    datetime.now(UTC)
 
     # Kimlik bilgilerini temizle — FK satırları korunur
     user.email = f"purged_{user_id}@deleted.invalid"
@@ -641,17 +634,15 @@ async def purge_user(
     from app.use_cases.streams.commands.force_close_stream import force_close_stream
 
     active_stream = (
-        await db.execute(select(LiveStream).where(LiveStream.host_id == user_id, LiveStream.is_live == True))
+        await db.execute(select(LiveStream).where(LiveStream.host_id == user_id, LiveStream.is_live))
     ).scalar_one_or_none()
     if active_stream:
         await force_close_stream(db, active_stream.room_name)
 
     await db.commit()
 
-    try:
+    with contextlib.suppress(Exception):
         await invalidate_user_session_cache(user_id)
-    except Exception:
-        pass
 
     try:
         redis = await get_redis()
@@ -835,7 +826,7 @@ async def get_stream_history(
     res = await db.execute(
         select(LiveStream, User.username)
         .join(User, User.id == LiveStream.host_id)
-        .where(LiveStream.is_live == False)
+        .where(not LiveStream.is_live)
         .order_by(desc(LiveStream.started_at))
         .limit(limit)
     )

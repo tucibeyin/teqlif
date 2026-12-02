@@ -17,18 +17,17 @@ Hata Yönetimi:
   Disk hataları → FileNotFoundError sessizce yutulur, OSError loglanır
 """
 
+import contextlib
 import os
 import uuid
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta, timezone
-from typing import List
+from datetime import UTC, datetime, timedelta
 
 from fastapi import UploadFile
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.core.exceptions import BadRequestException, DatabaseException, ForbiddenException, NotFoundException
 from app.core.logger import capture_exception, get_logger
 from app.models.block import UserBlock
@@ -106,7 +105,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         # ── Adım B: Aktif canlı yayınlar ─────────────────────────────────────
         try:
@@ -117,7 +116,7 @@ class StoryService:
                 .where(
                     Follow.follower_id == current_user_id,
                     Follow.status == "accepted",
-                    LiveStream.is_live == True,
+                    LiveStream.is_live,
                     LiveStream.host_id.not_in(_blocked_users),
                 )
             )
@@ -131,7 +130,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         # ── Adım C: Kullanıcı bazlı gruplama (defaultdict) ───────────────────
         # Yapı: { user_id: { "user": User, "video_stories": [Story,...],
@@ -300,7 +299,7 @@ class StoryService:
                     exc_info=True,
                 )
                 capture_exception(exc)
-                raise DatabaseException(code="STORY_LOAD_FAILED")
+                raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         expires_at = datetime.now(UTC) + timedelta(hours=24)
         # Görseller hemen hazır; videolar ARQ işleyene kadar 'processing' olarak kalır
@@ -327,7 +326,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException("Hikaye kaydedilemedi")
+            raise DatabaseException("Hikaye kaydedilemedi") from exc
 
         logger.info(
             "[STORY UPLOAD] Kabul edildi | story_id=%d | user_id=%s | status=%s | key=%s",
@@ -361,7 +360,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         story_ids = [s.id for s in stories]
         vc_map: dict[int, int] = {}
@@ -417,7 +416,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="STORY_VIEW_FAILED")
+            raise DatabaseException(code="STORY_VIEW_FAILED") from exc
 
         if row is None:
             raise NotFoundException(code="STORY_NOT_FOUND")
@@ -446,7 +445,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="STORY_VIEW_FAILED")
+            raise DatabaseException(code="STORY_VIEW_FAILED") from exc
 
         logger.info(
             "[STORY VIEW] Kaydedildi | story_id=%s | viewer_id=%s",
@@ -480,7 +479,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         if row is None:
             raise NotFoundException(code="STORY_NOT_FOUND")
@@ -500,7 +499,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         # Sayfalanmış sorgu — yalnızca ihtiyaç duyulan kolonlar seçilir
         try:
@@ -528,7 +527,7 @@ class StoryService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         viewers = [
             StoryViewerOut(
@@ -565,7 +564,7 @@ class StoryService:
         except Exception as exc:
             logger.error("[STORY DELETE] Sorgu hatası | story_id=%d | %s", story_id, exc, exc_info=True)
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         if story is None:
             raise NotFoundException(code="STORY_NOT_FOUND")
@@ -589,7 +588,7 @@ class StoryService:
         except Exception as exc:
             logger.error("[STORY DELETE] DB silme hatası | story_id=%d | %s", story_id, exc, exc_info=True)
             capture_exception(exc)
-            raise DatabaseException("Hikaye silinemedi")
+            raise DatabaseException("Hikaye silinemedi") from exc
 
         # DB commit başarılı — MinIO nesnelerini sil
         # Hata durumunda arka planda çalışan cleanup görevi yetim dosyaları temizler
@@ -598,10 +597,8 @@ class StoryService:
         if video_path:
             if video_path.startswith("/"):
                 # Eski disk path (migration öncesi kayıtlar)
-                try:
+                with contextlib.suppress(FileNotFoundError, OSError):
                     os.remove(video_path)
-                except (FileNotFoundError, OSError):
-                    pass
             else:
                 try:
                     await storage.delete_object(video_path)
@@ -647,7 +644,7 @@ class StoryService:
         except Exception as exc:
             logger.error("[STORY CLEANUP] DELETE RETURNING başarısız | %s", exc, exc_info=True)
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         if not rows:
             return 0, []
@@ -684,14 +681,12 @@ class StoryService:
         except Exception as exc:
             logger.error("[STORY CLEANUP] Commit başarısız | %s", exc, exc_info=True)
             capture_exception(exc)
-            raise DatabaseException(code="STORY_LOAD_FAILED")
+            raise DatabaseException(code="STORY_LOAD_FAILED") from exc
 
         # Eski disk path'leri commit sonrası sil (migration öncesi kayıtlar)
         for path in disk_paths:
-            try:
+            with contextlib.suppress(FileNotFoundError, OSError):
                 os.remove(path)
-            except (FileNotFoundError, OSError):
-                pass
 
         logger.info(
             "[STORY CLEANUP] DB fazı tamamlandı | silinen=%d | minio_key=%d | disk=%d",

@@ -1,4 +1,3 @@
-from app.core.uow import AbstractUnitOfWork
 from app.use_cases.chat.chat_utils import chat_key, publish_chat
 
 """
@@ -18,21 +17,20 @@ Hata Yönetimi:
     Altyapı hataları (viewer count, history) → logger.warning (non-critical, WS açık kalır)
     Mesaj işleme hataları → logger.warning (döngü devam eder)
 """
-import asyncio
 import json
 import uuid
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 
 from app.constants import ws_types as WS
-from app.core.auto_mod import analyze_text_all, auto_mod
+from app.core.auto_mod import analyze_text_all
 from app.core.logger import get_logger
 from app.core.rate_limit import check_chat_rate_limit
-from app.core.ws_manager import safe_send_json, ws_manager
+from app.core.ws_manager import ws_manager
 from app.database import AsyncSessionLocal
 from app.models.user import User
-from app.services.moderation_service import MOD_CHANNEL, mod_key, mute_key
+from app.services.moderation_service import mod_key, mute_key
 from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)

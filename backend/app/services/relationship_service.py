@@ -10,8 +10,7 @@ Kural: başka hiçbir dosyada can_call veya relationship broadcast mantığı ol
 
 import asyncio
 import json
-from dataclasses import dataclass, field
-from typing import Optional
+from dataclasses import dataclass
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession

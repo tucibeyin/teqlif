@@ -12,9 +12,9 @@ class GetUnreadCountQuery:
         result = await self.uow.session.execute(
             select(func.count()).where(
                 DirectMessage.receiver_id == uid,
-                DirectMessage.is_read == False,
-                DirectMessage.is_shadowbanned == False,
-                DirectMessage.deleted_for_receiver == False,
+                not DirectMessage.is_read,
+                not DirectMessage.is_shadowbanned,
+                not DirectMessage.deleted_for_receiver,
             )
         )
         return result.scalar_one()

@@ -14,7 +14,7 @@ async def force_close_stream(db: AsyncSession, room_name: str) -> None:
         select(LiveStream).where(
             LiveStream.room_name == room_name,
             or_(
-                LiveStream.is_live == True,
+                LiveStream.is_live,
                 LiveStream.status == StreamStatus.LIVE,
             ),
         )

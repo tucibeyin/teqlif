@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import time
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from livekit.api import TokenVerifier, WebhookReceiver
@@ -39,9 +39,9 @@ async def livekit_webhook(request: Request, background_tasks: BackgroundTasks):
 
     try:
         event = _receiver.receive(body.decode(), auth_header)
-    except Exception:
+    except Exception as exc:
         logger.error("LiveKit webhook imza doğrulaması başarısız | method=%s", request.method, exc_info=True)
-        raise UnauthorizedException()
+        raise UnauthorizedException() from exc
 
     event_type = event.event
     room_name = event.room.name if event.room else None
@@ -73,7 +73,7 @@ _HOST_GRACE_SECONDS = 120  # 2 dakika bekleme süresi
 async def _on_call_room_finished(room_name: str) -> None:
     """Ghost call cleanup from LiveKit webhook for calls."""
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from sqlalchemy import select
         from sqlalchemy import update as _sa_update
@@ -153,7 +153,7 @@ async def _on_host_left(room_name: str, identity: str, disconnected_at: float) -
         result = await db.execute(
             select(LiveStream).where(
                 LiveStream.room_name == room_name,
-                LiveStream.is_live == True,
+                LiveStream.is_live,
             )
         )
         stream = result.scalar_one_or_none()
@@ -196,7 +196,7 @@ async def _on_host_left(room_name: str, identity: str, disconnected_at: float) -
         result = await db.execute(
             select(LiveStream).where(
                 LiveStream.id == stream_id,
-                LiveStream.is_live == True,
+                LiveStream.is_live,
             )
         )
         if not result.scalar_one_or_none():
@@ -218,7 +218,7 @@ async def _on_host_rejoined(room_name: str, identity: str) -> None:
         result = await db.execute(
             select(LiveStream).where(
                 LiveStream.room_name == room_name,
-                LiveStream.is_live == True,
+                LiveStream.is_live,
             )
         )
         stream = result.scalar_one_or_none()
@@ -255,7 +255,7 @@ async def _delayed_close_stream(room_name: str) -> None:
             result = await db.execute(
                 select(LiveStream).where(
                     LiveStream.room_name == room_name,
-                    LiveStream.is_live == True,
+                    LiveStream.is_live,
                 )
             )
             stream = result.scalar_one_or_none()

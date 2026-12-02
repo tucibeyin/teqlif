@@ -1,7 +1,8 @@
 import asyncio
+import contextlib
 import logging
-from datetime import UTC, datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import Query as FastApiQuery
@@ -13,7 +14,6 @@ from starlette.responses import Response
 
 from app.constants.ws_types import CACHE_INVALIDATE as _WS_CACHE_INVALIDATE
 from app.core.exceptions import (
-    AIServiceBusyException,
     CooldownException,
     InsufficientFundsException,
     ListingNotActiveException,
@@ -34,7 +34,6 @@ from app.models.user import User
 from app.schemas.listing import ListingDetailOut, ListingOfferCreate, ListingOut
 from app.services import credit_service
 from app.services.credit_service import CreditFeature
-from app.services.like_service import LikeService
 from app.services.subscription.tier import has_subscription
 from app.use_cases.listings.commands.create_listing import CreateListingCommand
 from app.use_cases.listings.commands.create_offer import CreateListingOfferCommand
@@ -56,7 +55,6 @@ from app.utils.auth import (
     get_current_user_optional,
     invalidate_user_session_cache,
 )
-from app.utils.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
 
@@ -111,10 +109,8 @@ async def get_listings(
     else:
         parsed_cursor_at = None
         if cursor_at:
-            try:
-                parsed_cursor_at = datetime.fromisoformat(cursor_at.replace("Z", "+00:00"))
-            except ValueError:
-                pass
+            with contextlib.suppress(ValueError):
+                parsed_cursor_at = datetime.fromisoformat(cursor_at)
         return await SearchListingsQuery().execute(
             db_session=uow.session,
             user_id=user_id,

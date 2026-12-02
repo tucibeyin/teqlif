@@ -1,7 +1,6 @@
 import json
 import logging
 from datetime import datetime
-from typing import Optional
 
 from app.models.listing import Listing
 from app.utils.redis_client import get_redis

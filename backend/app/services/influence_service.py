@@ -99,9 +99,6 @@ def _compute_pagerank_sync(edges: list) -> dict[int, int]:
     # Log-normalize 0–100 (skewed dağılımı düzleştirir)
     log_vals = np.log1p(r * 1e6)
     vmin, vmax = log_vals.min(), log_vals.max()
-    if vmax > vmin:
-        normalized = (log_vals - vmin) / (vmax - vmin) * 100
-    else:
-        normalized = np.zeros_like(log_vals)
+    normalized = (log_vals - vmin) / (vmax - vmin) * 100 if vmax > vmin else np.zeros_like(log_vals)
 
-    return {int(all_nodes[i]): int(round(float(normalized[i]))) for i in range(n)}
+    return {int(all_nodes[i]): round(float(normalized[i])) for i in range(n)}

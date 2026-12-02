@@ -10,7 +10,6 @@ Her endpoint sadece:
 app.services.stream_service.StreamService'e taşınmıştır.
 """
 
-from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile, status
 from pydantic import BaseModel
@@ -28,6 +27,7 @@ from app.services.subscription.tier import FEED_TOP_TIER_BOOST, TIER_STANDARD, h
 from app.utils.auth import bearer_scheme, decode_token, get_current_user
 
 logger = get_logger(__name__)
+import contextlib
 from datetime import UTC
 
 from app.use_cases.feed.queries.swipe_live_queries import SwipeLiveQueries
@@ -185,10 +185,8 @@ async def audience_insights(
     # PiP modundakileri ekle (Redis tabanlı, gerçek zamanlı)
     pip_members_raw = await redis.smembers(f"live:pip_viewer_set:{stream_id}")
     for v in pip_members_raw or []:
-        try:
+        with contextlib.suppress(ValueError, TypeError):
             viewer_ids.add(int(v.decode() if isinstance(v, bytes) else v))
-        except (ValueError, TypeError):
-            pass
 
     if not viewer_ids:
         return {
@@ -217,7 +215,7 @@ async def audience_insights(
     low_budget = sum(1 for b in budgets if b < 250)
     ready_buyers = sum(1 for r in user_data if r.user_type != TIER_STANDARD)
 
-    pip_count = len(pip_members_raw) if pip_members_raw else 0
+    len(pip_members_raw) if pip_members_raw else 0
     return {
         "viewer_count": max(realtime_viewer_count, len(viewer_ids)),
         "avg_budget": avg_budget,
@@ -313,7 +311,7 @@ async def get_stream_recording(
     expired/archived kayıtlar 14 gün içindeyse ve node2'de onaylanmışsa
     on-demand rehydrate edilir (node2 backup → node1 MinIO → 24h presign).
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from fastapi import HTTPException
     from sqlalchemy import text
@@ -401,10 +399,10 @@ async def get_stream_recording(
             expires_at_for_presign = now + timedelta(hours=24)
         except FileNotFoundError:
             logger.warning("[REHYDRATE] node2'de bulunamadı: rec_id=%d key=%s", row["id"], row["minio_key"])
-            raise HTTPException(status_code=410, detail={"error": {"code": "RECORDING_EXPIRED"}})
+            raise HTTPException(status_code=410, detail={"error": {"code": "RECORDING_EXPIRED"}}) from None
         except Exception as exc:
             logger.error("[REHYDRATE] Hata: rec_id=%d | %s", row["id"], exc)
-            raise HTTPException(status_code=503, detail={"error": {"code": "REHYDRATE_FAILED"}})
+            raise HTTPException(status_code=503, detail={"error": {"code": "REHYDRATE_FAILED"}}) from exc
     else:
         expires_at_for_presign = row["expires_at"]
 
@@ -506,7 +504,7 @@ async def leave_stream(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.core.logger import get_logger
     from app.models.stream import LiveStreamViewer
@@ -828,7 +826,7 @@ async def get_raid_targets(
     from app.use_cases.feed.queries.feed_queries import FeedQueries
     from app.utils.redis_client import get_redis
 
-    result = await db.execute(select(LiveStream).where(LiveStream.is_live == True, LiveStream.id != stream_id))
+    result = await db.execute(select(LiveStream).where(LiveStream.is_live, LiveStream.id != stream_id))
     streams = result.scalars().all()
 
     if not streams:
@@ -845,7 +843,7 @@ async def get_raid_targets(
     raw_hypes = await redis.mget(*hype_keys) if hype_keys else []
     viewer_map: dict[int, int] = {}
     hype_map: dict[int, float] = {}
-    for s, rv, rh in zip(streams, raw_counts, raw_hypes):
+    for s, rv, rh in zip(streams, raw_counts, raw_hypes, strict=False):
         viewer_map[s.id] = int(rv) if rv else s.viewer_count
         hype_map[s.id] = float(rh) if rh else 0.0
 

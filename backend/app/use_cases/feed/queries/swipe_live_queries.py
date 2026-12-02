@@ -22,12 +22,8 @@ from __future__ import annotations
 import json
 import logging
 import math
-from datetime import UTC, datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.core.uow import SqlAlchemyUnitOfWork
 from app.database_clickhouse import get_clickhouse_client
 from app.services.ml.swipe_live_ml import get_als_scores
 from app.use_cases.feed.queries.feed_queries import FeedQueries
@@ -76,7 +72,6 @@ class SwipeLiveQueries:
         user_id: int,
     ) -> dict:
         # 1. Aktif yayınlar
-        from app.use_cases.streams.queries.misc_queries import GetActiveStreamsQuery
 
         streams = await GetActiveStreamsQuery(self.uow).execute(user_id)
 
@@ -117,7 +112,7 @@ class SwipeLiveQueries:
                 raw_snaps = await _redis.mget(*snap_keys)
                 max_tick = max((int(v or 0) for v in raw_ticks), default=1)
                 snap_pipe = _redis.pipeline()
-                for sid, raw_tick, raw_snap, stream in zip(stream_ids, raw_ticks, raw_snaps, streams):
+                for sid, raw_tick, raw_snap, stream in zip(stream_ids, raw_ticks, raw_snaps, streams, strict=False):
                     tick = int(raw_tick or 0)
                     chat_rates[sid] = tick / max(max_tick, 1)
                     # Viewer momentum: delta = current - snapshot (5 dakika önce)
@@ -158,10 +153,7 @@ class SwipeLiveQueries:
         # 7. Tercih edilen ilan kategorileri
         #    a) Listing-stream korelasyonu (SwipeLive içi davranış)
         #    b) Fallback: genel kategori ilgisi
-        if listing_stream_corr:
-            preferred_cats = listing_stream_corr
-        else:
-            preferred_cats = [cat for cat, _ in sorted(interests.items(), key=lambda x: -x[1])[:3]]
+        preferred_cats = listing_stream_corr or [cat for cat, _ in sorted(interests.items(), key=lambda x: -x[1])[:3]]
 
         # Serialization
         stream_dicts = [self._stream_to_dict(s) for s in ranked_streams]

@@ -1,7 +1,6 @@
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.config import settings
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork

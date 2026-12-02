@@ -1,7 +1,6 @@
 import asyncio
 import logging
 from collections.abc import Callable
-from typing import Dict, List, Type
 
 logger = logging.getLogger(__name__)
 

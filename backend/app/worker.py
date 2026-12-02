@@ -12,6 +12,7 @@ Her task:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from datetime import UTC
 
@@ -113,7 +114,7 @@ _EMBED_EXTRA_KEYS = (
 async def _agent_ok(ctx: dict, job_name: str) -> None:
     """teqlif-agent watchdog'a 'job çalıştı' sinyali gönderir."""
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from app.utils.redis_client import get_redis
 
@@ -278,7 +279,7 @@ async def send_stream_started_notifications(
     5. Offline takipçiler → FCM multicast.
     """
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from sqlalchemy import insert as sa_insert
         from sqlalchemy import select
@@ -337,7 +338,7 @@ async def send_stream_started_notifications(
             for uid in follower_ids:
                 pipe.exists(f"ws_notif_online:{uid}")
             results = await pipe.execute()
-            online_ids = {uid for uid, exists in zip(follower_ids, results) if exists}
+            online_ids = {uid for uid, exists in zip(follower_ids, results, strict=False) if exists}
         except Exception as exc:
             logger.warning("[Worker] stream_started: Redis online check başarısız | %s", exc)
 
@@ -1185,7 +1186,7 @@ async def cleanup_old_media_messages_task(ctx: dict) -> None:
     Atomiklik: önce DB'de media_url/thumbnail_url NULL'lanır + commit, ardından MinIO'dan
     silinir. DB commit başarısız olursa MinIO nesneleri korunur (veri kaybı yok).
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from sqlalchemy import or_, select
 
@@ -1337,7 +1338,7 @@ async def flush_interactions_to_db(ctx: dict) -> None:
     Atomic kuyruk tüketimi için LRANGE + DEL yerine pipeline kullanılır.
     """
     import json
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.database import AsyncSessionLocal
     from app.utils.redis_client import get_redis
@@ -1363,10 +1364,8 @@ async def flush_interactions_to_db(ctx: dict) -> None:
 
                 created_dt = now
                 if "timestamp" in data:
-                    try:
+                    with contextlib.suppress(Exception):
                         created_dt = datetime.fromisoformat(data["timestamp"])
-                    except Exception:
-                        pass
 
                 rows.append(
                     {
@@ -1501,7 +1500,7 @@ async def sync_swipelive_interests_task(ctx: dict) -> None:
     Yazılan event_type='swipelive_dwell', compute_user_interests_task bu sinyali işler.
     """
     import math
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from sqlalchemy import text as _sql_text
 
@@ -2046,7 +2045,6 @@ async def compute_trending_listings_task(ctx: dict) -> None:
     'trending:listings:velocity' Redis set'ine yazar; TTL: 30 dk.
     """
     try:
-        import math
 
         from sqlalchemy import text as sql_text
 
@@ -2545,7 +2543,6 @@ async def reembed_condition_listings_task(ctx: dict) -> None:
     """
     try:
         from sqlalchemy import select
-        from sqlalchemy import text as _text
         from sqlalchemy import update as sa_update
 
         from app.database import AsyncSessionLocal
@@ -2693,11 +2690,11 @@ async def cleanup_old_impressions_task(ctx: dict) -> None:
 async def cleanup_stale_streams_task(ctx: dict) -> None:
     """Her 2 dk: LiveKit'te odası kapanmış ama DB'de is_live=True olan hayalet yayınları kapat."""
     try:
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         import aiohttp
-        from livekit.api.room_service import ListParticipantsRequest, ListRoomsRequest, RoomService
-        from sqlalchemy import and_, or_, select
+        from livekit.api.room_service import ListParticipantsRequest, RoomService
+        from sqlalchemy import or_, select
 
         from app.config import settings
         from app.database import AsyncSessionLocal
@@ -2713,7 +2710,7 @@ async def cleanup_stale_streams_task(ctx: dict) -> None:
                         select(LiveStream).where(
                             LiveStream.started_at <= cutoff,
                             or_(
-                                LiveStream.is_live == True,
+                                LiveStream.is_live,
                                 LiveStream.status == StreamStatus.LIVE,
                             ),
                         )
@@ -2816,7 +2813,7 @@ async def auto_close_stream_if_host_absent_task(
             result = await db.execute(
                 select(LiveStream).where(
                     LiveStream.id == stream_id,
-                    LiveStream.is_live == True,
+                    LiveStream.is_live,
                 )
             )
             if not result.scalar_one_or_none():
@@ -2844,7 +2841,7 @@ async def invite_timeout_task(ctx: dict, call_id: int, invitee_id: int, particip
     ve daveti başlatana WS call_participant_timeout mesajı gönderir.
     """
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from sqlalchemy import select
 
@@ -2925,7 +2922,7 @@ async def delayed_call_timeout_task(ctx: dict, call_id: int, caller_id: int, cal
     Localized bildirim gönderir.
     """
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from sqlalchemy import select
 
@@ -3069,13 +3066,10 @@ async def cleanup_ghost_calls_task(ctx: dict) -> None:
     """
     logger.info("[CALL_PROCESS][END] cleanup_ghost_calls_task START")
     try:
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
-        import aiohttp
-        from livekit.api.room_service import ListRoomsRequest, RoomService
         from sqlalchemy import or_, select
 
-        from app.config import settings
         from app.core.ws_manager import ws_manager
         from app.database import AsyncSessionLocal
         from app.models.call import Call
@@ -3219,7 +3213,7 @@ async def delayed_close_stream_task(ctx: dict, room_name: str) -> None:
                 result = await db.execute(
                     select(LiveStream).where(
                         LiveStream.room_name == room_name,
-                        LiveStream.is_live == True,
+                        LiveStream.is_live,
                     )
                 )
                 stream = result.scalar_one_or_none()
@@ -3717,7 +3711,7 @@ async def send_budget_match_notifications_task(ctx: dict, listing_id: int) -> No
         from app.routers.notifications import push_notification
 
         async def _notify(uid: int) -> None:
-            try:
+            with contextlib.suppress(Exception):
                 await push_notification(
                     user_id=uid,
                     notif={
@@ -3731,8 +3725,6 @@ async def send_budget_match_notifications_task(ctx: dict, listing_id: int) -> No
                     },
                     pref_key="budget_match",
                 )
-            except Exception:
-                pass
 
         for i in range(0, len(recipient_ids), 20):
             await _asyncio.gather(*[_notify(uid) for uid in recipient_ids[i : i + 20]])
@@ -3825,7 +3817,7 @@ async def _catchup_ml_pipeline_if_missed(ctx: dict) -> None:
     _THRESHOLD_DAYS = 7
     _PIPELINE_JOB_KEY = "run_ml_training_pipeline_task"
     try:
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from app.core.task_queue import get_pool
         from app.utils.redis_client import get_redis
@@ -3847,8 +3839,8 @@ async def _catchup_ml_pipeline_if_missed(ctx: dict) -> None:
         await pool.enqueue_job("run_ml_training_pipeline_task")
         logger.warning(
             "[Catchup] ML pipeline %s gündür çalışmamış — catch-up kuyruğa eklendi",
-            raw
-            and (datetime.now(UTC) - datetime.fromisoformat(raw if isinstance(raw, str) else raw.decode())).days
+            (raw
+            and (datetime.now(UTC) - datetime.fromisoformat(raw if isinstance(raw, str) else raw.decode())).days)
             or "?",
         )
     except Exception as exc:
@@ -4325,7 +4317,6 @@ async def compute_trust_scores_task(ctx: dict) -> None:
                 pass
 
         ch_result = None
-        hes_result = None
         if ch:
             ch_task = ch.query("""
                 SELECT
@@ -4341,7 +4332,7 @@ async def compute_trust_scores_task(ctx: dict) -> None:
                   AND user_id != 0
                 GROUP BY user_id
             """)
-            ch_result, hes_result = await asyncio.gather(ch_task, asyncio.sleep(0))
+            ch_result, _hes_result = await asyncio.gather(ch_task, asyncio.sleep(0))
             ch_result = ch_result
 
         async with AsyncSessionLocal() as db:
@@ -4618,7 +4609,7 @@ async def notify_auction_losers_task(
 
 async def check_search_alerts_task(ctx: dict) -> None:
     """Son 15 dakikada eklenen ilanları aktif search_alert'larla eşleştirir ve bildirim gönderir."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from sqlalchemy import select
 
@@ -4703,7 +4694,7 @@ async def sync_pg_to_clickhouse_task(ctx: dict) -> None:
     kayıt kaybolmaz. ch:last_sync_at yalnız tüm sayfalar başarıyla işlendikten sonra
     güncellenir. Buffer cleanup 5000'lik batch + 48h güvence şartıyla çalışır.
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from sqlalchemy import text as _sql_text
 
@@ -4962,7 +4953,6 @@ async def compute_analytics_cache_task(ctx: dict) -> None:
 
     from app.database import AsyncSessionLocal
     from app.database_clickhouse import get_clickhouse_client
-    from app.utils.i18n import _get_t
     from app.utils.redis_client import get_redis
 
     def _json_dumps_safe(obj: object) -> str:

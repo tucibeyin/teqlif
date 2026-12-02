@@ -1,4 +1,4 @@
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import ListingStatus

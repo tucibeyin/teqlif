@@ -1,6 +1,7 @@
+import contextlib
 import json
 import logging
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import or_, select
 
@@ -53,12 +54,10 @@ async def populate_foryou_feed_task(ctx: dict) -> None:
             listing_keys = [f"listing:{lid}" for lid in recent_listings]
             listing_metas_raw = await redis.mget(*listing_keys)
             listing_meta: dict[int, dict] = {}
-            for lid, raw in zip(recent_listings, listing_metas_raw):
+            for lid, raw in zip(recent_listings, listing_metas_raw, strict=False):
                 if raw:
-                    try:
+                    with contextlib.suppress(Exception):
                         listing_meta[lid] = json.loads(raw)
-                    except Exception:
-                        pass
         else:
             listing_meta = {}
 
@@ -70,7 +69,7 @@ async def populate_foryou_feed_task(ctx: dict) -> None:
             bpr_raws = await redis.mget(*bpr_keys)
 
             writes: list[tuple[int, str | None]] = []
-            for uid, bpr_raw in zip(chunk, bpr_raws):
+            for uid, bpr_raw in zip(chunk, bpr_raws, strict=False):
                 bpr_listings = json.loads(bpr_raw) if bpr_raw else []
 
                 # BPR öncelikli + recent birleşimi (duplicate yok)

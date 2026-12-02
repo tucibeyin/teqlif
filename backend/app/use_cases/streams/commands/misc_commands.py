@@ -1,16 +1,13 @@
 from fastapi import UploadFile
 from sqlalchemy import select, text
 
-from app.config import settings
 from app.constants import ws_types as WS
-from app.core.exceptions import BadRequestException, DatabaseException, ForbiddenException, NotFoundException
-from app.core.logger import capture_exception, get_logger
+from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
+from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import StreamStatus
 from app.models.stream import LiveStream
 from app.models.user import User
-from app.use_cases.chat.chat_utils import publish_chat
-from app.use_cases.streams.stream_utils import delete_livekit_room
 
 logger = get_logger(__name__)
 

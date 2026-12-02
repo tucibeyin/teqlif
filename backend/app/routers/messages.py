@@ -1,9 +1,9 @@
 import asyncio
+import contextlib
 import json
 import os
 import tempfile
 from datetime import UTC
-from typing import List
 
 from fastapi import (
     APIRouter,
@@ -171,10 +171,8 @@ async def _stream_to_tmpfile(file: UploadFile, max_bytes: int) -> tuple[str, int
             tmp.write(chunk)
     except Exception:
         tmp.close()
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_path)
-        except OSError:
-            pass
         raise
     tmp.close()
     return tmp_path, total
@@ -213,10 +211,8 @@ async def upload_media_message(
             sender_username=current_user.username,
         )
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_path)
-        except OSError:
-            pass
 
 
 # ── Delete ────────────────────────────────────────────────────────────────────
@@ -298,7 +294,7 @@ async def get_archived_messages(
 ):
     """1 yıldan eski arşivlenmiş metin mesajlarını MinIO DM bucket'tan getirir."""
     import gzip
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.services import storage_service as storage
 
@@ -311,7 +307,7 @@ async def get_archived_messages(
         keys = await storage.list_object_keys_dm(prefix)
     except Exception as exc:
         logger.error("[ARCHIVE] DM listing başarısız: prefix=%s | %s", prefix, exc)
-        raise HTTPException(status_code=502, detail="Arşiv listesi alınamadı")
+        raise HTTPException(status_code=502, detail="Arşiv listesi alınamadı") from exc
 
     all_messages: list[MessageOut] = []
     for key in sorted(keys):
@@ -338,7 +334,7 @@ async def get_archived_messages(
                 )
         except Exception as exc:
             logger.error("[ARCHIVE] DM nesne okunamadı: key=%s | %s", key, exc)
-            raise HTTPException(status_code=502, detail="Arşiv verisi alınamadı")
+            raise HTTPException(status_code=502, detail="Arşiv verisi alınamadı") from exc
 
     all_messages.sort(key=lambda x: x.created_at)
     return all_messages
@@ -397,19 +393,15 @@ async def messages_ws(websocket: WebSocket):
     except WebSocketDisconnect:
         return
     except (TimeoutError, Exception):
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=4001)
-        except Exception:
-            pass
         return
 
     user_id = decode_token(token)
     if not user_id:
         logger.warning("[DM WS] Geçersiz token, bağlantı kapatıldı")
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=4001)
-        except Exception:
-            pass
         return
     user_id_var.set(str(user_id))
 
@@ -418,33 +410,25 @@ async def messages_ws(websocket: WebSocket):
             result = await db.execute(select(User).where(User.id == user_id))
             user = result.scalar_one_or_none()
             if not user or user.status != UserStatus.ACTIVE:
-                try:
+                with contextlib.suppress(Exception):
                     await websocket.close(code=4001)
-                except Exception:
-                    pass
                 return
             if _decode_token_version(token) != user.token_version:
                 logger.warning("[DM WS] Geçersiz token_version | user_id=%s", user_id)
-                try:
+                with contextlib.suppress(Exception):
                     await websocket.close(code=4001)
-                except Exception:
-                    pass
                 return
     except Exception as exc:
         logger.error("[DM WS] DB doğrulama hatası | user_id=%s | %s", user_id, exc, exc_info=True)
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=1011)
-        except Exception:
-            pass
         return
 
     session_count = await register_ws_session(user_id)
     if session_count > MAX_CONCURRENT_SESSIONS:
         await release_ws_session(user_id)
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=4008)
-        except Exception:
-            pass
         logger.warning(
             "[DM WS] Eş zamanlı oturum limiti aşıldı | user_id=%s | count=%s limit=%s",
             user_id,
@@ -507,10 +491,8 @@ async def messages_ws(websocket: WebSocket):
                                 call_id = msg.get("call_id")
                                 ack_token = msg.get("ack_token", "")
                                 if call_id is not None:
-                                    try:
+                                    with contextlib.suppress(ValueError, TypeError):
                                         await ws_manager.store_call_ack(int(call_id), str(ack_token))
-                                    except (ValueError, TypeError):
-                                        pass
                     except (ValueError, TypeError):
                         pass
             except TimeoutError:

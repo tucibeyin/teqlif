@@ -1,6 +1,6 @@
-from typing import Any, Dict, Generic, List, Optional, Type, TypeVar, Union
+from typing import Any, TypeVar
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import Base
@@ -8,7 +8,7 @@ from app.database import Base
 ModelType = TypeVar("ModelType", bound=Base)
 
 
-class BaseRepository(Generic[ModelType]):
+class BaseRepository[ModelType: Base]:
     """
     CRUD işlemleri için temel Repository sınıfı.
     Tüm repository'ler bu sınıftan kalıtım alarak standart metotlara sahip olur.

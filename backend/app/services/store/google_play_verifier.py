@@ -11,8 +11,9 @@ Abonelik:    purchases.subscriptionsv2.get
 
 from __future__ import annotations
 
+import contextlib
 import json
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -197,15 +198,13 @@ class GooglePlayVerifier(StoreVerifier):
         if line_items:
             expiry_str = line_items[0].get("expiryTime")
             if expiry_str:
-                try:
-                    expires_at = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
-                except ValueError:
-                    pass
+                with contextlib.suppress(ValueError):
+                    expires_at = datetime.fromisoformat(expiry_str)
 
         # startTime → purchased_at
         start_str = body.get("startTime", "")
         try:
-            purchased_at = datetime.fromisoformat(start_str.replace("Z", "+00:00"))
+            purchased_at = datetime.fromisoformat(start_str)
         except (ValueError, AttributeError):
             purchased_at = datetime.now(UTC)
 

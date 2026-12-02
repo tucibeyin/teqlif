@@ -1,7 +1,7 @@
 import asyncio
 import base64
 import json
-from typing import Literal, Optional
+from typing import Literal
 
 from app.core.logger import get_logger
 

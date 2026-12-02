@@ -30,7 +30,6 @@ import logging
 import os
 import pickle
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +122,6 @@ async def train_churn_model() -> bool:
     Modeli eğitir ve diske yazar.
     Döner True → model kaydedildi, False → yetersiz veri.
     """
-    import asyncio
 
     X, y = await _fetch_features()
 
@@ -229,7 +227,6 @@ def predict_churn_risk(user_features: list[list[float]]) -> list[float]:
 
     try:
         import numpy as np
-        from sklearn.exceptions import NotFittedError
 
         with open(path, "rb") as f:
             bundle = pickle.load(f)

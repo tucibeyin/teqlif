@@ -1,4 +1,4 @@
-from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import ListingStatus

@@ -1,7 +1,7 @@
 from sqlalchemy import and_, or_, select
 
-from app.core.exceptions import BadRequestException, DatabaseException, ForbiddenException, NotFoundException
-from app.core.logger import capture_exception, get_logger
+from app.core.exceptions import ForbiddenException, NotFoundException
+from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.block import UserBlock
 from app.models.enums import ListingStatus

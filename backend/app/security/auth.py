@@ -5,7 +5,6 @@ Admin şifre hash'leme ve güvenli authentication utilities
 
 import secrets
 
-import bcrypt
 from passlib.context import CryptContext
 
 from app.config import settings
@@ -38,7 +37,7 @@ class AdminSecurity:
         """
         return admin_pwd_ctx.hash(password)
 
-    def verify_admin_password(self, password: str, stored_hash: str = None) -> bool:
+    def verify_admin_password(self, password: str, stored_hash: str | None = None) -> bool:
         """
         Admin şifresini kontrol eder
 
@@ -144,7 +143,7 @@ def setup_admin_security():
 
     password_hash = AdminSecurity.hash_password(password)
 
-    print(f"\n✅ Şifre başarıyla oluşturuldu!")
+    print("\n✅ Şifre başarıyla oluşturuldu!")
     print("\nAşağıdaki değeri .env dosyanıza ekleyin:")
     print(f"ADMIN_PASSWORD_HASH={password_hash}")
     print("\nDeprecated: eski admin şifresi kullanımdan kaldırılıyor")

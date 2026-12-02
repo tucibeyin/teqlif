@@ -1,6 +1,5 @@
 # Input validation and sanitization
 import re
-from typing import Optional
 
 import bleach
 
@@ -141,9 +140,7 @@ class FileUploadSecurity:
         if ext in dangerous_exts:
             return False
         # Special characters
-        if re.search(r"[^\w\s.-]", name):
-            return False
-        return True
+        return not re.search(r"[^\w\s.-]", name)
 
 
 class SQLInjectionProtection:

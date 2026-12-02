@@ -20,7 +20,7 @@ Hata Yönetimi:
   Bulunamadan  → NotFoundException (404)
 """
 
-from typing import Optional
+import contextlib
 
 from sqlalchemy import distinct, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,7 +83,7 @@ class LikeService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="LIKE_FAILED")
+            raise DatabaseException(code="LIKE_FAILED") from exc
 
         # Cache invalidation — fresh count bir sonraki batch_listing_likes çağrısında yeniden doldurulur
         try:
@@ -160,7 +160,7 @@ class LikeService:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="LIKE_FAILED")
+            raise DatabaseException(code="LIKE_FAILED") from exc
 
         count = await self.db.scalar(select(func.count(StoryLike.id)).where(StoryLike.story_id == story_id)) or 0
 
@@ -222,18 +222,14 @@ class LikeService:
         if is_live is None:
             # Cache miss — DB fallback + write-back (Redis restart / 12h expire / gecikmeli kalp)
             stream_exists = await self.db.scalar(
-                select(LiveStream.id).where(LiveStream.id == stream_id, LiveStream.is_live == True)
+                select(LiveStream.id).where(LiveStream.id == stream_id, LiveStream.is_live)
             )
             if not stream_exists:
-                try:
+                with contextlib.suppress(Exception):
                     await redis.set(f"stream:is_live:{stream_id}", "0", ex=60)
-                except Exception:
-                    pass
                 raise NotFoundException(code="STREAM_NOT_FOUND")
-            try:
+            with contextlib.suppress(Exception):
                 await redis.set(f"stream:is_live:{stream_id}", "1", ex=12 * 3600)
-            except Exception:
-                pass
         elif is_live == "0":
             raise NotFoundException(code="STREAM_NOT_FOUND")
 
@@ -284,7 +280,7 @@ class LikeService:
         cached = await redis.mget(*keys)
         counts: dict[int, int] = {}
         missing_ids: list[int] = []
-        for lid, val in zip(listing_ids, cached):
+        for lid, val in zip(listing_ids, cached, strict=False):
             if val is not None:
                 counts[lid] = int(val)
             else:
@@ -378,7 +374,7 @@ class LikeService:
         cached = await redis.mget(*keys)
         counts: dict[int, int] = {}
         missing_ids: list[int] = []
-        for sid, val in zip(stream_ids, cached):
+        for sid, val in zip(stream_ids, cached, strict=False):
             if val is not None:
                 counts[sid] = int(val)
             else:

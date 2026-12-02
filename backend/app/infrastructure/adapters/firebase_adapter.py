@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any, Dict
+from typing import Any
 
 from app.core.circuit_breaker import CircuitOpenError, fcm_breaker
 from app.core.exceptions import ServiceException
@@ -51,7 +51,7 @@ class FirebaseAdapter(PushNotificationPort):
         token: str,
         title: str,
         body: str,
-        data: dict[str, Any] = None,
+        data: dict[str, Any] | None = None,
         is_silent: bool = False,
         ttl: int | None = None,
         android_channel_id: str | None = None,
@@ -97,7 +97,7 @@ class FirebaseAdapter(PushNotificationPort):
                 exc_info=True,
             )
             capture_exception(exc)
-            raise ServiceException(f"Push notification failed: {exc}")
+            raise ServiceException(f"Push notification failed: {exc}") from exc
 
     def _build_message(
         self,
@@ -185,7 +185,7 @@ class FirebaseAdapter(PushNotificationPort):
 
     _MULTICAST_CHUNK = 5_000  # tek gather dalgasındaki max coroutine sayısı
 
-    async def send_multicast(self, tokens: list[str], title: str, body: str, data: dict[str, Any] = None) -> dict:
+    async def send_multicast(self, tokens: list[str], title: str, body: str, data: dict[str, Any] | None = None) -> dict:
         """FCM V1 — aiohttp + asyncio.Semaphore(50) ile paralel gönderim.
 
         Eski sıralı requests döngüsü 10.000 token için ~25 dk harcıyordu;

@@ -12,8 +12,8 @@ bir server crash'inde bile orphan presence'ın otomatik temizlenmesi için.
 """
 
 import asyncio
+import contextlib
 import json
-from typing import Optional
 
 from app.utils.redis_client import get_redis
 
@@ -29,10 +29,8 @@ async def _invalidate_relationship_pairs(uid: int, peers: list[int]) -> None:
     from app.services.relationship_service import RelationshipStateService
 
     for peer_id in peers:
-        try:
+        with contextlib.suppress(Exception):
             await RelationshipStateService.invalidate(uid, peer_id)
-        except Exception:
-            pass
 
 
 async def set_presence(uid: int, status: str, call_id: int, peers: list[int]) -> None:

@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy import delete as sa_delete
@@ -61,7 +61,7 @@ class DeleteConversationCommand:
                     .where(
                         DirectMessage.receiver_id == uid,
                         DirectMessage.sender_id == other_user_id,
-                        DirectMessage.is_read == False,
+                        not DirectMessage.is_read,
                     )
                     .values(is_read=True)
                 )

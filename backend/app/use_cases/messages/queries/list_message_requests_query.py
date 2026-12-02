@@ -55,8 +55,8 @@ class ListMessageRequestsQuery:
                 select(func.count()).where(
                     DirectMessage.sender_id == other_id,
                     DirectMessage.receiver_id == uid,
-                    DirectMessage.is_read == False,
-                    DirectMessage.is_shadowbanned == False,
+                    not DirectMessage.is_read,
+                    not DirectMessage.is_shadowbanned,
                 )
             )
             unread = unread_result.scalar_one()

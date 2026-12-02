@@ -1,12 +1,11 @@
 import asyncio
-from typing import Optional
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import BadRequestException, ConflictException, ForbiddenException, NotFoundException
+from app.core.exceptions import ConflictException, ForbiddenException, NotFoundException
 from app.core.read_cache import invalidate_user_profile_cache
 from app.core.uow import SqlAlchemyUnitOfWork
 from app.database import get_db, get_uow

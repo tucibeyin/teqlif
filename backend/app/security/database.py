@@ -1,6 +1,5 @@
 # Redis and Database Security Configuration
 # Phase 5: Infrastructure Security
-from typing import Optional
 
 import redis
 

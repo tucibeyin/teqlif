@@ -14,7 +14,6 @@ N=2 node'da max bekleme: 3.0s (eski: 2×4=8s sıralı).
 
 import asyncio
 import logging
-from typing import Optional
 
 import aiohttp
 from livekit.api import DeleteRoomRequest, LiveKitAPI
@@ -83,11 +82,11 @@ async def lk_list_all_rooms() -> set[str]:
         )
     except TimeoutError:
         logger.error("[LK] lk_list_all_rooms: gather ceiling %ss aşıldı", _GATHER_CEILING)
-        raise RuntimeError("[LK] LiveKit node gather timeout — aktif kayıtlara dokunulmayacak")
+        raise RuntimeError("[LK] LiveKit node gather timeout — aktif kayıtlara dokunulmayacak") from None
 
     all_rooms: set[str] = set()
     reachable = 0
-    for url, r in zip(urls, results):
+    for url, r in zip(urls, results, strict=False):
         if isinstance(r, Exception):
             logger.warning("[LK] lk_list_all_rooms: node=%s unreachable | %s", url, r)
         else:
@@ -121,7 +120,7 @@ async def lk_list_all_rooms_with_participants() -> dict[str, int]:
         return {}
 
     rooms: dict[str, int] = {}
-    for url, r in zip(urls, results):
+    for url, r in zip(urls, results, strict=False):
         if isinstance(r, Exception):
             logger.warning("[LK] lk_list_all_rooms_with_participants: node=%s unreachable | %s", url, r)
         else:

@@ -2,9 +2,7 @@
 # Phase 5: Security Monitoring
 import json
 import logging
-import time
 from datetime import datetime
-from typing import Any, Optional
 
 from fastapi import Request
 
@@ -111,7 +109,7 @@ class SecurityMonitor:
     @staticmethod
     async def get_security_stats() -> dict:
         """Get security statistics"""
-        redis = await get_redis()
+        await get_redis()
 
         # This would need more sophisticated queries in production
         return {"recorded_at": datetime.utcnow().isoformat(), "monitoring": True}

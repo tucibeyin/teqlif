@@ -19,7 +19,6 @@ import math
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundException
 from app.core.logger import get_logger
 from app.services.subscription.tier import TIER_STANDARD
 
@@ -96,7 +95,7 @@ class HandleStoreRefundCommand:
         gift_teqlik_cancelled = await self._cancel_proportional_gifts(user_id, refunded_teqlik, original_teqlik)
 
         # ── 6. wallet_ledger — iade düşümü ────────────────────────────────────
-        prev_balance = balance_after + refunded_teqlik
+        balance_after + refunded_teqlik
         await self._session.execute(
             text(
                 "INSERT INTO wallet_ledger "
@@ -160,10 +159,7 @@ class HandleStoreRefundCommand:
             claims = verify_signed_payload_jws(signed_payload)
             # Apple REFUND notification: transactionInfo içinde transactionId + amount
             tx_info = claims.get("data", {}).get("signedTransactionInfo", "")
-            if tx_info:
-                tx_claims = verify_signed_payload_jws(tx_info)
-            else:
-                tx_claims = claims
+            tx_claims = verify_signed_payload_jws(tx_info) if tx_info else claims
 
             transaction_id = tx_claims.get("transactionId", "")
             # Apple revenueCatAmount veya originalPurchasePrice'i teqlik'e çevir

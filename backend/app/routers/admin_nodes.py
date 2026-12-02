@@ -5,7 +5,7 @@ GET /api/admin/nodes         → tüm aktif node'ların canlı metrikleri
 GET /api/admin/nodes/{id}    → tek node detayı
 """
 
-from typing import Any, Dict, List
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 

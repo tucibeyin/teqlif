@@ -7,7 +7,6 @@ from app.core.uow import AbstractUnitOfWork
 from app.models.enums import StreamStatus
 from app.models.stream import LiveStream
 from app.models.user import User
-from app.services.edge_orchestrator import ServiceType, orchestrator
 from app.services.subscription.tier import quality_profile as tier_quality
 from app.use_cases.chat.chat_utils import publish_chat
 from app.utils.redis_client import get_redis
@@ -94,7 +93,6 @@ class AcceptCohostInviteCommand:
                     err = str(e).lower()
                     if "not found" in err or "participant" in err:
                         # İzleyici relay node'undaydı — source node token'ı ver
-                        relay_used = True
                         logger.info(
                             "[COHOST] Relay→source geçişi yapılıyor | stream=%s user=%s",
                             stream_id,
@@ -102,7 +100,7 @@ class AcceptCohostInviteCommand:
                         )
                     else:
                         logger.error("[COHOST] Yetki yükseltilirken hata: %s", str(e), exc_info=True)
-                        raise BadRequestException(code="COHOST_GRANT_FAILED")
+                        raise BadRequestException(code="COHOST_GRANT_FAILED") from e
 
             await publish_chat(
                 stream_id,
@@ -178,7 +176,7 @@ class RemoveCohostCommand:
                         target.id,
                         e,
                     )
-                    raise BadRequestException(code="COHOST_REMOVE_FAILED")
+                    raise BadRequestException(code="COHOST_REMOVE_FAILED") from e
 
             await publish_chat(
                 stream_id,
@@ -233,7 +231,7 @@ class LeaveCohostCommand:
                         permission=ParticipantPermission(can_publish=False, can_subscribe=True, can_publish_data=False),
                     )
                     await svc.update_participant(req)
-                except Exception as e:
+                except Exception:
                     pass
 
             await publish_chat(

@@ -1,6 +1,6 @@
 import json
-from datetime import UTC, datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from app.core.auto_mod import analyze_listing_text
 from app.core.exceptions import BadRequestException, ContentPolicyException, ForbiddenException, NotFoundException
@@ -72,9 +72,8 @@ class UpdateListingCommand:
             if cond not in VALID_CONDITIONS:
                 raise BadRequestException(code="INVALID_CONDITION")
 
-        if title or description:
-            if analyze_listing_text(title or "", description or ""):
-                raise ContentPolicyException()
+        if (title or description) and analyze_listing_text(title or "", description or ""):
+            raise ContentPolicyException()
 
         files_to_delete: list[str] = []
 

@@ -1,4 +1,3 @@
-from typing import Optional
 
 from app.core.exceptions import BadRequestException
 from app.core.logger import get_logger

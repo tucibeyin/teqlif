@@ -5,11 +5,9 @@ Güvenlik middleware'leri ve rate limiting
 import time
 
 from fastapi import Request
-from slowapi.errors import RateLimitExceeded
 
 # Kanonik limiter ve standart 429 handler — app/core/rate_limit.py'de tanımlı
 from app.core.rate_limit import limiter
-from app.core.rate_limit import rate_limit_exceeded_handler as _rate_limit_exceeded_handler
 from app.utils.redis_client import get_redis
 
 

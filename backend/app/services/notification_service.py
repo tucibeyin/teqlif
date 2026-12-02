@@ -88,21 +88,19 @@ async def push_notification(
                         if threshold > 0 and amount < threshold:
                             return
                     # Sessiz saatler: FCM push'u bastır, DB'ye yaz
-                    if merged.get("quiet_hours_enabled", False):
-                        if _in_quiet_window(
-                            str(merged.get("quiet_from", "22:00")),
-                            str(merged.get("quiet_to", "08:00")),
-                        ):
-                            suppress_push = True
+                    if merged.get("quiet_hours_enabled", False) and _in_quiet_window(
+                        str(merged.get("quiet_from", "22:00")),
+                        str(merged.get("quiet_to", "08:00")),
+                    ):
+                        suppress_push = True
                 elif notif_type in _PROMOTIONAL_NOTIF_TYPES:
                     prefs = user.notification_prefs or {}
                     merged = {**DEFAULT_NOTIF_PREFS, **prefs}
-                    if merged.get("quiet_hours_enabled", False):
-                        if _in_quiet_window(
-                            str(merged.get("quiet_from", "22:00")),
-                            str(merged.get("quiet_to", "08:00")),
-                        ):
-                            suppress_push = True
+                    if merged.get("quiet_hours_enabled", False) and _in_quiet_window(
+                        str(merged.get("quiet_from", "22:00")),
+                        str(merged.get("quiet_to", "08:00")),
+                    ):
+                        suppress_push = True
 
     # i18n: translate title/body from ARB keys using recipient's locale
     i18n = notif.get("i18n")
@@ -116,7 +114,7 @@ async def push_notification(
                 return ""
             # Resolve cat_* and giftName* param values to localized labels
             resolved = {
-                k: t.get(v, v) if isinstance(v, str) and (v.startswith("cat_") or v.startswith("giftName")) else v
+                k: t.get(v, v) if isinstance(v, str) and (v.startswith(("cat_", "giftName"))) else v
                 for k, v in params.items()
             }
             try:
@@ -181,7 +179,7 @@ async def push_notification(
                 await db.scalar(
                     select(func.count()).where(
                         Notification.user_id == user_id,
-                        Notification.is_read == False,
+                        not Notification.is_read,
                         Notification.type != "message",
                     )
                 )
@@ -193,8 +191,8 @@ async def push_notification(
                 await db.scalar(
                     select(func.count()).where(
                         DirectMessage.receiver_id == user_id,
-                        DirectMessage.is_read == False,
-                        DirectMessage.deleted_for_receiver == False,
+                        not DirectMessage.is_read,
+                        not DirectMessage.deleted_for_receiver,
                     )
                 )
                 or 0
@@ -340,7 +338,7 @@ async def send_message_push(user_id: int, notif: dict) -> None:
             await db.scalar(
                 select(func.count()).where(
                     Notification.user_id == user_id,
-                    Notification.is_read == False,
+                    not Notification.is_read,
                     Notification.type != "message",
                 )
             )
@@ -350,8 +348,8 @@ async def send_message_push(user_id: int, notif: dict) -> None:
             await db.scalar(
                 select(func.count()).where(
                     DirectMessage.receiver_id == user_id,
-                    DirectMessage.is_read == False,
-                    DirectMessage.deleted_for_receiver == False,
+                    not DirectMessage.is_read,
+                    not DirectMessage.deleted_for_receiver,
                 )
             )
             or 0

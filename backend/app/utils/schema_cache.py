@@ -15,7 +15,6 @@ Bkz: documents/architectural_decisions.md — ADR #9
 """
 
 import logging
-from typing import Optional
 
 from fastapi import Request, Response
 

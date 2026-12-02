@@ -1,5 +1,4 @@
 from decimal import Decimal
-from typing import Optional
 
 from app.schemas.base import BaseSchema
 from app.schemas.user import UserOut

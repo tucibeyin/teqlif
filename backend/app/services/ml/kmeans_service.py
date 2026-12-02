@@ -20,7 +20,6 @@ import logging
 import pickle
 import threading
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 
@@ -169,7 +168,7 @@ async def _train_kmeans_impl(db_session) -> int:
         )
         return 0
 
-    listing_ids = [r[0] for r in data]
+    [r[0] for r in data]
     categories = [r[2] or "" for r in data]
     subcategories = [r[3] or "" for r in data]
 

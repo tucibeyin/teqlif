@@ -22,7 +22,6 @@ import logging
 import threading
 from datetime import timedelta
 from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 

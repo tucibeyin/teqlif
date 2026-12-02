@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -175,9 +175,7 @@ async def get_subscription_status(
             )
 
             # Aktif olanı tercih et; yoksa en yüksek bitiş tarihini al
-            if best is None:
-                best = candidate
-            elif candidate.is_active and not best.is_active:
+            if best is None or (candidate.is_active and not best.is_active):
                 best = candidate
             elif candidate.is_active == best.is_active:
                 if (candidate.expires_at or datetime.min.replace(tzinfo=UTC)) > (

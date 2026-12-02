@@ -12,7 +12,6 @@ restart gerektirmez.
 import json
 import logging
 import time
-from typing import Dict
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +141,7 @@ def _msg(request, data, key: str, default: str) -> str:
     return _get_t(lang).get(key, default)
 
 
-async def invalidate_user_i18n_caches(user_id: int, old_locale: str = None) -> None:
+async def invalidate_user_i18n_caches(user_id: int, old_locale: str | None = None) -> None:
     """
     Kullanıcının dili değiştiğinde ilgili önbellekleri temizler:
     - Pazar trendleri ve istatistikler (cache:market_trends_*, cache:sub_insights:{uid}:*)

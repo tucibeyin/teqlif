@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -117,8 +117,8 @@ class VerifyPurchaseCommand:
                     "raw": result.raw_payload,
                 },
             )
-        except IntegrityError:
-            raise ConflictException(code="IAP_ALREADY_PROCESSED")
+        except IntegrityError as exc:
+            raise ConflictException(code="IAP_ALREADY_PROCESSED") from exc
         tx_id_db = tx_row.fetchone()[0]
 
         await self._session.execute(
@@ -196,8 +196,8 @@ class VerifyPurchaseCommand:
                     "try_amt": stored_try,
                 },
             )
-        except IntegrityError:
-            raise ConflictException(code="IAP_ALREADY_PROCESSED")
+        except IntegrityError as exc:
+            raise ConflictException(code="IAP_ALREADY_PROCESSED") from exc
         sub_tx_id = sub_tx_row.fetchone()[0]
 
         await self._session.execute(

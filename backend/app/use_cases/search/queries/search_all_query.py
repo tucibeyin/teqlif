@@ -1,6 +1,4 @@
 import asyncio
-import json
-from typing import Optional
 
 from sqlalchemy import func, or_, select
 from sqlalchemy import text as sa_text
@@ -60,7 +58,7 @@ class SearchAllQuery:
         stream_q = (
             select(LiveStream)
             .where(
-                LiveStream.is_live == True,
+                LiveStream.is_live,
                 LiveStream.title.ilike(term),
             )
             .order_by(LiveStream.started_at.desc())

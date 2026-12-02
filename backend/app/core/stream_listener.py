@@ -43,6 +43,7 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import random
@@ -178,10 +179,8 @@ async def stream_listener(
                 # Persist position after each batch — best-effort, non-fatal.
                 # Failure here means a few messages may be reprocessed on the
                 # next restart; client-side dedup (WsService._seenKeys) handles that.
-                try:
+                with contextlib.suppress(Exception):
                     await r.set(pos_key, last_id, ex=86400)
-                except Exception:
-                    pass
 
         except asyncio.CancelledError:
             return

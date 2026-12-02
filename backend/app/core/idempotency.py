@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
-from fastapi import Depends, Header, Request, Response
+from fastapi import Header, Request
 from fastapi.responses import JSONResponse
 
 from app.core.logger import get_logger

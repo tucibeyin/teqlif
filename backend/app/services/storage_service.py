@@ -387,19 +387,18 @@ async def rehydrate_from_node2(minio_key: str) -> str:
 
     tmp_path: str | None = None
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
-            async with sess.get(url) as resp:
-                if resp.status == 404:
-                    raise FileNotFoundError(f"node2 rehydrate: kayıt bulunamadı: {minio_key}")
-                if resp.status != 200:
-                    raise RuntimeError(f"node2 rehydrate HTTP {resp.status}: {minio_key}")
-                content_type = resp.content_type or "video/mp4"
+        async with aiohttp.ClientSession(timeout=timeout) as sess, sess.get(url) as resp:
+            if resp.status == 404:
+                raise FileNotFoundError(f"node2 rehydrate: kayıt bulunamadı: {minio_key}")
+            if resp.status != 200:
+                raise RuntimeError(f"node2 rehydrate HTTP {resp.status}: {minio_key}")
+            content_type = resp.content_type or "video/mp4"
 
-                # Chunk stream → geçici dosya (RAM sabit ~4MB, GB video için güvenli)
-                with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp:
-                    tmp_path = tmp.name
-                    async for chunk in resp.content.iter_chunked(4 * 1024 * 1024):
-                        tmp.write(chunk)
+            # Chunk stream → geçici dosya (RAM sabit ~4MB, GB video için güvenli)
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp:
+                tmp_path = tmp.name
+                async for chunk in resp.content.iter_chunked(4 * 1024 * 1024):
+                    tmp.write(chunk)
 
         logger.info("[REHYDRATE] node2→node1 indirildi: key=%s", minio_key)
 

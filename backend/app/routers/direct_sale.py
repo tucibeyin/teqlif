@@ -8,7 +8,7 @@ Her endpoint sadece:
 İş mantığı tamamen use_cases/direct_sales/commands/direct_sale_commands.py içindedir.
 """
 
-from typing import List, Union
+from typing import Union
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,7 +25,6 @@ from app.schemas.direct_sale import (
     DirectSalePurchaseIn,
     DirectSaleStartIn,
     DirectSaleStateOut,
-    DirectSaleSummaryOut,
     SellerSummaryOut,
 )
 from app.use_cases.direct_sales.commands import direct_sale_commands as cmd

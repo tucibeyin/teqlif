@@ -9,7 +9,7 @@ otomatik düşer, buraya yansır.
 import json
 import logging
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from app.config import settings
 from app.utils.redis_client import get_redis

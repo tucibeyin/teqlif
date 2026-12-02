@@ -63,11 +63,11 @@ class GetMessagesQuery:
                 and_(
                     DirectMessage.sender_id == other_user_id,
                     DirectMessage.receiver_id == uid,
-                    DirectMessage.is_shadowbanned == False,
+                    not DirectMessage.is_shadowbanned,
                 ),
             ),
-            ~and_(DirectMessage.sender_id == uid, DirectMessage.deleted_for_sender == True),
-            ~and_(DirectMessage.receiver_id == uid, DirectMessage.deleted_for_receiver == True),
+            ~and_(DirectMessage.sender_id == uid, DirectMessage.deleted_for_sender),
+            ~and_(DirectMessage.receiver_id == uid, DirectMessage.deleted_for_receiver),
         ]
         if deleted_at_x:
             base_where.append(DirectMessage.created_at > deleted_at_x)

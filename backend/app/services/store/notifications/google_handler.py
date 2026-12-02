@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 
 import httpx
 from sqlalchemy import text
@@ -169,7 +169,7 @@ class GoogleNotificationHandler(StoreNotificationHandler):
             if line_items:
                 expiry_str = line_items[0].get("expiryTime", "")
                 if expiry_str:
-                    return datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
+                    return datetime.fromisoformat(expiry_str)
         except Exception as exc:
             logger.error("[GoogleNotif] expiry fetch hatası | %s", exc)
         return None

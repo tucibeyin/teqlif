@@ -3,7 +3,6 @@ from sqlalchemy import select
 from app.core.uow import AbstractUnitOfWork
 from app.models.follow import Follow
 from app.models.stream import LiveStream
-from app.models.user import User
 from app.services.like_service import LikeService
 from app.use_cases.streams.stream_utils import _fill_viewer_counts
 
@@ -18,7 +17,7 @@ class GetFollowedLiveStreamsQuery:
             .join(Follow, Follow.followed_id == LiveStream.host_id)
             .where(
                 Follow.follower_id == current_user_id,
-                LiveStream.is_live == True,
+                LiveStream.is_live,
             )
             .order_by(LiveStream.started_at.desc())
         )
@@ -51,7 +50,7 @@ class GetActiveStreamsQuery:
         self.uow = uow
 
     async def execute(self, current_user_id: int) -> list:
-        query = select(LiveStream).where(LiveStream.is_live == True).order_by(LiveStream.started_at.desc()).limit(100)
+        query = select(LiveStream).where(LiveStream.is_live).order_by(LiveStream.started_at.desc()).limit(100)
         result = await self.uow.session.execute(query)
         streams = result.scalars().all()
 

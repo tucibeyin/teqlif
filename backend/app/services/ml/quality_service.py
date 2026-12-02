@@ -15,11 +15,10 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
 import pickle
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +55,7 @@ def _extra_completeness(listing) -> tuple[float, float, float]:
         elif isinstance(raw, dict):
             ef = raw
 
-    cat = (getattr(listing, "category", None) or "").lower()
+    (getattr(listing, "category", None) or "").lower()
     has_v = sum(1 for k in _VEHICLE_FIELDS if ef.get(k)) / len(_VEHICLE_FIELDS)
     has_r = sum(1 for k in _REALESTATE_FIELDS if ef.get(k)) / len(_REALESTATE_FIELDS)
     has_e = sum(1 for k in _ELECTRONICS_FIELDS if ef.get(k)) / len(_ELECTRONICS_FIELDS)
@@ -312,20 +311,20 @@ async def _train_quality_model_impl(db_session) -> int:
 
     class _FakeListing:
         __slots__ = [
-            "title",
-            "description",
-            "price",
-            "category",
-            "subcategory",
             "brand",
-            "model_name",
+            "category",
             "condition",
-            "location",
+            "created_at",
+            "description",
+            "extra_fields",
             "image_url",
             "image_urls",
+            "location",
+            "model_name",
+            "price",
+            "subcategory",
+            "title",
             "video_url",
-            "created_at",
-            "extra_fields",
         ]
 
     X, y = [], []

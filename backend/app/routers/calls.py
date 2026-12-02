@@ -13,10 +13,11 @@ Flow:
 """
 
 import asyncio
+import contextlib
 import secrets
 import time
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -1118,10 +1119,8 @@ async def end_call(
         _redis = await _get_redis()
         if not await _redis.set(f"call_ended_sent:{call_id_val}", "api", ex=300, nx=True):
             logger.info("[CALL_PROCESS][END] end_call: duplicate suppressed by Redis NX | call_id=%d", call_id_val)
-            try:
+            with contextlib.suppress(Exception):
                 await clear_call_redis(call_id_val)
-            except Exception:
-                pass
             asyncio.create_task(clear_presence(current_user.id))
             asyncio.create_task(clear_presence(other_id))
             return {"ok": True}

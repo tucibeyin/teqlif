@@ -49,7 +49,7 @@ async def stream_like_ticker() -> None:
             counts = await pipe.execute()
 
             # Batch WS broadcast: her aktif yayın için tek paket
-            for key, count_str in zip(pending_keys, counts):
+            for key, count_str in zip(pending_keys, counts, strict=False):
                 if not count_str:
                     continue
                 count = int(count_str)

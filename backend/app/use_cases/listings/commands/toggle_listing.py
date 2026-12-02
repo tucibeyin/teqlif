@@ -1,15 +1,14 @@
 import asyncio
-from datetime import UTC, datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.sql import text
 
-from app.core.exceptions import DatabaseException, InsufficientFundsException, NotFoundException
-from app.core.logger import capture_exception, get_logger
+from app.core.exceptions import InsufficientFundsException, NotFoundException
+from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.ad_campaign import AdCampaign
-from app.models.enums import ListingStatus, StreamStatus
+from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.listing_impression import ListingImpression
 from app.models.teqlik_transaction import TeqlikTransaction
@@ -65,9 +64,8 @@ class ToggleListingCommand:
                         )
                         is_free = used < credit_service.free_limit(CreditFeature.REACTIVATION, current_user.user_type)
 
-                    if not is_free:
-                        if current_user.teqlik_balance < reactivation_cost:
-                            raise InsufficientFundsException(code="insufficient_balance")
+                    if not is_free and current_user.teqlik_balance < reactivation_cost:
+                        raise InsufficientFundsException(code="insufficient_balance")
 
                 listing.status = ListingStatus.ACTIVE
                 if not is_free_due_to_window:

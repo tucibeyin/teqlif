@@ -1,11 +1,10 @@
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
 from app.core.exceptions import BadRequestException, NotFoundException
 from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork
-from app.models.enums import StreamStatus
 from app.models.stream import LiveStream
 from app.services.subscription.tier import quality_profile, stream_limit_minutes
 
@@ -24,14 +23,13 @@ class StartStreamCommand:
         self,
         user_id: int,
         title: str,
-        category: str = None,
-        subcategory: str = None,
-        listing_id: int = None,
-        thumbnail_url: str = None,
+        category: str | None = None,
+        subcategory: str | None = None,
+        listing_id: int | None = None,
+        thumbnail_url: str | None = None,
     ) -> dict:
         import uuid
 
-        from app.config import settings
         from app.services.edge_orchestrator import ServiceType, orchestrator
         from app.use_cases.streams.stream_utils import make_livekit_token
 
@@ -97,7 +95,7 @@ class StartStreamCommand:
                 "host_id": user_id,
                 "title": title.strip(),
                 "is_live": False,
-                "category": category if category else "other",
+                "category": category or "other",
                 "subcategory": subcategory,
                 "thumbnail_url": thumbnail_url,
                 "livekit_url": node["livekit_url"],  # Edge node kalıcı olarak kayıt altına alınır
@@ -137,6 +135,6 @@ class StartStreamCommand:
             "room_name": room_name,
             "livekit_url": node["livekit_url"],  # DB'ye yazılan node ile aynı
             "token": token,
-            "category": category if category else "other",
+            "category": category or "other",
             "video_quality_profile": video_quality,
         }

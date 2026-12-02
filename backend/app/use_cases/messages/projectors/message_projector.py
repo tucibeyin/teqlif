@@ -1,4 +1,3 @@
-import json
 
 from app.core.events import DirectMessageCreatedEvent
 from app.core.logger import get_logger

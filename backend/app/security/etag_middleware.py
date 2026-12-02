@@ -78,6 +78,4 @@ class ETagMiddleware(BaseHTTPMiddleware):
         if "application/json" not in content_type:
             return False
         # Streaming (chunked) yanıtları atla
-        if response.headers.get("transfer-encoding", "").lower() == "chunked":
-            return False
-        return True
+        return response.headers.get("transfer-encoding", "").lower() != "chunked"

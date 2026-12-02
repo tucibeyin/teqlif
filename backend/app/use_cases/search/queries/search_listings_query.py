@@ -1,5 +1,4 @@
 import asyncio
-from typing import Optional
 
 from sqlalchemy import func, or_, select
 from sqlalchemy import text as sa_text

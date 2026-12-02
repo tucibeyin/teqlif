@@ -11,7 +11,8 @@ process_store_notification_task     — ARQ enqueue (Apple/Google store notif i�
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, timezone
+import contextlib
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import text
 
@@ -531,11 +532,9 @@ async def _agent_ok(ctx: dict, job_name: str) -> None:
 
 async def _agent_fail(ctx: dict, job_name: str, reason: str = "") -> None:
     """teqlif-agent watchdog'a 'job başarısız' sinyali gönderir. job_ok yazılmaz."""
-    try:
+    with contextlib.suppress(Exception):
         await ctx["redis"].hset(
             "teqlif:agent:job_fail",
             job_name,
             f"{datetime.now(UTC).isoformat()} | {reason}",
         )
-    except Exception:
-        pass

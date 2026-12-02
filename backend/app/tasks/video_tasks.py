@@ -16,9 +16,10 @@ Tüm hatalar yumuşak yakalanır — yayın hiçbir zaman bu görev yüzünden e
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import tempfile
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.core.logger import get_logger
@@ -100,10 +101,8 @@ async def _run_livekit_subscriber(
             return False
     except TimeoutError:
         logger.warning("[Highlight] Subscriber timeout | room_id=%s", room_id)
-        try:
+        with contextlib.suppress(Exception):
             proc.kill()
-        except Exception:
-            pass
         return False
     except Exception as exc:
         logger.warning("[Highlight] Subscriber hata | room_id=%s | %s", room_id, exc)
@@ -164,10 +163,8 @@ async def _encode_highlight(mkv_path: str, mp4_path: str, room_id: int) -> bool:
             return False
     except TimeoutError:
         logger.warning("[Highlight] FFmpeg encode timeout | room_id=%s", room_id)
-        try:
+        with contextlib.suppress(Exception):
             proc.kill()
-        except Exception:
-            pass
         return False
     except Exception as exc:
         logger.warning("[Highlight] FFmpeg encode hata | room_id=%s | %s", room_id, exc)
@@ -418,10 +415,8 @@ async def capture_hype_highlight(ctx: dict, room_name: str, room_id: int, host_i
     finally:
         mkv_log = str(Path(mkv_path).with_suffix(".log"))
         for p in (mkv_path, mp4_path, mkv_log):
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(p)
-            except OSError:
-                pass
 
 
 async def process_story_video_task(ctx: dict, story_id: int, raw_minio_key: str) -> None:

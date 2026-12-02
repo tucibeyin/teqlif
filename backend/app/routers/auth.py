@@ -1,12 +1,12 @@
 import asyncio
+import contextlib
 import re
 import secrets
-from datetime import UTC, datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from pydantic import BaseModel
-from sqlalchemy import case, exists, func, literal, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy import text as sa_text
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,7 +45,6 @@ from app.schemas.user import (
     VerifyEmail,
 )
 from app.services import storage_service as storage
-from app.services.referral_service import apply_referral
 from app.services.subscription.tier import TIER_STANDARD
 from app.utils.auth import (
     REFRESH_COOKIE,
@@ -61,7 +60,7 @@ from app.utils.auth import (
     verify_password,
 )
 from app.utils.email import send_phone_verification_email, send_reset_password_email, send_verification_code
-from app.utils.i18n import _get_t, _msg, get_locale
+from app.utils.i18n import _msg, get_locale
 from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
@@ -115,7 +114,7 @@ async def _send_verification_email(
                         "apiErrEmailFailed",
                         "E-posta gönderilemedi",
                     )
-                )
+                ) from e2
 
 
 async def _create_user_and_send_code(request: Request, data: UserRegister, db: AsyncSession) -> None:
@@ -452,7 +451,7 @@ async def forgot_password(request: Request, data: ForgotPassword, db: AsyncSessi
                 "apiErrEmailFailedLater",
                 "E-posta gönderilemedi, lütfen daha sonra tekrar deneyin.",
             )
-        )
+        ) from e
 
     return {
         "message": _msg(
@@ -536,9 +535,8 @@ async def check_username(
 ):
     if not _USERNAME_RE.match(username):
         return {"available": False, "reason": "format"}
-    if exclude_id is not None:
-        if current_user is None or current_user.id != exclude_id:
-            exclude_id = None
+    if exclude_id is not None and (current_user is None or current_user.id != exclude_id):
+        exclude_id = None
     q = select(User).where(User.username == username)
     if exclude_id is not None:
         q = q.where(User.id != exclude_id)
@@ -581,14 +579,14 @@ async def init_context(
     notif_count = await db.scalar(
         select(func.count()).where(
             Notification.user_id == current_user.id,
-            Notification.is_read == False,
+            not Notification.is_read,
             Notification.type != "message",
         )
     )
     msg_count = await db.scalar(
         select(func.count()).where(
             DirectMessage.receiver_id == current_user.id,
-            DirectMessage.is_read == False,
+            not DirectMessage.is_read,
         )
     )
 
@@ -1264,11 +1262,13 @@ async def my_auction_context(
 async def refresh_token(
     request: Request,
     response: Response,
-    payload: dict = {},
+    payload: dict | None = None,
     cookie_refresh: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
     db: AsyncSession = Depends(get_db),
 ):
     # Cookie öncelikli (web), body fallback (mobile)
+    if payload is None:
+        payload = {}
     token = cookie_refresh or payload.get("refresh_token", "")
     if not token:
         raise BadRequestException(
@@ -1366,7 +1366,7 @@ async def refresh_token(
 @router.post("/logout")
 async def logout(
     response: Response,
-    payload: dict = {},
+    payload: dict | None = None,
     cookie_refresh: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
     db: AsyncSession = Depends(get_db),
     current_user: User | None = Depends(get_current_user_optional),
@@ -1375,6 +1375,8 @@ async def logout(
     Web: refresh_token cookie'den okunur. Mobile: body'de {'refresh_token': '...'} gönderilir.
     Refresh token yoksa access token'ın sahibi (current_user) üzerinden de geçersiz kılar.
     """
+    if payload is None:
+        payload = {}
     refresh = cookie_refresh or (payload or {}).get("refresh_token", "")
     user_id: int | None = None
     if refresh:
@@ -1463,7 +1465,7 @@ async def change_password_send_code(
                 "apiErrEmailFailed",
                 "E-posta gönderilemedi",
             )
-        )
+        ) from e
     return {
         "message": _msg(
             request if "request" in locals() else None,
@@ -1535,9 +1537,8 @@ async def update_notification_prefs(
     from app.core.exceptions import ForbiddenException
     from app.services.subscription.tier import SUBSCRIPTION_TIERS
 
-    if data.model_fields_set & {"block_calls_while_live"}:
-        if current_user.user_type not in SUBSCRIPTION_TIERS:
-            raise ForbiddenException(code="FEATURE_REQUIRES_SUBSCRIPTION")
+    if data.model_fields_set & {"block_calls_while_live"} and current_user.user_type not in SUBSCRIPTION_TIERS:
+        raise ForbiddenException(code="FEATURE_REQUIRES_SUBSCRIPTION")
     current_user.notification_prefs = data.model_dump()
     await db.commit()
     await db.refresh(current_user)
@@ -1563,13 +1564,12 @@ async def request_email_change(
     """Yeni e-postaya doğrulama kodu gönderir."""
     import json as _json
 
-    from pydantic import EmailStr, validate_email
-    from pydantic_core import PydanticCustomError
+    from pydantic import validate_email
 
     # Temel format kontrolü
     try:
         validate_email(data.new_email)
-    except Exception:
+    except Exception as exc:
         raise BadRequestException(
             _msg(
                 request if "request" in locals() else None,
@@ -1577,7 +1577,7 @@ async def request_email_change(
                 "apiErrEmailInvalid",
                 "Geçersiz e-posta adresi",
             )
-        )
+        ) from exc
 
     new_email = data.new_email.lower().strip()
 
@@ -1625,7 +1625,7 @@ async def request_email_change(
                 "apiErrEmailRetry",
                 "E-posta gönderilemedi, lütfen tekrar deneyin",
             )
-        )
+        ) from exc
 
     return {
         "message": _msg(
@@ -1718,7 +1718,6 @@ async def request_phone_verification(
     db: AsyncSession = Depends(get_db),
 ):
     """Telefon numarasını kaydedip doğrulama e-postası gönderir."""
-    from fastapi.responses import JSONResponse
 
     from app.security.validation import SecureInputValidator
 
@@ -1738,7 +1737,7 @@ async def request_phone_verification(
         select(User).where(
             User.phone == data.phone,
             User.id != current_user.id,
-            User.phone_verified == True,
+            User.phone_verified,
         )
     )
     if existing:
@@ -1887,7 +1886,7 @@ async def confirm_phone_verification(
             select(User).where(
                 User.phone == phone,
                 User.id != user_id,
-                User.phone_verified == True,
+                User.phone_verified,
             )
         )
         if verified_by_other:
@@ -1906,7 +1905,7 @@ async def confirm_phone_verification(
             .where(
                 User.phone == phone,
                 User.id != user_id,
-                User.phone_verified == False,
+                not User.phone_verified,
             )
             .values(phone=None)
         )
@@ -2105,7 +2104,6 @@ async def save_device_tokens(
 
         # user_devices — FCM token'ı cihaz tablosuna upsert et (çoklu cihaz desteği)
         if token:
-            from app.models.user_device import UserDevice
 
             platform = payload.get("platform", "unknown") or "unknown"
             _sandbox = apns_sandbox if isinstance(apns_sandbox, bool) else None
@@ -2204,10 +2202,8 @@ async def delete_account(
     )
     await db.commit()
 
-    try:
+    with contextlib.suppress(Exception):
         await invalidate_user_session_cache(uid)
-    except Exception:
-        pass
 
     try:
         if old_avatar:

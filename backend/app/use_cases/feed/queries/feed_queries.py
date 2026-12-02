@@ -15,16 +15,14 @@ Cold start: user_interests boşsa global popüler ilanlar gösterilir.
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import logging
-import math
 import random
 from datetime import datetime
-from typing import Optional
 
 import numpy as np
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.uow import AbstractUnitOfWork
 from app.models.ad_campaign import AdCampaign
@@ -187,7 +185,7 @@ class FeedQueries:
 
         # Sıralamayı koru (scoring'den gelen sıra)
         all_uids = list({rows[lid][1].id for lid in listing_ids if lid in rows})
-        badge_map, trending_cats, trending_lids, trust_map, influence_map = await _fetch_seller_meta(all_uids)
+        badge_map, _trending_cats, trending_lids, _trust_map, _influence_map = await _fetch_seller_meta(all_uids)
 
         result = []
         for lid in listing_ids:
@@ -332,7 +330,7 @@ class FeedQueries:
             seller_ids = [r[0] for r in seller_res.all()]
             if seller_ids:
                 raw_ranks = await redis.mget(*[f"influence_rank:{sid}" for sid in seller_ids])
-                pairs = [f"({sid}, {int(rv) / 100.0:.4f})" for sid, rv in zip(seller_ids, raw_ranks) if rv is not None]
+                pairs = [f"({sid}, {int(rv) / 100.0:.4f})" for sid, rv in zip(seller_ids, raw_ranks, strict=False) if rv is not None]
                 if pairs:
                     influence_values_sql = "VALUES " + ", ".join(pairs)
         except Exception:
@@ -677,7 +675,7 @@ class FeedQueries:
         counts, liked_set = await LikeService.batch_listing_likes(self.uow.session, listing_ids, user_id)
 
         foryou_uids = list({rows[lid][1].id for lid in listing_ids if lid in rows})
-        badge_map_fy, trending_cats_fy, trending_lids_fy, trust_map_fy, influence_map_fy = await _fetch_seller_meta(
+        badge_map_fy, _trending_cats_fy, trending_lids_fy, _trust_map_fy, _influence_map_fy = await _fetch_seller_meta(
             foryou_uids
         )
 
@@ -1179,21 +1177,19 @@ class FeedQueries:
         if user_id:
             freq_keys = [f"ad_freq:{user_id}:{c.id}" for c, _, _ in candidates]
             counts = await redis.mget(*freq_keys)
-            candidates = [row for row, cnt in zip(candidates, counts) if cnt is None or int(cnt) < self._AD_FREQ_CAP]
+            candidates = [row for row, cnt in zip(candidates, counts, strict=False) if cnt is None or int(cnt) < self._AD_FREQ_CAP]
             if not candidates:
                 return []
 
         # ── Kullanıcı ilgi kategorileri ──────────────────────────────────────────
         user_cats: set[str] = set()
         if user_id:
-            try:
+            with contextlib.suppress(Exception):
                 user_cats = set(
                     await self._get_user_top_categories(
                         user_id,
                     )
                 )
-            except Exception:
-                pass
 
         # ── Skor hesaplama: cpc_bid × kategori eşleşme çarpanı ──────────────────
         def _ad_score(campaign: AdCampaign, listing: Listing) -> float:
@@ -1217,7 +1213,7 @@ class FeedQueries:
             selected_rows = top
 
         sponsor_uids = [user.id for _, _, user in selected_rows[:n_slots]]
-        badge_map_sp, trending_cats_sp, trending_lids_sp, trust_map_sp, influence_map_sp = await _fetch_seller_meta(
+        badge_map_sp, _trending_cats_sp, trending_lids_sp, _trust_map_sp, _influence_map_sp = await _fetch_seller_meta(
             sponsor_uids
         )
 
@@ -1274,7 +1270,6 @@ class FeedQueries:
           - Fallback: Eğer Redis'ten yeterli (veya hiç) veri gelmezse SQL'e düşer.
           - Cache Refill: SQL'den veri çekildiğinde lazy olarak Redis'e geri yazılır.
         """
-        import asyncio
 
         from app.utils.redis_client import get_redis
 
@@ -1404,7 +1399,7 @@ class FeedQueries:
         counts, liked_set = await LikeService.batch_listing_likes(self.uow.session, base_ids, user_id)
 
         recent_uids = list({rows[lid][1].id for lid in base_ids if lid in rows})
-        badge_map_r, trending_cats_r, trending_lids_r, trust_map_r, influence_map_r = await _fetch_seller_meta(
+        badge_map_r, _trending_cats_r, trending_lids_r, _trust_map_r, _influence_map_r = await _fetch_seller_meta(
             recent_uids
         )
 
@@ -1525,7 +1520,7 @@ class FeedQueries:
         counts, liked_set = await LikeService.batch_listing_likes(self.uow.session, ids, user_id)
 
         interest_uids = list({rows[lid][1].id for lid in ids if lid in rows})
-        badge_map_i, trending_cats_i, trending_lids_i, trust_map_i, influence_map_i = await _fetch_seller_meta(
+        badge_map_i, _trending_cats_i, trending_lids_i, _trust_map_i, _influence_map_i = await _fetch_seller_meta(
             interest_uids
         )
 

@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 
 def _parse_dt(val) -> datetime:
@@ -188,7 +188,7 @@ async def finalize_stream(stream: LiveStream, db: AsyncSession) -> None:
     # 7. pro_insights ve pro_metrics cache'i invalidate et (yayıncı raporunu güncel görsün)
     try:
         keys = [k async for k in redis.scan_iter(f"cache:sub_insights:{stream.host_id}:*")]
-        to_delete = keys + [f"cache:sub_metrics:{stream.host_id}"]
+        to_delete = [*keys, f"cache:sub_metrics:{stream.host_id}"]
         if to_delete:
             await redis.delete(*to_delete)
     except Exception:

@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta
-from typing import Optional
 
 from sqlalchemy import or_, select
 
@@ -73,7 +72,7 @@ class GetMyListingsQuery:
             )
             for lid, cid in camp_result.all():
                 campaign_map.setdefault(lid, cid)
-        badge_map, trending_cats, trending_lids, trust_map, influence_map = await _fetch_seller_meta([current_user.id])
+        badge_map, _trending_cats, trending_lids, trust_map, influence_map = await _fetch_seller_meta([current_user.id])
 
         impression_map: dict[int, int] = {}
         if listing_ids:

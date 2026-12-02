@@ -1,5 +1,4 @@
-from app.core.uow import AbstractUnitOfWork
-from app.use_cases.auctions.auction_utils import _require_host, auction_key, broadcast_to_stream_viewers, fmt_price
+from app.use_cases.auctions.auction_utils import auction_key, broadcast_to_stream_viewers, fmt_price
 from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery
 
 """
@@ -17,13 +16,8 @@ Hata Yönetimi:
     DB hataları  → logger.error + capture_exception → DatabaseException (500)
     İş kuralları → BadRequestException (400) / ForbiddenException (403) / NotFoundException (404)
 """
-import asyncio
-import json
-import uuid
-from datetime import UTC, datetime, timezone
-from typing import Dict, Optional, Set
+from datetime import UTC, datetime
 
-from fastapi import WebSocket
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,7 +29,7 @@ from app.core.exceptions import (
     NotFoundException,
 )
 from app.core.logger import capture_exception, fire_and_forget, get_logger
-from app.core.saga import Saga, SagaError
+from app.core.saga import Saga
 from app.core.ws_manager import ws_manager
 from app.models.auction import Auction
 from app.models.bid import Bid
@@ -48,10 +42,8 @@ from app.models.user import User
 from app.repositories.auction_redis_repo import AuctionRedisRepository
 from app.schemas.auction import AuctionStart, BidIn
 from app.services.bid_validation_service import BidValidationService
-from app.services.fraud_detection_service import FraudDetectionService, _log_fraud_attempt
-from app.services.moderation_service import mute_key
+from app.services.fraud_detection_service import FraudDetectionService
 from app.services.notification_service import push_notification
-from app.utils.redis_client import get_redis
 
 _DM_CHANNEL = "dm_broadcast"
 
@@ -347,7 +339,7 @@ class AuctionCommands:
                     exc_info=True,
                 )
                 capture_exception(exc)
-                raise DatabaseException(code="AUCTION_RESULT_FAILED")
+                raise DatabaseException(code="AUCTION_RESULT_FAILED") from exc
 
         # Kazananlar listesini Redis'ten al, ardından key'leri temizle
         _raw_bidders = await self.redis_repo.delete_auction(stream_id)
@@ -477,7 +469,7 @@ class AuctionCommands:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="BID_SAVE_FAILED")
+            raise DatabaseException(code="BID_SAVE_FAILED") from exc
 
         # Redis atomik güncelle (CAS) — Redis reddederse DB rollback yapılır
         ok, msg = await self.redis_repo.execute_bid(stream_id, float(data.amount), user.id, user.username)
@@ -514,7 +506,7 @@ class AuctionCommands:
                 bidder_id=prev_data.get("current_bidder_id", ""),
                 bidder_name=prev_data.get("current_bidder_name", ""),
             )
-            raise DatabaseException(code="BID_SAVE_FAILED")
+            raise DatabaseException(code="BID_SAVE_FAILED") from exc
 
         await self.redis_repo.add_bidder(stream_id, user.id)  # 24 saat — auction sonunda da silinir
 
@@ -760,7 +752,7 @@ class AuctionCommands:
                 exc_info=True,
             )
             capture_exception(exc)
-            raise DatabaseException(code="PURCHASE_SAVE_FAILED")
+            raise DatabaseException(code="PURCHASE_SAVE_FAILED") from exc
 
         if listing_id:
             from app.services.feed.listing_cache_service import remove_from_recent_feed_cache
@@ -1069,7 +1061,7 @@ class AuctionCommands:
             await self.redis_repo.set_status(stream_id, original_status)
             logger.error("[ACCEPT] DB commit HATASI | stream_id=%s | %s", stream_id, exc, exc_info=True)
             capture_exception(exc)
-            raise DatabaseException(code="BID_ACCEPT_FAILED")
+            raise DatabaseException(code="BID_ACCEPT_FAILED") from exc
 
         winner_dm_content = dm_content + (f"\n📋 teqlif://auction/{auction.id}" if auction else "")
 

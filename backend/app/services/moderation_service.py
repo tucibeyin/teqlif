@@ -293,7 +293,7 @@ class ModerationService:
         stream_res = await self.db.execute(
             select(LiveStream).where(
                 LiveStream.id == stream_id,
-                LiveStream.is_live == True,
+                LiveStream.is_live,
             )
         )
         if not stream_res.scalar_one_or_none():

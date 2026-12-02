@@ -1,15 +1,14 @@
 import asyncio
-from typing import List
+import contextlib
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.defender import MAX_CONCURRENT_SESSIONS, register_ws_session, release_ws_session
 from app.core.exceptions import NotFoundException
 from app.core.log_context import user_id_var
 from app.core.logger import get_logger
-from app.core.task_queue import get_pool
 from app.core.ws_manager import ws_manager
 from app.database import AsyncSessionLocal, get_db
 from app.models.enums import UserStatus
@@ -18,7 +17,6 @@ from app.models.user import User
 from app.schemas.notification import NotificationOut, UnreadCountOut
 
 # push_notification servis katmanında — mevcut caller'lar için re-export
-from app.services.notification_service import push_notification
 from app.utils.auth import _decode_token_version, decode_token, get_current_user
 
 logger = get_logger(__name__)
@@ -50,7 +48,7 @@ async def unread_count(
     result = await db.execute(
         select(func.count()).where(
             Notification.user_id == current_user.id,
-            Notification.is_read == False,
+            not Notification.is_read,
             Notification.type != "message",  # DM'ler zaten ayrı sayılıyor
         )
     )
@@ -65,7 +63,7 @@ async def mark_all_read(
 ):
     await db.execute(
         update(Notification)
-        .where(Notification.user_id == current_user.id, Notification.is_read == False)
+        .where(Notification.user_id == current_user.id, not Notification.is_read)
         .values(is_read=True)
     )
     await db.commit()
@@ -108,19 +106,15 @@ async def notifications_ws(websocket: WebSocket):
     except WebSocketDisconnect:
         return  # istemci zaten bağlantıyı kesti
     except (TimeoutError, Exception):
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=4001)
-        except Exception:
-            pass
         return
 
     user_id = decode_token(token)
     if not user_id:
         logger.warning("[NOTIF WS] Geçersiz token, bağlantı kapatıldı")
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=4001)
-        except Exception:
-            pass
         return
     user_id_var.set(str(user_id))
 
@@ -137,17 +131,13 @@ async def notifications_ws(websocket: WebSocket):
             _status_val = _udata.get("status", "")
             _tok_ver = _udata.get("token_version")
             if _status_val != UserStatus.ACTIVE.value:
-                try:
+                with contextlib.suppress(Exception):
                     await websocket.close(code=4001)
-                except Exception:
-                    pass
                 return
             if _tok_ver is not None and _decode_token_version(token) != int(_tok_ver):
                 logger.warning("[NOTIF WS] Geçersiz token_version (cache) | user_id=%s", user_id)
-                try:
+                with contextlib.suppress(Exception):
                     await websocket.close(code=4001)
-                except Exception:
-                    pass
                 return
         else:
             # Cache miss — DB'ye git
@@ -155,34 +145,26 @@ async def notifications_ws(websocket: WebSocket):
                 result = await db.execute(select(User.status, User.token_version).where(User.id == user_id))
                 row = result.one_or_none()
                 if not row or row.status != UserStatus.ACTIVE:
-                    try:
+                    with contextlib.suppress(Exception):
                         await websocket.close(code=4001)
-                    except Exception:
-                        pass
                     return
                 if _decode_token_version(token) != row.token_version:
                     logger.warning("[NOTIF WS] Geçersiz token_version (db) | user_id=%s", user_id)
-                    try:
+                    with contextlib.suppress(Exception):
                         await websocket.close(code=4001)
-                    except Exception:
-                        pass
                     return
     except Exception as exc:
         logger.error("[NOTIF WS] Doğrulama hatası | user_id=%s | %s", user_id, exc, exc_info=True)
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=1011)
-        except Exception:
-            pass
         return
 
     # ── 4. Eş zamanlı oturum koruması ─────────────────────────────────────────
     session_count = await register_ws_session(user_id)
     if session_count > MAX_CONCURRENT_SESSIONS:
         await release_ws_session(user_id)
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=4008)
-        except Exception:
-            pass
         logger.warning(
             "[NOTIF WS] Eş zamanlı oturum limiti aşıldı | user_id=%s | count=%s limit=%s",
             user_id,
@@ -201,7 +183,7 @@ async def notifications_ws(websocket: WebSocket):
             result = await db.execute(
                 select(func.count()).where(
                     Notification.user_id == user_id,
-                    Notification.is_read == False,
+                    not Notification.is_read,
                     Notification.type != "message",  # DM'ler zaten ayrı sayılıyor
                 )
             )

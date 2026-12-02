@@ -9,6 +9,7 @@ POST /api/leads/send-blast     — Hedef kitleye push bildirimi gönder
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 
@@ -19,7 +20,7 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import CooldownException, ForbiddenException, InsufficientFundsException, NotFoundException
-from app.database import AsyncSessionLocal, get_db
+from app.database import get_db
 from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.teqlik_transaction import TeqlikTransaction
@@ -235,7 +236,7 @@ async def send_blast(
     # İstenen maksimum kişi sayısı
     # estimated_cost is None → alan gönderilmemiş, tam cap kullan (eski caller'lar).
     # estimated_cost >= 0 → kullanıcının onayladığı fatura tavanı; bu kadarı geçme.
-    desired = body.recipient_count if body.recipient_count else cap
+    desired = body.recipient_count or cap
     if body.estimated_cost is not None:
         max_paid_authorized = body.estimated_cost // credit_service.cost_teqlik(CreditFeature.BLAST)
         actual_count_max = min(desired, credits_remaining + max_paid_authorized, cap)
@@ -381,17 +382,15 @@ async def send_blast(
 
     await db.commit()
     if teqlik_cost > 0:
-        try:
+        with contextlib.suppress(Exception):
             await invalidate_user_session_cache(current_user.id)
-        except Exception:
-            pass
 
     # check_and_consume ile atomik olarak tüketildi — increment gerekmez.
 
     # ── Bildirim metnini hesapla, ARQ'ya devret ───────────────────────────────
     from app.utils.i18n import _get_t
 
-    lang = current_user.locale if current_user.locale else "tr"
+    lang = current_user.locale or "tr"
     t = _get_t(lang)
     notif_title = "lead_blast"
     if body.subcategory:
@@ -565,7 +564,7 @@ async def send_retargeting(
     used = await credit_service.get_used(CreditFeature.BLAST, current_user.id, current_user.premium_since)
     credits_remaining = max(0, credit_service.free_limit(CreditFeature.BLAST, current_user.user_type) - used)
 
-    desired = body.recipient_count if body.recipient_count else cap
+    desired = body.recipient_count or cap
     if body.estimated_cost is not None:
         max_paid_authorized = body.estimated_cost // credit_service.cost_teqlik(CreditFeature.BLAST)
         actual_count = min(desired, credits_remaining + max_paid_authorized, cap)
@@ -666,10 +665,8 @@ async def send_retargeting(
             )
         )
         await db.commit()
-        try:
+        with contextlib.suppress(Exception):
             await invalidate_user_session_cache(current_user.id)
-        except Exception:
-            pass
 
     # Cooldown key'i yaz (bakiye başarıyla düşüldükten sonra)
     await _redis.setex(_cooldown_key, 86400, "1")

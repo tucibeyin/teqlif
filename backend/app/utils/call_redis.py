@@ -1,7 +1,6 @@
 """Redis helpers for group call participant tracking and invite locks."""
 
 import logging
-from typing import List, Optional
 
 from app.utils.redis_client import get_redis
 

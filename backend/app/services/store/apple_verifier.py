@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import json
 from base64 import b64decode
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 import jwt
 from cryptography.hazmat.primitives import hashes

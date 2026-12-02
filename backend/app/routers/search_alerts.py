@@ -5,7 +5,6 @@ eşleşen ilan eklendiğinde push bildirimi alır.
 Limit: kullanıcı başına en fazla 5 aktif alarm.
 """
 
-from typing import Optional
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field

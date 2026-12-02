@@ -2,7 +2,6 @@
 Auction Redis Repository — Açık artırma state yönetimi ve atomik Redis/Lua script işlemlerini izole eder.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
 
 from app.services.moderation_service import mod_key, mute_key
 from app.utils.redis_client import get_redis

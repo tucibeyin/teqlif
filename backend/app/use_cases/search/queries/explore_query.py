@@ -1,4 +1,3 @@
-from typing import Optional
 
 from sqlalchemy import func, select
 
@@ -25,7 +24,7 @@ class ExploreQuery:
                     UserInterest,
                     (UserInterest.user_id == current_user_id) & (UserInterest.category == LiveStream.category),
                 )
-                .where(LiveStream.is_live == True)
+                .where(LiveStream.is_live)
                 .order_by(
                     func.coalesce(UserInterest.score, 0.0).desc(),
                     LiveStream.started_at.desc(),
@@ -37,7 +36,7 @@ class ExploreQuery:
             listings = []  # Giriş yapan için ilanlar /api/feed'den gelir
         else:
             stream_q = (
-                select(LiveStream).where(LiveStream.is_live == True).order_by(LiveStream.started_at.desc()).limit(10)
+                select(LiveStream).where(LiveStream.is_live).order_by(LiveStream.started_at.desc()).limit(10)
             )
             streams_result = await self.uow.session.execute(stream_q)
             streams = [stream_dict(s) for s in streams_result.scalars().all()]

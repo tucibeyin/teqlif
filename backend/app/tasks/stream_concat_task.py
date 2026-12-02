@@ -19,7 +19,7 @@ logger = get_logger(__name__)
 
 async def _agent_ok(ctx: dict, job_name: str) -> None:
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         await ctx["redis"].hset("teqlif:agent:job_ok", job_name, datetime.now(UTC).isoformat())
     except Exception:
@@ -388,8 +388,7 @@ async def _run_concat(stream_id: int) -> None:
         # ffmpeg concat listesi (fast-path için; complex path part_files kullanır)
         list_path = os.path.join(tmpdir, "concat_list.txt")
         with open(list_path, "w") as f:
-            for pf in part_files:
-                f.write(f"file '{pf}'\n")
+            f.writelines(f"file '{pf}'\n" for pf in part_files)
 
         out_path = os.path.join(tmpdir, "concat_output.mp4")
         success, error_msg = await _ffmpeg_concat(list_path, part_files, out_path)
@@ -418,7 +417,7 @@ async def _run_concat(stream_id: int) -> None:
         first_started_at = parts[0]["recording_started_at"]
         try:
             _probe = await _ffprobe_streams(out_path)
-            concat_duration_secs = int(round(_probe["duration"])) if _probe["duration"] else None
+            concat_duration_secs = round(_probe["duration"]) if _probe["duration"] else None
         except Exception:
             concat_duration_secs = None
         try:

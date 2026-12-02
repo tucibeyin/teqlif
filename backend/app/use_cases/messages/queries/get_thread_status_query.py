@@ -1,11 +1,7 @@
 from app.core.uow import AbstractUnitOfWork
 from app.services.relationship_service import (
-    _REASON_CALL_DISABLED,  # re-export
-    _REASON_NO_FOLLOW,  # re-export
-    _REASON_PENDING,  # re-export
     _REASON_USER_BUSY,  # re-export
-    RelationshipStateService,
-    _compute_can_call,  # re-export: calls.py ve diğerleri buradan import eder
+    RelationshipStateService,  # re-export: calls.py ve diğerleri buradan import eder
 )
 
 

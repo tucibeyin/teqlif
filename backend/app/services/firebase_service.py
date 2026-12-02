@@ -1,7 +1,5 @@
-import asyncio
 
-from app.core.circuit_breaker import CircuitOpenError, fcm_breaker
-from app.core.logger import capture_exception, get_logger
+from app.core.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -14,7 +12,6 @@ class InvalidFCMTokenError(Exception):
         super().__init__(f"Invalid FCM token: {token[:12]}…")
 
 
-import asyncio
 
 from app.core.di import container
 from app.core.logger import get_logger

@@ -4,7 +4,6 @@ import base64
 import hashlib
 import os
 from datetime import datetime, timedelta
-from typing import Optional
 
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes

@@ -13,7 +13,7 @@ delete_expired_inactive_listings_task — Her gün 04:30
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import or_, select, update
 

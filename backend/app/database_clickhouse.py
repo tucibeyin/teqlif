@@ -14,10 +14,10 @@ Batch insert endpoint'leri (feed_analytics, swipe_live_events) değişmez — za
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
-from datetime import UTC, datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 import clickhouse_connect
 from clickhouse_connect.driver.asyncclient import AsyncClient
@@ -821,10 +821,8 @@ async def stop_flush_loop() -> None:
     global _flush_task
     if _flush_task is not None:
         _flush_task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await _flush_task
-        except asyncio.CancelledError:
-            pass
         _flush_task = None
     await flush_all_buffers()
     logger.info("[ClickHouse] Flush loop durduruldu, son flush tamamlandı.")

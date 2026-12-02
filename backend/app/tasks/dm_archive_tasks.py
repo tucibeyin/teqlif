@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import gzip
 import json
-import logging
-from datetime import datetime, timezone
 
 from app.core.logger import capture_exception, get_logger
 
@@ -111,7 +109,7 @@ async def archive_old_dm_task(ctx: dict) -> None:
 
         # PG'den sil (batch)
         async with AsyncSessionLocal() as db:
-            await db.execute(text(f"DELETE FROM direct_messages WHERE id = ANY(:ids)"), {"ids": deleted_ids})
+            await db.execute(text("DELETE FROM direct_messages WHERE id = ANY(:ids)"), {"ids": deleted_ids})
 
             # has_archive flag'i set et
             for user_a, user_b in archived_pairs:

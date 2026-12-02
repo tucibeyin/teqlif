@@ -13,11 +13,11 @@ VPS CPU koruması: her görsel arası 0.3s + task arası 2s bekleme.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import tempfile
 from datetime import UTC
-from typing import Optional
 
 from app.models.enums import ListingStatus
 from app.services.notification_service import push_notification
@@ -63,10 +63,8 @@ def _is_safe_url(url: str) -> bool:
     for attr in ("uploads_host", "minio_public_base"):
         val = getattr(settings, attr, "") or ""
         if val:
-            try:
+            with contextlib.suppress(Exception):
                 allowed_hosts.add(urlparse(val).hostname or val.lower())
-            except Exception:
-                pass
 
     host = (parsed.hostname or "").lower()
     if allowed_hosts and host not in allowed_hosts:
@@ -137,7 +135,7 @@ async def check_listing_nsfw(listing_id: int) -> None:
     Sonucu DB'ye yaz, skora göre otomatik aksiyon al.
     """
     import json
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from sqlalchemy import select
     from sqlalchemy import update as sa_update
@@ -157,10 +155,8 @@ async def check_listing_nsfw(listing_id: int) -> None:
             if isinstance(listing.image_urls, list):
                 urls.extend(listing.image_urls)
             else:
-                try:
+                with contextlib.suppress(Exception):
                     urls.extend(json.loads(listing.image_urls))
-                except Exception:
-                    pass
 
         if not urls:
             return

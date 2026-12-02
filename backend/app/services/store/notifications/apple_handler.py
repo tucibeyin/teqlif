@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,10 +76,7 @@ class AppleNotificationHandler(StoreNotificationHandler):
         elif notification_type == "DID_RENEW" and subtype == "BILLING_RETRY":
             await self._handle_billing_retry(user_id, tx_claims)
 
-        elif notification_type == "DID_RENEW" and subtype == "UPGRADE":
-            await self._handle_upgrade(user_id, tx_claims)
-
-        elif notification_type == "DID_CHANGE_RENEWAL_PREF" and subtype == "UPGRADE":
+        elif (notification_type == "DID_RENEW" and subtype == "UPGRADE") or (notification_type == "DID_CHANGE_RENEWAL_PREF" and subtype == "UPGRADE"):
             await self._handle_upgrade(user_id, tx_claims)
 
         elif notification_type == "DID_CHANGE_RENEWAL_PREF" and subtype == "DOWNGRADE":
@@ -97,7 +94,7 @@ class AppleNotificationHandler(StoreNotificationHandler):
         elif notification_type == "DID_CHANGE_RENEWAL_STATUS":
             await self._handle_renewal_status(user_id, subtype)
 
-        elif notification_type in ("EXPIRED",) or subtype == "GRACE_PERIOD_EXPIRED":
+        elif notification_type == "EXPIRED" or subtype == "GRACE_PERIOD_EXPIRED":
             await self._handle_expired(user_id)
 
         elif notification_type == "REVOKE":

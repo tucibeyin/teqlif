@@ -4,7 +4,7 @@ from fastapi import BackgroundTasks
 from sqlalchemy import select
 
 from app.core.exceptions import DatabaseException, NotFoundException
-from app.core.logger import capture_exception, get_logger
+from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import StreamStatus
 from app.models.stream import LiveStream
@@ -50,7 +50,7 @@ class ConfirmLiveCommand:
                 select(LiveStream).where(
                     LiveStream.id == stream_id,
                     LiveStream.host_id == user.id,
-                    LiveStream.is_live == False,
+                    not LiveStream.is_live,
                     LiveStream.ended_at.is_(None),
                 )
             )
@@ -113,7 +113,7 @@ class CancelPendingStreamCommand:
                 select(LiveStream).where(
                     LiveStream.id == stream_id,
                     LiveStream.host_id == user.id,
-                    LiveStream.is_live == False,
+                    not LiveStream.is_live,
                     LiveStream.ended_at.is_(None),
                 )
             )

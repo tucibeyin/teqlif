@@ -39,7 +39,6 @@ Topic tabanlı birleşik WebSocket bağlantı yönetimi. Tüm WS tipleri
 
 import asyncio
 import json
-from typing import Dict, Set
 
 try:
     import orjson as _json_lib
@@ -178,7 +177,7 @@ class GlobalWSManager:
 
         alive = 0
         live_set = self._topics.get(topic, set())
-        for ws, result in zip(targets, results):
+        for ws, result in zip(targets, results, strict=False):
             if result is True:
                 alive += 1
             else:

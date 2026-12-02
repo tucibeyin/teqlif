@@ -8,10 +8,11 @@ POST /api/ads/impression/{campaign_id} — gösterim → ClickHouse'a log
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from datetime import UTC
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy import text as sql_text
@@ -27,8 +28,7 @@ from app.models.teqlik_transaction import TeqlikTransaction
 from app.models.user import User
 from app.services import credit_service
 from app.services.credit_service import CreditFeature
-from app.utils.auth import bearer_scheme, decode_token, get_current_user, invalidate_user_session_cache
-from app.utils.redis_client import get_redis
+from app.utils.auth import decode_token, get_current_user, invalidate_user_session_cache
 
 logger = logging.getLogger(__name__)
 
@@ -92,9 +92,8 @@ async def create_campaign(
     is_free = free_consumed > 0
 
     # Ücretli modda: TEQlik bakiyesi yeterli mi?
-    if not is_free:
-        if current_user.teqlik_balance < credit_service.cost_teqlik(CreditFeature.BOOST):
-            raise InsufficientFundsException(code="INSUFFICIENT_FUNDS_BOOST")
+    if not is_free and current_user.teqlik_balance < credit_service.cost_teqlik(CreditFeature.BOOST):
+        raise InsufficientFundsException(code="INSUFFICIENT_FUNDS_BOOST")
 
     campaign = AdCampaign(
         listing_id=body.listing_id,
@@ -142,10 +141,8 @@ async def create_campaign(
 
     await db.commit()
     if teqlik_cost > 0:
-        try:
+        with contextlib.suppress(Exception):
             await invalidate_user_session_cache(current_user.id)
-        except Exception:
-            pass
     await db.refresh(campaign)
 
     # Boost kredi check_and_consume ile atomik olarak tüketildi — increment gerekmez.
@@ -504,12 +501,11 @@ async def get_campaign_report(
     daily_spend = 0.0
     estimated_days_left: float | None = None
     if campaign.created_at:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         now_utc = datetime.now(UTC)
         created = campaign.created_at
         if created.tzinfo is None:
-            from datetime import timezone as tz
 
             created = created.replace(tzinfo=UTC)
         days_active = max(1, (now_utc - created).days)

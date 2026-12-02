@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import calendar
 import logging
-from datetime import UTC, date, datetime, timezone
-from enum import Enum
+from datetime import UTC, date, datetime
+from enum import StrEnum
 
 from app.services.subscription.tier import (
     credit_cost_teqlik,
@@ -21,7 +21,7 @@ from app.services.subscription.tier import (
 logger = logging.getLogger(__name__)
 
 
-class CreditFeature(str, Enum):
+class CreditFeature(StrEnum):
     """Kredi takibi yapılan özellikler.
 
     str mixin ile dict key ve Redis prefix olarak kullanılabilir.

@@ -1,25 +1,12 @@
 import json
-import logging
-from datetime import datetime, timezone
-from typing import Any, Optional
 
-from fastapi import WebSocket, WebSocketDisconnect
-from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
-from app.constants import ws_types as WS
-from app.core.exceptions import BadRequestException, DatabaseException, ForbiddenException, NotFoundException
-from app.core.logger import capture_exception, get_logger
-from app.core.saga import Saga, SagaError
+from app.core.exceptions import ForbiddenException, NotFoundException
+from app.core.logger import get_logger
 from app.core.ws_manager import ws_manager
-from app.models.auction import Auction
-from app.models.enums import ListingStatus
-from app.models.listing import Listing
-from app.models.message import DirectMessage
-from app.models.purchase import Purchase
 from app.models.stream import LiveStream
 from app.models.user import User
-from app.schemas.auction import AuctionStart, BidIn
 from app.utils.redis_client import get_redis
 
 logger = get_logger(__name__)
@@ -71,11 +58,9 @@ async def pubsub_listener():
 
 
 async def broadcast_to_stream_viewers(stream_id: int, payload: dict):
-    import json
 
     from app.core.auction_outbox import outbox_publish
     from app.core.stream_listener import STREAM_MAXLEN
-    from app.utils.redis_client import get_redis
 
     redis = await get_redis()
     data = json.dumps({"_stream_id": stream_id, **payload})

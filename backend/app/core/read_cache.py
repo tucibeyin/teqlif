@@ -84,8 +84,7 @@ def etag_normalize(tag: str | None) -> str:
     if not tag:
         return ""
     tag = tag.strip()
-    if tag.startswith("W/"):
-        tag = tag[2:]
+    tag = tag.removeprefix("W/")
     return tag.strip('"')
 
 

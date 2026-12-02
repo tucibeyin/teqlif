@@ -22,7 +22,6 @@ from __future__ import annotations
 import json
 import logging
 import random
-from typing import Optional
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -327,7 +326,7 @@ async def get_personalized_feed(
     explore_ids = await _ids_from_categories(
         user_id,
         db,
-        categories=explore_cats if explore_cats else None,
+        categories=explore_cats or None,
         exclude_categories=list(affinity.keys()) if not explore_cats else None,
         limit=n_explore * 4,
     )

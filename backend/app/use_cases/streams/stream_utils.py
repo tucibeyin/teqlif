@@ -8,7 +8,6 @@ from sqlalchemy import select
 from app.config import settings
 from app.models.block import UserBlock
 from app.models.user import User
-from app.services.edge_orchestrator import ServiceType, orchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -36,13 +35,13 @@ async def _fill_viewer_counts(streams: list, tag: str = "") -> None:
         redis = await get_redis()
         keys = [f"live:viewers:{s.id}" for s in streams]
         counts = await redis.mget(*keys)
-        for stream, count in zip(streams, counts):
+        for stream, count in zip(streams, counts, strict=False):
             stream.viewer_count = int(count) if count else 0
     except Exception:
         logger.error("[STREAMS] Redis viewer count okunamadı%s", f" | {tag}" if tag else "", exc_info=True)
 
 
-async def delete_livekit_room(room_name: str, api_url: str = None) -> None:
+async def delete_livekit_room(room_name: str, api_url: str | None = None) -> None:
     """LiveKit odasını zorla sil — Verilen URL'den veya tüm Edge node'lardan silmeyi dener."""
     urls_to_try = [api_url] if api_url else settings.edge_livekit_urls
 

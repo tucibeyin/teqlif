@@ -1,7 +1,6 @@
 """WebSocket broadcast helpers for group call events."""
 
 import logging
-from typing import List
 
 from app.core.ws_manager import ws_manager
 from app.utils.call_redis import get_participants_redis

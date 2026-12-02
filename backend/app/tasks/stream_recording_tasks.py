@@ -18,7 +18,7 @@ logger = get_logger(__name__)
 async def _agent_ok(ctx: dict, job_name: str) -> None:
     """teqlif-agent watchdog'a 'job çalıştı' sinyali gönderir."""
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         await ctx["redis"].hset("teqlif:agent:job_ok", job_name, datetime.now(UTC).isoformat())
     except Exception:

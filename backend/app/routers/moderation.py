@@ -24,13 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.user import User
 from app.services.moderation_service import (
-    MOD_CHANNEL,
     ModerationService,
-    kick_key,
-    mod_key,
-    # ── Geriye dönük uyumluluk re-exportları ────────────────────────────────
-    mute_key,
-    publish_mod_event,
 )
 from app.utils.auth import get_current_user
 

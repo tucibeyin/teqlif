@@ -12,8 +12,7 @@ Yeni tier eklemek için:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 # ── Tier sabitleri ────────────────────────────────────────────────────────────
 

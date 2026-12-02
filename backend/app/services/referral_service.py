@@ -32,7 +32,7 @@ REFERRER_BONUS = 150  # davet eden
 REFERRED_BONUS = 150  # davet edilen
 
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 
 def generate_referral_code() -> str:
@@ -153,9 +153,9 @@ async def apply_referral(db: AsyncSession, current_user: User, referral_code: st
 
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise BadRequestException(code="REFERRAL_ALREADY_USED")
+        raise BadRequestException(code="REFERRAL_ALREADY_USED") from exc
     await db.refresh(current_user)
 
     # Bakiye değişikliği Redis oturum önbelleğine yansısın

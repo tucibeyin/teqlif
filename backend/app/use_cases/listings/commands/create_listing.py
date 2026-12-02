@@ -1,4 +1,3 @@
-from typing import Optional
 
 from app.core.auto_mod import analyze_listing_text
 from app.core.exceptions import BadRequestException, ContentPolicyException
@@ -31,7 +30,7 @@ class CreateListingCommand:
         location: str | None = None,
         extra_fields: dict | None = None,
         image_url: str | None = None,
-        image_urls: list = None,
+        image_urls: list | None = None,
         thumbnail_url: str | None = None,
         video_url: str | None = None,
         video_thumbnail_url: str | None = None,

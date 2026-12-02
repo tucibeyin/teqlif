@@ -16,6 +16,7 @@ Dayanıklılık: JSON dosyası yoksa ilgili dil sessizce atlanır (filtre hiç
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -105,10 +106,7 @@ def analyze_text(text: str, language: str = "tr") -> bool:
         return True
 
     # 2. Kullanıcı kelimeyi aralara boşluk koyarak (s i k) mi yazmış?
-    if stripped_all in bad_words:
-        return True
-
-    return False
+    return stripped_all in bad_words
 
 
 def analyze_text_all(text: str) -> bool:
@@ -159,10 +157,8 @@ def censor_text(text: str) -> str:
     cleaned = " ".join(result)
 
     if _bp_profanity is not None:
-        try:
+        with contextlib.suppress(Exception):
             cleaned = _bp_profanity.censor(cleaned)
-        except Exception:
-            pass
 
     return cleaned
 

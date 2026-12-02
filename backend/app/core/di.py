@@ -1,4 +1,4 @@
-from typing import Any, Dict, Type, TypeVar
+from typing import Any, TypeVar
 
 T = TypeVar("T")
 
@@ -26,7 +26,7 @@ class Container:
 container = Container()
 
 
-def inject(interface: type[T]):
+def inject[T](interface: type[T]):
     """
     FastAPI endpoint'lerinde kullanılmak üzere bağımlılık sağlayıcı (Provider).
     Örnek kullanım:

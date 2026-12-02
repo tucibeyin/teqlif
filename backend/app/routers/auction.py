@@ -10,7 +10,6 @@ AuctionCommands ve ilgili Query sınıflarına taşınmıştır.
 """
 
 import asyncio
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 
@@ -31,7 +30,6 @@ from app.database import get_uow
 from app.database_clickhouse import buffer_user_event
 from app.models.user import User
 from app.schemas.auction import AcceptBidIn, AuctionStart, AuctionStateOut, BidIn, BidOut, EndAuctionIn
-from app.use_cases.auctions.auction_utils import pubsub_listener
 from app.use_cases.auctions.commands.auction_commands import AuctionCommands
 from app.use_cases.auctions.queries.auction_queries import GetAuctionStateQuery, GetBidsQuery
 from app.use_cases.stream.commerce_snapshot import get_stream_commerce_snapshot

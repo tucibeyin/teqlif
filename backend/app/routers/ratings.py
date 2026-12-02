@@ -1,14 +1,12 @@
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
+from app.core.exceptions import NotFoundException
 from app.core.uow import SqlAlchemyUnitOfWork
 from app.database import get_db, get_uow
 from app.models.enums import UserStatus
-from app.models.follow import Follow
 from app.models.rating import Rating
 from app.models.rating_history import RatingHistory
 from app.models.user import User
@@ -70,7 +68,7 @@ async def get_unread_count(
     db: AsyncSession = Depends(get_db),
 ):
     count = await db.scalar(
-        select(func.count(Rating.id)).where(Rating.rated_id == current_user.id, Rating.is_read == False)
+        select(func.count(Rating.id)).where(Rating.rated_id == current_user.id, not Rating.is_read)
     )
     return {"unread_count": count or 0}
 
@@ -81,7 +79,7 @@ async def mark_read(
     db: AsyncSession = Depends(get_db),
 ):
     await db.execute(
-        update(Rating).where(Rating.rated_id == current_user.id, Rating.is_read == False).values(is_read=True)
+        update(Rating).where(Rating.rated_id == current_user.id, not Rating.is_read).values(is_read=True)
     )
     await db.commit()
 

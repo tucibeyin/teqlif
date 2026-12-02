@@ -153,7 +153,7 @@ async def _fetch_risky_user_ids() -> tuple[set[int], set[int]]:
             if ml_features:
                 probs = churn_ml_service.predict_churn_risk(ml_features)
                 _ML_THRESHOLD = 0.65
-                ml_risky = {uid for uid, p in zip(ml_user_ids, probs) if p >= _ML_THRESHOLD}
+                ml_risky = {uid for uid, p in zip(ml_user_ids, probs, strict=False) if p >= _ML_THRESHOLD}
                 added = ml_risky - buyer_risky - seller_risky
                 buyer_risky |= added
                 logger.info(

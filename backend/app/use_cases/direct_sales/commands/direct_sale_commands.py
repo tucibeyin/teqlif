@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC
-from typing import List, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy import update as sql_update
@@ -248,7 +247,7 @@ async def end_sale(sale_id: int, user: User, uow: SqlAlchemyUnitOfWork) -> None:
     if sale.status not in ("active", "paused", "sold_out"):
         raise DirectSaleNotActiveException()
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     end_reason = "host_ended"
 
@@ -334,7 +333,7 @@ async def cancel_sale(sale_id: int, data: DirectSaleCancelIn, user: User, uow: S
     if sale.status not in ("active", "paused"):
         raise DirectSaleNotActiveException()
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     await redis_mgr.cancel_sale(sale.stream_id)
     sale.status = "cancelled"
@@ -380,7 +379,6 @@ async def cancel_sale(sale_id: int, data: DirectSaleCancelIn, user: User, uow: S
     # Post-commit: alıcılara WS DM broadcast + push notification
     if cancel_dm_payloads:
         from datetime import datetime
-        from datetime import timezone as _tz
 
         from app.services.notification_service import push_notification
 
@@ -549,7 +547,7 @@ async def purchase_sale(sale_id: int, data: DirectSalePurchaseIn, user: User, uo
 
     # remaining >= 0: başarılı
 
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     unit_price = float(sale.price)
     stream_id = sale.stream_id
@@ -708,7 +706,6 @@ async def purchase_sale(sale_id: int, data: DirectSalePurchaseIn, user: User, uo
 
     # DM WS broadcast (buyer + host her ikisine)
     from datetime import datetime
-    from datetime import timezone as _tz
 
     dm_payload = {
         "type": "message",

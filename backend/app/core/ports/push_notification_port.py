@@ -1,5 +1,5 @@
 import abc
-from typing import Any, Dict
+from typing import Any
 
 
 class PushNotificationPort(abc.ABC):
@@ -14,7 +14,7 @@ class PushNotificationPort(abc.ABC):
         token: str,
         title: str,
         body: str,
-        data: dict[str, Any] = None,
+        data: dict[str, Any] | None = None,
         is_silent: bool = False,
         ttl: int | None = None,
         android_channel_id: str | None = None,
@@ -29,7 +29,7 @@ class PushNotificationPort(abc.ABC):
         """
 
     @abc.abstractmethod
-    def send_multicast(self, tokens: list[str], title: str, body: str, data: dict[str, Any] = None) -> dict:
+    def send_multicast(self, tokens: list[str], title: str, body: str, data: dict[str, Any] | None = None) -> dict:
         """
         Çoklu cihaza bildirim gönderir.
         """

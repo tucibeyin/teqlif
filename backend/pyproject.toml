@@ -32,6 +32,8 @@ ignore = [
     "TRY401",
     # Türkçe yorum/string karakterleri (ğ, ş, ı, ü, ö, ç) — false positive
     "RUF001", "RUF002", "RUF003",
+    # Modül ortasındaki import'lar kasıtlı (circular import, lazy load)
+    "E402",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -41,6 +43,8 @@ ignore = [
 "tests/**/*.py" = ["S101", "BLE001"]
 # SQLAlchemy model'lerde forward reference string'leri F821 false-positive
 "app/models/*.py" = ["F821"]
+# models/__init__.py: SQLAlchemy model discovery için re-export
+"app/models/__init__.py" = ["F401"]
 # upload.py: temp dosya I/O, asyncio ile geçici çözüm
 "app/routers/upload.py" = ["ASYNC230"]
 

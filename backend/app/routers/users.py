@@ -11,7 +11,6 @@ app.services.user_service.UserService'e taşınmıştır.
 """
 
 import math
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
@@ -21,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 
 from app.core.exceptions import NotFoundException
-from app.core.read_cache import cache_get, cache_get_etag, cache_set, etag_normalize, invalidate_cache
+from app.core.read_cache import cache_get, cache_get_etag, cache_set, etag_normalize
 from app.core.uow import SqlAlchemyUnitOfWork
 from app.database import get_db, get_uow
 from app.models.enums import UserStatus
@@ -29,7 +28,7 @@ from app.models.referral import Referral
 from app.models.user import User
 from app.schemas.block import BlockedUserOut, BlockStatusOut
 from app.services.referral_service import apply_referral
-from app.use_cases.users.commands.block_commands import BlockUserCommand, UnblockUserCommand
+from app.use_cases.users.commands.block_commands import UnblockUserCommand
 from app.use_cases.users.queries.get_blocked_users import GetBlockedUsersQuery
 from app.use_cases.users.queries.get_user_profile import GetUserProfileQuery
 from app.utils.auth import bearer_scheme, decode_token, get_current_user
@@ -161,7 +160,6 @@ async def get_suggested_sellers(
         interests = {row.category: row.score for row in rows}
 
     top_cats = list(interests.keys())[:5] if interests else []
-    cold_start = not top_cats
 
     if top_cats:
         cat_params: dict = {}
@@ -248,7 +246,7 @@ async def get_suggested_sellers(
             s = b.decode() if isinstance(b, bytes) else str(b)
             return 1.0 if s == "trusted_seller" else (0.5 if s == "active_seller" else 0.0)
 
-        badge_map = {sid: _badge_score(b) for sid, b in zip(seller_ids, raw_badges)}
+        badge_map = {sid: _badge_score(b) for sid, b in zip(seller_ids, raw_badges, strict=False)}
 
         def _rank(row) -> float:
             cat_m = float(row[8])

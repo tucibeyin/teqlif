@@ -1,4 +1,3 @@
-from typing import Optional
 
 from sqlalchemy import select
 
@@ -56,63 +55,62 @@ class GetUserProfileQuery:
             "tiktok_url": target.tiktok_url,
         }
 
-        if current_user:
-            if current_user.id != target.id:
-                from app.models.follow import Follow
+        if current_user and current_user.id != target.id:
+            from app.models.follow import Follow
 
-                follow_row = await self.uow.session.scalar(
-                    select(Follow).where(Follow.follower_id == current_user.id, Follow.followed_id == target.id)
+            follow_row = await self.uow.session.scalar(
+                select(Follow).where(Follow.follower_id == current_user.id, Follow.followed_id == target.id)
+            )
+            follow_status = follow_row.status if follow_row else "none"
+            profile_data["follow_status"] = follow_status
+            profile_data["is_following"] = follow_status == "accepted"
+
+            from app.models.follow import Follow as _Follow
+
+            followed_by_row = await self.uow.session.scalar(
+                select(_Follow).where(
+                    _Follow.follower_id == target.id,
+                    _Follow.followed_id == current_user.id,
+                    _Follow.status == "accepted",
                 )
-                follow_status = follow_row.status if follow_row else "none"
-                profile_data["follow_status"] = follow_status
-                profile_data["is_following"] = follow_status == "accepted"
+            )
+            is_followed_by = followed_by_row is not None
+            profile_data["is_followed_by"] = is_followed_by
 
-                from app.models.follow import Follow as _Follow
+            is_blocked = await self.uow.session.scalar(
+                select(UserBlock).where(UserBlock.blocker_id == current_user.id, UserBlock.blocked_id == target.id)
+            )
+            profile_data["is_blocked"] = is_blocked is not None
 
-                followed_by_row = await self.uow.session.scalar(
-                    select(_Follow).where(
-                        _Follow.follower_id == target.id,
-                        _Follow.followed_id == current_user.id,
-                        _Follow.status == "accepted",
-                    )
+            # Eğer ben onu engellediysem profil detaylarını gizle
+            if is_blocked:
+                profile_data["is_blocked"] = True
+                return profile_data
+
+            # Eğer o beni engellediyse "Kullanıcı bulunamadı" gibi davran veya profil gizli
+            is_blocked_by = await self.uow.session.scalar(
+                select(UserBlock).where(UserBlock.blocker_id == target.id, UserBlock.blocked_id == current_user.id)
+            )
+            if is_blocked_by:
+                raise NotFoundException(code="USER_NOT_FOUND")
+
+            # can_call: current_user → target araması mümkün mü?
+            _user_a = min(current_user.id, target.id)
+            _user_b = max(current_user.id, target.id)
+            _thread = await self.uow.session.scalar(
+                select(MessageThread).where(
+                    MessageThread.user_a_id == _user_a,
+                    MessageThread.user_b_id == _user_b,
                 )
-                is_followed_by = followed_by_row is not None
-                profile_data["is_followed_by"] = is_followed_by
-
-                is_blocked = await self.uow.session.scalar(
-                    select(UserBlock).where(UserBlock.blocker_id == current_user.id, UserBlock.blocked_id == target.id)
-                )
-                profile_data["is_blocked"] = is_blocked is not None
-
-                # Eğer ben onu engellediysem profil detaylarını gizle
-                if is_blocked:
-                    profile_data["is_blocked"] = True
-                    return profile_data
-
-                # Eğer o beni engellediyse "Kullanıcı bulunamadı" gibi davran veya profil gizli
-                is_blocked_by = await self.uow.session.scalar(
-                    select(UserBlock).where(UserBlock.blocker_id == target.id, UserBlock.blocked_id == current_user.id)
-                )
-                if is_blocked_by:
-                    raise NotFoundException(code="USER_NOT_FOUND")
-
-                # can_call: current_user → target araması mümkün mü?
-                _user_a = min(current_user.id, target.id)
-                _user_b = max(current_user.id, target.id)
-                _thread = await self.uow.session.scalar(
-                    select(MessageThread).where(
-                        MessageThread.user_a_id == _user_a,
-                        MessageThread.user_b_id == _user_b,
-                    )
-                )
-                can_call, can_call_reason = _compute_can_call(
-                    viewer_follows_target=profile_data["is_following"],
-                    target_follows_viewer=is_followed_by,
-                    thread_status=_thread.status if _thread else None,
-                    call_allowed=_thread.call_allowed if _thread else False,
-                )
-                profile_data["can_call"] = can_call
-                profile_data["can_call_reason"] = can_call_reason
+            )
+            can_call, can_call_reason = _compute_can_call(
+                viewer_follows_target=profile_data["is_following"],
+                target_follows_viewer=is_followed_by,
+                thread_status=_thread.status if _thread else None,
+                call_allowed=_thread.call_allowed if _thread else False,
+            )
+            profile_data["can_call"] = can_call
+            profile_data["can_call_reason"] = can_call_reason
 
         from sqlalchemy import func
 

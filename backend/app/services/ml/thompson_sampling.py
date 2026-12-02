@@ -22,7 +22,6 @@ Okuma: feed scoring sonrası kategori çeşitlilik adımında
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 import numpy as np
 

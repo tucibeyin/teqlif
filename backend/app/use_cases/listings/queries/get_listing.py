@@ -1,4 +1,3 @@
-from typing import Optional
 
 from sqlalchemy import select, text
 
@@ -61,7 +60,7 @@ class GetListingQuery:
         )
         cid = camp_result.scalar_one_or_none()
 
-        badge_map, trending_cats, trending_lids, trust_map, influence_map = await _fetch_seller_meta([seller.id])
+        badge_map, _trending_cats, trending_lids, trust_map, influence_map = await _fetch_seller_meta([seller.id])
         impression_map: dict[int, int] = {}
         await _fetch_unique_reach(self.uow.session, impression_map, [listing.id])
 

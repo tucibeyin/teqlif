@@ -74,7 +74,7 @@ async def _collect_business() -> None:
     from app.models.stream import LiveStream
 
     async with AsyncSessionLocal() as db:
-        active_streams = await db.scalar(select(func.count()).where(LiveStream.is_live == True)) or 0
+        active_streams = await db.scalar(select(func.count()).where(LiveStream.is_live)) or 0
         active_auctions = await db.scalar(select(func.count()).where(Auction.status == "active")) or 0
 
     active_streams_gauge.set(active_streams)

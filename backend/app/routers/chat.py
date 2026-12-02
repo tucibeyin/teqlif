@@ -11,12 +11,12 @@ Geriye dönük uyumluluk re-exportları:
 """
 
 import asyncio
+import contextlib
 import json
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import func, select
-from sqlalchemy import text as sql_text
 
 from app.constants import ws_types as WS
 from app.core.defender import MAX_CONCURRENT_SESSIONS, register_ws_session, release_ws_session
@@ -32,8 +32,6 @@ from app.models.user import User
 from app.services.moderation_service import kick_key, mute_key
 from app.services.subscription.tier import has_subscription
 from app.use_cases.chat.chat_utils import (
-    chat_pubsub_listener,
-    moderation_pubsub_listener,
     publish_chat,
 )
 from app.use_cases.chat.commands.chat_commands import _SYSTEM_JOIN_THRESHOLD, ChatCommands
@@ -452,10 +450,8 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
             exc,
             exc_info=True,
         )
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close(code=_WS_CODE_SERVER_ERROR)
-        except Exception:
-            pass
         return
 
     # ── 4. Kick kontrolü ─────────────────────────────────────────────────────

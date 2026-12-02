@@ -57,7 +57,7 @@ async def get_als_scores(user_id: int, stream_ids: list[int]) -> dict[int, float
     raw_vecs = await redis.mget(*stream_keys)
 
     scores: dict[int, float] = {}
-    for sid, raw in zip(stream_ids, raw_vecs):
+    for sid, raw in zip(stream_ids, raw_vecs, strict=False):
         if not raw:
             continue
         sv = np.frombuffer(raw, dtype=np.float32)
@@ -170,10 +170,7 @@ async def _train_swipe_live_als_impl() -> None:
     data, rows_idx, cols_idx = [], [], []
     for uid, sid, sc, dwells, skips, avg_dwell, hearts, strong in rows:
         # 1. GÜVENLİK: ClickHouse'dan gelen "NaN" zehrini temizle
-        if avg_dwell is None or math.isnan(float(avg_dwell)):
-            safe_avg_dwell = 0.0
-        else:
-            safe_avg_dwell = float(avg_dwell)
+        safe_avg_dwell = 0.0 if avg_dwell is None or math.isnan(float(avg_dwell)) else float(avg_dwell)
 
         dwell_quality = min(safe_avg_dwell / 8000.0, 1.0)
         confidence = dwell_quality * dwells + 0.1 * skips + 0.3 * hearts + 1.0 * strong

@@ -1,10 +1,8 @@
-from datetime import UTC, datetime, timedelta, timezone
-from typing import Optional, Tuple
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select, tuple_
 
 from app.core.logger import get_logger
-from app.models.ad_campaign import AdCampaign
 from app.models.direct_sale import DirectSale
 from app.models.enums import ListingStatus
 from app.models.listing import Listing
@@ -61,7 +59,7 @@ class SearchListingsQuery:
             .where(
                 status_filter,
                 Listing.status != ListingStatus.DELETED,
-                or_(Listing.expires_at == None, Listing.expires_at > datetime.now(UTC)),
+                or_(Listing.expires_at is None, Listing.expires_at > datetime.now(UTC)),
             )
         )
         if user_id:

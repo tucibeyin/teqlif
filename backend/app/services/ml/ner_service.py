@@ -85,9 +85,8 @@ def extract_ner(title: str, description: str, category: str = "") -> dict:
             condition = cond_key
             break
         # Açıklama içinde de bak
-        if condition == "ikinci_el":
-            if any(alias in text for alias in cond_aliases):
-                condition = cond_key
-                break
+        if condition == "ikinci_el" and any(alias in text for alias in cond_aliases):
+            condition = cond_key
+            break
 
     return {"brand": brand, "model_name": model_name, "condition": condition}

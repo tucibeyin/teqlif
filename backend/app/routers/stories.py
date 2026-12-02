@@ -9,7 +9,6 @@ Her endpoint sadece:
 İş mantığı tamamen app.services.story_service.StoryService'e taşınmıştır.
 """
 
-from typing import List
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logger import get_logger
 from app.database import get_db
 from app.models.user import User
-from app.schemas.story import MyStoriesResponse, StoryItemOut, StoryViewersResponse, UserStoryGroupResponse
+from app.schemas.story import MyStoriesResponse, StoryViewersResponse, UserStoryGroupResponse
 from app.services.like_service import LikeService
 from app.services.story_service import StoryService
 from app.utils.auth import get_current_user

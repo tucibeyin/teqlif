@@ -13,11 +13,10 @@ generate_listing_description() → (description: str, provider: str)
 
 import asyncio
 import json
-import logging
 import random
 import re
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 
@@ -411,7 +410,7 @@ async def _fetch_gemini_models() -> list[_ModelEntry]:
 
         entries = [
             _ModelEntry(model_id=m, provider="gemini", score=_score_gemini(m))
-            for m, ok in zip(candidates, results)
+            for m, ok in zip(candidates, results, strict=False)
             if ok
         ]
         entries.sort(key=lambda e: e.score, reverse=True)

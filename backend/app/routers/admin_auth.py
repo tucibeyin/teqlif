@@ -31,7 +31,7 @@ async def verify_google(request: Request, token: str = Body(..., embed=True), db
             settings.google_client_id,
         )
     except ValueError:
-        raise UnauthorizedException("Geçersiz Google Token.")
+        raise UnauthorizedException("Geçersiz Google Token.") from None
 
     if idinfo["email"] != settings.admin_email:
         raise ForbiddenException("Bu alan sadece sistem yöneticisine özeldir.")
@@ -47,7 +47,7 @@ async def verify_google(request: Request, token: str = Body(..., embed=True), db
         await redis.set(f"admin_step1:{ticket}", "1", ex=_STEP1_TTL)
     except Exception as exc:
         logger.error("[ADMIN AUTH] Redis step1 ticket yazılamadı: %s", exc)
-        raise UnauthorizedException("Geçici sistem hatası.")
+        raise UnauthorizedException("Geçici sistem hatası.") from exc
 
     return {"status": "google_ok", "email": idinfo["email"], "ticket": ticket}
 
@@ -74,7 +74,7 @@ async def verify_password(
         raise
     except Exception as exc:
         logger.error("[ADMIN AUTH] Redis ticket doğrulaması başarısız: %s", exc)
-        raise UnauthorizedException("Geçici sistem hatası.")
+        raise UnauthorizedException("Geçici sistem hatası.") from exc
 
     admin_security = AdminSecurity()
     is_valid = admin_security.verify_admin_password(password)

@@ -59,7 +59,7 @@ class InputSanitizationMiddleware(BaseHTTPMiddleware):
             pass  # Redis geçici olarak erişilemezse isteği geçir
 
         # Check for SQL injection in query params
-        for key, value in request.query_params.items():
+        for _key, value in request.query_params.items():
             if SQLInjectionProtection.has_sql(str(value)):
                 security_logger.injection_attempt(client_ip, str(value))
                 return JSONResponse(
