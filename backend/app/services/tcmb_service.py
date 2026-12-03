@@ -26,13 +26,14 @@ def _extract_rate(currency_elem, tag: str = "ForexBuying") -> float | None:
     return None
 
 
-async def fetch_and_save_tcmb_rates(db: AsyncSession):
+async def fetch_and_save_tcmb_rates(db: AsyncSession) -> bool:
+    """Kurları çekip DB'ye yazar. Başarıysa True, hata varsa False döner."""
     try:
         async with httpx.AsyncClient() as client:
-            resp = await client.get(TCMB_URL, timeout=10.0)
+            resp = await client.get(TCMB_URL, timeout=15.0)
             if resp.status_code != 200:
                 logger.error("[TCMB] HTTP %s — kur güncellemesi atlandı.", resp.status_code)
-                return
+                return False
 
             root = ElementTree.fromstring(resp.text)
 
@@ -72,13 +73,20 @@ async def fetch_and_save_tcmb_rates(db: AsyncSession):
         await db.execute(stmt)
         await db.commit()
         logger.info("[TCMB] %s kuru güncellendi: USD=%.4f, EUR=%.4f", today, usd_try, eur_try)
+        return True
 
     except Exception as exc:
-        logger.error("[TCMB] Kur güncellemesi başarısız: %r", exc)
+        logger.error(
+            "[TCMB] Kur güncellemesi başarısız: type=%s repr=%r",
+            type(exc).__name__,
+            exc,
+            exc_info=True,
+        )
+        return False
 
 
-async def run_tcmb_job_once():
-    """Arka planda tek seferlik (veya startup'ta) çalıştırmak için yardımcı metod."""
+async def run_tcmb_job_once() -> None:
+    """ARQ worker task ve startup fallback tarafından çağrılır."""
     async for db in get_db():
         await fetch_and_save_tcmb_rates(db)
         break

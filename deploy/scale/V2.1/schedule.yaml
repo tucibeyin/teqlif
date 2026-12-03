@@ -298,6 +298,15 @@ batch:
     minute: 45
     watchdog_m: 10080
 
+  # ── TCMB Döviz Kuru (günlük 2 kez) ─────────────────────────────────────────
+  # TCMB kurları iş günlerinde ~12:30 UTC'de yayınlanır.
+  # 09:00 çalışması sabah fallback'i yazar; 13:00 çalışması güncel kuru alır.
+
+  - name: update_tcmb_rates_task
+    hour: [9, 13]
+    minute: 0
+    watchdog_m: 720             # 12 saat — günde en az 1 başarılı çalışma beklenir
+
   # ── Aylık (ayın 1'i) ────────────────────────────────────────────────────────
 
   - name: cleanup_old_exchange_rates_task

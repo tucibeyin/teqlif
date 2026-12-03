@@ -142,14 +142,6 @@ async def lifespan(app: FastAPI):
     init_di()
     
     await init_extensions()
-    try:
-        from app.services.tcmb_service import run_tcmb_job_once
-        from app.utils.redis_client import get_redis as _get_redis
-        _r = await _get_redis()
-        if await _r.set("startup:tcmb_lock", "1", nx=True, ex=60):
-            await run_tcmb_job_once()
-    except Exception as e:
-        logger.warning("TCMB startup failed: %r", e)
     await init_clickhouse()
     # FastAPI Cache — Redis backend (decode_responses=False: JsonCoder bytes bekler)
     _cache_redis = aioredis.from_url(settings.redis_url, decode_responses=False)

@@ -799,6 +799,27 @@ async def cleanup_old_listing_offers_task(ctx: dict) -> None:
         raise
 
 
+# ── Task: TCMB Döviz Kuru Güncellemesi ──────────────────────────────────────
+
+
+async def update_tcmb_rates_task(ctx: dict) -> None:
+    """Günlük TCMB döviz kurlarını çekip DB'ye yazar.
+
+    schedule.yaml: gün içi 2 kez çalışır (09:00 + 16:30 UTC).
+    TCMB kurları iş günlerinde ~15:30 TRT (12:30 UTC) yayınlanır;
+    ikinci çalışma güncel kuru, birincisi önceki günün fallback kurunu alır.
+    """
+    try:
+        from app.services.tcmb_service import run_tcmb_job_once
+
+        await run_tcmb_job_once()
+        await _agent_ok(ctx, "update_tcmb_rates_task")
+    except Exception as exc:
+        logger.error("[TCMB] ARQ task başarısız | %r", exc, exc_info=True)
+        capture_exception(exc)
+        raise
+
+
 # ── Task: GC4 — Eski Exchange Rates Temizle ───────────────────────────────────
 
 
@@ -5309,6 +5330,7 @@ _SCHEDULE_FUNCTIONS = {
     "train_listing_quality_model_task": train_listing_quality_model_task,
     "compute_influence_scores_task": compute_influence_scores_task,
     "run_ml_training_pipeline_task": run_ml_training_pipeline_task,
+    "update_tcmb_rates_task": update_tcmb_rates_task,
     "cleanup_old_exchange_rates_task": cleanup_old_exchange_rates_task,
     "cleanup_old_streams_task": cleanup_old_streams_task,
     "archive_old_dm_task": archive_old_dm_task,
