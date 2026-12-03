@@ -32,7 +32,7 @@ abstract class StreamQualityProfile {
         // flutter_webrtc Android toUpperCase() Türkçe locale bug: i→İ. balanced güvenli.
         degradationPreference: DegradationPreference.balanced,
       ),
-      defaultAudioPublishOptions: const AudioPublishOptions(audioBitrate: 64000),
+      defaultAudioPublishOptions: const AudioPublishOptions(encoding: AudioEncoding(maxBitrate: 64000)),
     );
   }
 

@@ -2572,7 +2572,7 @@ class _SellerTrustRow extends ConsumerWidget {
 }
 
 class _TrustChip extends ConsumerWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String value;
   final String title;
   final String hint;

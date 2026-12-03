@@ -63,7 +63,7 @@ class CallRoomAdapter {
         defaultAudioOutputOptions: const AudioOutputOptions(speakerOn: false),
         defaultAudioPublishOptions: AudioPublishOptions(
           dtx: true,
-          audioBitrate: 16000,
+          encoding: const AudioEncoding(maxBitrate: 16000),
         ),
       ),
     );

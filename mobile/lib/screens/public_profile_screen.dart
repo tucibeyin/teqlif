@@ -1925,14 +1925,14 @@ class _SocialLinksRow extends ConsumerWidget {
 
 class _SocialPlatform {
   final String field;
-  final IconData? faIcon;
+  final FaIconData? faIcon;
   final Color color;
   final String key;
   const _SocialPlatform(this.field, this.faIcon, this.color, this.key);
 }
 
 class _ProfileBadge extends ConsumerWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String title;
   final String value;
   final Color color;

@@ -390,7 +390,7 @@ Color _tierAccent(String tier) {
   return const Color(0xFFD97706); // altın — tier1 ve tier2
 }
 
-IconData _tierFaIcon(String tier) {
+FaIconData _tierFaIcon(String tier) {
   return FontAwesomeIcons.crown;
 }
 

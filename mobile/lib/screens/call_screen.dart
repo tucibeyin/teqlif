@@ -878,7 +878,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 }
 
 class _ControlButton extends ConsumerWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String label;
   final Color color;
   final VoidCallback onTap;
