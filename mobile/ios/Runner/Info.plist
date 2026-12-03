@@ -52,6 +52,8 @@
 	<string>Canlı yayın, ilan fotoğrafı ve mesajlaşma için kameranıza erişim gerekiyor</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Hesabınıza hızlı ve güvenli giriş yapmak için Face ID kullanılır</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Bu uygulama konumunuzu kullanmaz; ancak bazı üçüncü taraf kütüphaneler bu izni gerektirebilir</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Canlı yayın ve sesli mesaj göndermek için mikrofonunuza erişim gerekiyor</string>
 	<key>NSPhotoLibraryUsageDescription</key>
