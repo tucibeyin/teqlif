@@ -74,7 +74,7 @@ async def fetch_and_save_tcmb_rates(db: AsyncSession):
         logger.info("[TCMB] %s kuru güncellendi: USD=%.4f, EUR=%.4f", today, usd_try, eur_try)
 
     except Exception as exc:
-        logger.error("[TCMB] Kur güncellemesi başarısız: %s", exc)
+        logger.error("[TCMB] Kur güncellemesi başarısız: %r", exc)
 
 
 async def run_tcmb_job_once():
