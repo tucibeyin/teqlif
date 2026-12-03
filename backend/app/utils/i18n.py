@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 _MEMORY_CACHE: dict[str, dict[str, str]] = {}
 _CACHE_TIME: dict[str, float] = {}
 _CACHE_TTL = 300.0  # 5 dakika TTL
-_SUPPORTED = {"tr", "en", "ar", "ru"}
+_SUPPORTED = {"tr", "en", "ar", "ru", "de"}
 
 _STATIC_SYNC_ENGINE = None
 
