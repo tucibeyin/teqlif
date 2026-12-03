@@ -50,7 +50,7 @@ class ConfirmLiveCommand:
                 select(LiveStream).where(
                     LiveStream.id == stream_id,
                     LiveStream.host_id == user.id,
-                    not LiveStream.is_live,
+                    LiveStream.is_live == False,
                     LiveStream.ended_at.is_(None),
                 )
             )
@@ -113,7 +113,7 @@ class CancelPendingStreamCommand:
                 select(LiveStream).where(
                     LiveStream.id == stream_id,
                     LiveStream.host_id == user.id,
-                    not LiveStream.is_live,
+                    LiveStream.is_live == False,
                     LiveStream.ended_at.is_(None),
                 )
             )
