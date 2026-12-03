@@ -1,4 +1,5 @@
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
@@ -23,7 +24,11 @@ class JoinStreamCommand:
         from app.services.moderation_service import kick_key
 
         async with self.uow:
-            result = await self.uow.session.execute(select(LiveStream).where(LiveStream.id == stream_id))
+            result = await self.uow.session.execute(
+                select(LiveStream)
+                .options(selectinload(LiveStream.host))
+                .where(LiveStream.id == stream_id)
+            )
             stream = result.scalar_one_or_none()
 
             if not stream or stream.status != StreamStatus.LIVE:

@@ -4124,10 +4124,6 @@ host: Mapped["User"] = relationship("User", lazy="selectin")  # her yüklemede t
 
 SQLAlchemy varsayılanı `lazy="select"` — ilişkiye erişildiğinde otomatik SELECT fırlatır. Async context'te bu `MissingGreenlet` hatasına yol açar; sync context'te sessizce N+1 yapılır. `lazy="raise"` bu ikisini de önler: ilişkiye kazara erişilirse `InvalidRequestError` fırlatılır, sorun görünür hale gelir.
 
-### Mevcut İstisna
-
-`stream.py:40` — `LiveStream.host` hâlâ `lazy="selectin"`. `streams.py:864`'teki `s.host.user_type` erişimi nedeniyle kaldırılmadı; bu endpoint için `selectinload` ile açık hale getirilmesi backlog'da.
-
 ### Dosyalar
 
 | Dosya | Durum |
@@ -4135,4 +4131,11 @@ SQLAlchemy varsayılanı `lazy="select"` — ilişkiye erişildiğinde otomatik 
 | `backend/app/models/listing.py:81` | ✅ `lazy="raise"` |
 | `backend/app/models/story.py:35` | ✅ `lazy="raise"` |
 | `backend/app/models/stream.py:42` | ✅ `lazy="raise"` |
-| `backend/app/models/stream.py:40` | ⚠️ `lazy="selectin"` — refactor backlog |
+| `backend/app/models/stream.py:40` | ✅ `lazy="raise"` (eski: selectin) |
+| `backend/app/routers/streams.py` | ✅ `selectinload(LiveStream.host)` eklendi |
+| `backend/app/use_cases/streams/queries/misc_queries.py` | ✅ `selectinload(LiveStream.host)` eklendi |
+| `backend/app/use_cases/search/queries/search_all_query.py` | ✅ `selectinload(LiveStream.host)` eklendi |
+| `backend/app/use_cases/search/queries/explore_query.py` | ✅ `selectinload(LiveStream.host)` eklendi (2 sorgu) |
+| `backend/app/use_cases/streams/commands/failover_stream.py` | ✅ `selectinload(LiveStream.host)` eklendi |
+| `backend/app/use_cases/streams/commands/join_stream.py` | ✅ `selectinload(LiveStream.host)` eklendi |
+| `backend/app/use_cases/feed/queries/feed_queries.py` | ✅ per-item Redis → `mget` toplu çekiş |

@@ -1,6 +1,7 @@
 import asyncio
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.orm import selectinload
 from sqlalchemy import text as sa_text
 
 from app.core.logger import fire_and_forget
@@ -58,6 +59,7 @@ class SearchAllQuery:
         # ── Canlı yayınlar (block filter KALDIR — pasif izleme serbest) ───────
         stream_q = (
             select(LiveStream)
+            .options(selectinload(LiveStream.host))
             .where(
                 LiveStream.is_live,
                 LiveStream.title.ilike(term),

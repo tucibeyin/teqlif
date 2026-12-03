@@ -1,6 +1,7 @@
 import json
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import BadRequestException, NotFoundException
 from app.core.logger import get_logger
@@ -32,7 +33,9 @@ class FailoverStreamCommand:
 
         async with self.uow:
             stream = await self.uow.session.scalar(
-                select(LiveStream).where(
+                select(LiveStream)
+                .options(selectinload(LiveStream.host))
+                .where(
                     LiveStream.id == stream_id,
                     LiveStream.host_id == host_id,
                     LiveStream.status == StreamStatus.LIVE,

@@ -58,6 +58,8 @@ for sims in results:
 
 **Öncelik:** Düşük (max 5 çağrı, cached path'te çağrılıyor)
 
+**Durum:** ✅ Uygulandı — `feed_queries.py:824-843`
+
 ---
 
 ## Sorun 2 — Model Seviyesi `selectin` Her Zaman Tetikleniyor
@@ -95,6 +97,8 @@ result = await db.execute(
 **Performans İyileştirmesi:** Host verisine ihtiyaç duymayan endpoint'lerde fazladan SELECT kaldırılır.
 
 **Öncelik:** Orta (canlı yayın listesi aktif kullanıcılarda sık çağrılıyor)
+
+**Durum:** ✅ Uygulandı — 7 query site'a `selectinload(LiveStream.host)` eklendi, model `lazy="raise"` yapıldı
 
 ---
 

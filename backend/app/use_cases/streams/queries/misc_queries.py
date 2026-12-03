@@ -1,4 +1,5 @@
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.uow import AbstractUnitOfWork
 from app.models.follow import Follow
@@ -50,7 +51,13 @@ class GetActiveStreamsQuery:
         self.uow = uow
 
     async def execute(self, current_user_id: int) -> list:
-        query = select(LiveStream).where(LiveStream.is_live).order_by(LiveStream.started_at.desc()).limit(100)
+        query = (
+            select(LiveStream)
+            .options(selectinload(LiveStream.host))
+            .where(LiveStream.is_live)
+            .order_by(LiveStream.started_at.desc())
+            .limit(100)
+        )
         result = await self.uow.session.execute(query)
         streams = result.scalars().all()
 

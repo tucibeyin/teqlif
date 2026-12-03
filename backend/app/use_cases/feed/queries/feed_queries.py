@@ -825,15 +825,22 @@ class FeedQueries:
             excl_set = set(excluded_ids)
             i2v_ids: list[int] = []
             seen_i2v: set[int] = set()
-            for lid in recent_viewed:
-                for sid in await get_similar_from_redis(lid):
-                    if sid not in seen_i2v and sid not in excl_set:
-                        i2v_ids.append(sid)
-                        seen_i2v.add(sid)
+            if recent_viewed:
+                from app.utils.redis_client import get_redis as _get_redis
+                _redis = await _get_redis()
+                raw_sims = await _redis.mget(*[f"item2vec:sim:{lid}" for lid in recent_viewed])
+                import json as _json
+                for raw in raw_sims:
+                    if raw is None:
+                        continue
+                    for sid in _json.loads(raw):
+                        if sid not in seen_i2v and sid not in excl_set:
+                            i2v_ids.append(sid)
+                            seen_i2v.add(sid)
+                        if len(i2v_ids) >= 40:
+                            break
                     if len(i2v_ids) >= 40:
                         break
-                if len(i2v_ids) >= 40:
-                    break
             if i2v_ids:
                 # ANY(ARRAY[...]) — IN yerine sabit değer listesi olarak gömülür
                 i2v_id_list = ",".join(str(i) for i in i2v_ids)

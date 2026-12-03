@@ -37,7 +37,7 @@ class LiveStream(Base):
         String(50), nullable=True
     )  # Edge node kimliği (V1.7 failover takibi)
 
-    host: Mapped["User"] = relationship("User", lazy="selectin")
+    host: Mapped["User"] = relationship("User", lazy="raise")
     likes: Mapped[list["StreamLike"]] = relationship(  # type: ignore[name-defined]
         "StreamLike", cascade="all, delete-orphan", passive_deletes=True, lazy="raise"
     )

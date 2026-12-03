@@ -15,6 +15,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.logger import get_logger
 from app.core.uow import SqlAlchemyUnitOfWork
@@ -826,7 +827,11 @@ async def get_raid_targets(
     from app.use_cases.feed.queries.feed_queries import FeedQueries
     from app.utils.redis_client import get_redis
 
-    result = await db.execute(select(LiveStream).where(LiveStream.is_live, LiveStream.id != stream_id))
+    result = await db.execute(
+        select(LiveStream)
+        .options(selectinload(LiveStream.host))
+        .where(LiveStream.is_live, LiveStream.id != stream_id)
+    )
     streams = result.scalars().all()
 
     if not streams:
