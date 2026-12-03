@@ -4,7 +4,7 @@ Bu dosya, teqlif'teki büyük mimari kararları ve uygulama pattern'lerini tutar
 **Yeni bir ekranı refactor ederken bu dosyaya bak — her karar burada, neden sorusuyla birlikte.**
 
 **Pilot ekran:** `create_listing_screen.dart` (tüm pattern'lar burada uygulandı, referans al)  
-**Son güncelleme:** Kasım 2026 — §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
+**Son güncelleme:** Aralık 2026 — §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
 
 ---
 
@@ -50,6 +50,7 @@ Bu dosya, teqlif'teki büyük mimari kararları ve uygulama pattern'lerini tutar
 56. [Subscription Tier Tutarlılığı: Sorumluluk Ayrımı + Apple RENEWAL Guard + 15 dk Cron](#56-subscription-tier-tutarlılığı-sorumluluk-ayrımı--apple-renewal-guard--15-dk-cron)
 57. [effective_tier Domain Katmanına Taşındı; Hediye Komisyonu Staleness Giderildi](#57-effective_tier-domain-katmanına-taşındı-hediye-komisyonu-staleness-giderildi)
 58. [Çağrı Ekranı Kapanmama — checkActiveCall connecting State + disconnect Timeout](#58-çağrı-ekranı-kapanmama--checkactivecall-connecting-state--disconnect-timeout)
+59. [SQLAlchemy Relationship Loading Kuralı](#59-sqlalchemy-relationship-loading-kuralı)
 
 ---
 
@@ -4089,3 +4090,49 @@ LiveKit üçüncü taraf kütüphanesi `connect()` uçuştayken `disconnect()` b
 | Dosya | Değişiklik |
 |-------|------------|
 | `mobile/lib/services/call_service.dart` | `checkActiveCall()`: `connecting` state eklendi; `_hangUpLocally()`: `_disconnectRoom().timeout(6s)` |
+
+---
+
+## 59. SQLAlchemy Relationship Loading Kuralı
+
+**Tarih:** 2026-12-04  
+**Referans:** `documents/optimization/V1.0/SQLAlchemy.md`
+
+### Kural
+
+**Her yeni SQLAlchemy relationship `lazy="raise"` ile tanımlanır.**  
+Eager loading ihtiyaç duyulan sorgu noktasında `options(selectinload(...))` veya `options(joinedload(...))` ile açılır.
+
+```python
+# ✅ Doğru — model tanımı
+likes: Mapped[list["ListingLike"]] = relationship(
+    "ListingLike", cascade="all, delete-orphan", lazy="raise"
+)
+
+# ✅ Doğru — ihtiyaç noktasında açık eager loading
+result = await db.execute(
+    select(LiveStream)
+    .options(selectinload(LiveStream.host))
+    .where(LiveStream.is_live)
+)
+
+# ❌ Yanlış — model genelinde lazy="selectin" veya lazy="select"
+host: Mapped["User"] = relationship("User", lazy="selectin")  # her yüklemede tetiklenir
+```
+
+### Neden
+
+SQLAlchemy varsayılanı `lazy="select"` — ilişkiye erişildiğinde otomatik SELECT fırlatır. Async context'te bu `MissingGreenlet` hatasına yol açar; sync context'te sessizce N+1 yapılır. `lazy="raise"` bu ikisini de önler: ilişkiye kazara erişilirse `InvalidRequestError` fırlatılır, sorun görünür hale gelir.
+
+### Mevcut İstisna
+
+`stream.py:40` — `LiveStream.host` hâlâ `lazy="selectin"`. `streams.py:864`'teki `s.host.user_type` erişimi nedeniyle kaldırılmadı; bu endpoint için `selectinload` ile açık hale getirilmesi backlog'da.
+
+### Dosyalar
+
+| Dosya | Durum |
+|-------|-------|
+| `backend/app/models/listing.py:81` | ✅ `lazy="raise"` |
+| `backend/app/models/story.py:35` | ✅ `lazy="raise"` |
+| `backend/app/models/stream.py:42` | ✅ `lazy="raise"` |
+| `backend/app/models/stream.py:40` | ⚠️ `lazy="selectin"` — refactor backlog |
