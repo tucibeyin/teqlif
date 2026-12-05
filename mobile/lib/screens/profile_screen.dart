@@ -4330,7 +4330,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
     }
     // iap_purchase: miktarı etikete dahil et
     if (type == 'iap_purchase' && amount > 0) {
-      return '$amount teqlik satın alındı';
+      return loc.tOr('walletTeqlikPurchasedTxn', '$amount teqlik satın alındı').replaceAll('{amount}', '$amount');
     }
     return _typeLabels(loc)[type] ?? type;
   }
@@ -4580,10 +4580,10 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
               Tab(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    FaIcon(FontAwesomeIcons.crown, size: 12),
-                    SizedBox(width: 5),
-                    Text('ÜYELİK'),
+                  children: [
+                    const FaIcon(FontAwesomeIcons.crown, size: 12),
+                    const SizedBox(width: 5),
+                    Text(loc.t('walletTabMembership')),
                   ],
                 ),
               ),
@@ -4792,7 +4792,7 @@ class _WalletHeroCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                'teqlik bakiyesi',
+                loc.t('walletTeqlikBalanceLabel'),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -4858,14 +4858,14 @@ class _WalletHeroCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('💎', style: TextStyle(fontSize: 13)),
-                        SizedBox(width: 5),
+                        const Text('💎', style: TextStyle(fontSize: 13)),
+                        const SizedBox(width: 5),
                         Text(
-                          'teqlik Al',
-                          style: TextStyle(
+                          loc.t('walletTeqlikBuyBtn'),
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
@@ -5043,9 +5043,9 @@ class _EarningsPill extends StatelessWidget {
                           color: Color(0xFF10B981),
                         ),
                       ),
-                      const TextSpan(
-                        text: 'kazancın işlemde',
-                        style: TextStyle(
+                      TextSpan(
+                        text: loc.t('walletEarningsPending'),
+                        style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFF10B981),
@@ -5055,8 +5055,8 @@ class _EarningsPill extends StatelessWidget {
                   ),
                   Text(
                     availableTeqlik > 0
-                        ? '$availableTeqlik teqlik kullanıma hazır'
-                        : '7 gün sonra hesabına aktarılır',
+                        ? loc.tOr('walletEarningsAvailable', '$availableTeqlik teqlik kullanıma hazır').replaceAll('{amount}', '$availableTeqlik')
+                        : loc.tOr('walletEarnings7DayNote', '7 gün sonra hesabına aktarılır'),
                     style: const TextStyle(
                         fontSize: 11, color: Color(0x9010B981)),
                   ),
@@ -5209,15 +5209,15 @@ class _TeqlikPacksTab extends StatelessWidget {
                             color: const Color(0xFF06B6D4).withValues(alpha: 0.28),
                           ),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.diamond_rounded,
+                            const Icon(Icons.diamond_rounded,
                                 size: 12, color: Color(0xFF06B6D4)),
-                            SizedBox(width: 5),
+                            const SizedBox(width: 5),
                             Text(
-                              'teqlik Al',
-                              style: TextStyle(
+                              loc.t('walletTeqlikBuyBtn'),
+                              style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
                                 color: Color(0xFF06B6D4),
@@ -5229,7 +5229,7 @@ class _TeqlikPacksTab extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Daha fazla teqlik,\ndaha fazla imkan',
+                        loc.t('walletTeqlikMoreTitle'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 20,
@@ -5241,7 +5241,7 @@ class _TeqlikPacksTab extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Yayın izle, hediye gönder, içeriklerini\nbooost\'la ve yapay zekayı kullan',
+                        loc.t('walletTeqlikMoreDesc'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,
@@ -5257,7 +5257,7 @@ class _TeqlikPacksTab extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                   child: Text(
-                    'teqlik ile neler yapabilirsin?',
+                    loc.t('walletTeqlikUseCasesHeader'),
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -5419,14 +5419,14 @@ class _TeqlikPacksTab extends StatelessWidget {
                   ),
                 ],
               ),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.diamond_rounded, size: 16, color: Colors.white),
-                  SizedBox(width: 7),
+                  const Icon(Icons.diamond_rounded, size: 16, color: Colors.white),
+                  const SizedBox(width: 7),
                   Text(
-                    'teqlik Paketlerini Gör',
-                    style: TextStyle(
+                    loc.t('walletTeqlikSeePackagesBtn'),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
@@ -5457,12 +5457,12 @@ class _TeqlikPacksSheet extends ConsumerStatefulWidget {
 class _TeqlikPacksSheetState extends ConsumerState<_TeqlikPacksSheet> {
   String _selectedPackId = 'teqlik_pack_500';
 
-  // (productId, amount, highlighted, badgeLabel)
+  // (productId, amount, highlighted, badgeKey)
   static const _packOptions = [
     ('teqlik_pack_100', 100, false, null),
     ('teqlik_pack_250', 250, false, null),
-    ('teqlik_pack_500', 500, true, 'Popüler'),
-    ('teqlik_pack_1000', 1000, false, 'En İyi'),
+    ('teqlik_pack_500', 500, true, 'iapPackBadgePopular'),
+    ('teqlik_pack_1000', 1000, false, 'iapPackBadgeBestValue'),
   ];
 
   void _onPurchase(PurchaseDetails purchase) {
@@ -5547,9 +5547,9 @@ class _TeqlikPacksSheetState extends ConsumerState<_TeqlikPacksSheet> {
                     color: Colors.white, size: 15),
               ),
               const SizedBox(width: 9),
-              const Text(
-                'teqlik Paketleri',
-                style: TextStyle(
+              Text(
+                loc.t('walletTeqlikPacksTitle'),
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -5558,10 +5558,10 @@ class _TeqlikPacksSheetState extends ConsumerState<_TeqlikPacksSheet> {
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
-            'App Store üzerinden güvenle satın al',
+          Text(
+            loc.t('walletTeqlikPacksSubtitle'),
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white54, fontSize: 13),
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
           ),
           const SizedBox(height: 20),
 
@@ -5574,7 +5574,7 @@ class _TeqlikPacksSheetState extends ConsumerState<_TeqlikPacksSheet> {
                 productId: pack.$1,
                 amount: pack.$2,
                 highlighted: pack.$3,
-                badgeLabel: pack.$4,
+                badgeLabel: pack.$4 != null ? loc.tOr(pack.$4!, pack.$4!) : null,
                 price: _priceFor(pack.$1, vm.products),
                 selected: _selectedPackId == pack.$1,
                 onTap: () => setState(() => _selectedPackId = pack.$1),
@@ -5582,10 +5582,10 @@ class _TeqlikPacksSheetState extends ConsumerState<_TeqlikPacksSheet> {
           const SizedBox(height: 20),
 
           // Bilgi notu
-          const Text(
-            'teqlik satın alımları tek seferlik ücretlendirilir. Abonelik değildir.',
+          Text(
+            loc.t('walletTeqlikIapNote'),
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.5),
+            style: const TextStyle(color: Colors.white38, fontSize: 10, height: 1.5),
           ),
           const SizedBox(height: 16),
 
@@ -5614,7 +5614,7 @@ class _TeqlikPacksSheetState extends ConsumerState<_TeqlikPacksSheet> {
                             size: 16, color: Colors.white),
                         const SizedBox(width: 7),
                         Text(
-                          '${selected.$2} teqlik Al',
+                          loc.tOr('walletTeqlikBuyAmount', '${selected.$2} teqlik Al').replaceAll('{amount}', '${selected.$2}'),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
@@ -5630,15 +5630,15 @@ class _TeqlikPacksSheetState extends ConsumerState<_TeqlikPacksSheet> {
           // Satın alımları geri yükle (Apple Guideline 3.1.1 zorunlu)
           TextButton(
             onPressed: loading ? null : _restore,
-            child: const Text(
-              'Satın alımları geri yükle',
-              style: TextStyle(color: Colors.white38, fontSize: 12),
+            child: Text(
+              loc.t('walletRestoreBtn'),
+              style: const TextStyle(color: Colors.white38, fontSize: 12),
             ),
           ),
           const SizedBox(height: 4),
 
           // EULA + Privacy Policy (Apple Guideline 3.1.2 zorunlu)
-          const _TeqlikLegalLinks(),
+          _TeqlikLegalLinks(loc: loc),
         ],
       ),
     );
@@ -5646,7 +5646,8 @@ class _TeqlikPacksSheetState extends ConsumerState<_TeqlikPacksSheet> {
 }
 
 class _TeqlikLegalLinks extends StatelessWidget {
-  const _TeqlikLegalLinks();
+  final TranslationPack loc;
+  const _TeqlikLegalLinks({required this.loc});
 
   static const _kTermsUrl   = 'https://www.teqlif.com/kullanim-sartlari.html';
   static const _kPrivacyUrl = 'https://www.teqlif.com/gizlilik-politikasi';
@@ -5671,17 +5672,17 @@ class _TeqlikLegalLinks extends StatelessWidget {
       alignment: WrapAlignment.center,
       spacing: 2,
       children: [
-        const Text('Satın alarak ', style: style),
+        Text('${loc.tOr('walletIapLegalPrefix', 'Satın alarak')} ', style: style),
         GestureDetector(
           onTap: () => _launch(_kTermsUrl),
-          child: const Text('Kullanım Şartları', style: linkStyle),
+          child: Text(loc.tOr('walletIapLegalTerms', 'Kullanım Şartları'), style: linkStyle),
         ),
-        const Text("'nı ve ", style: style),
+        Text(' ${loc.tOr('walletIapLegalMiddle', "'nı ve")} ', style: style),
         GestureDetector(
           onTap: () => _launch(_kPrivacyUrl),
-          child: const Text('Gizlilik Politikası', style: linkStyle),
+          child: Text(loc.tOr('walletIapLegalPrivacy', 'Gizlilik Politikası'), style: linkStyle),
         ),
-        const Text("'nı kabul etmiş olursunuz.", style: style),
+        Text(loc.tOr('walletIapLegalSuffix', "'nı kabul etmiş olursunuz."), style: style),
       ],
     );
   }
