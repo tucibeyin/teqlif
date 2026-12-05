@@ -8,6 +8,12 @@
     <meta name="description" content="teqlif kullanım koşulları, son kullanıcı lisans anlaşması (EULA) ve abonelik koşulları.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://teqlif.com/kullanim-kosullari.html">
+    <link rel="alternate" hreflang="tr" href="https://teqlif.com/kullanim-kosullari.html">
+    <link rel="alternate" hreflang="en" href="https://teqlif.com/kullanim-kosullari.html">
+    <link rel="alternate" hreflang="ar" href="https://teqlif.com/kullanim-kosullari.html">
+    <link rel="alternate" hreflang="ru" href="https://teqlif.com/kullanim-kosullari.html">
+    <link rel="alternate" hreflang="de" href="https://teqlif.com/kullanim-kosullari.html">
+    <link rel="alternate" hreflang="x-default" href="https://teqlif.com/kullanim-kosullari.html">
     <link rel="icon" type="image/x-icon" href="/static/icons/favicon.ico">
     <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
     <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
@@ -62,7 +68,7 @@
         }
 
         .terms-section ul {
-            padding-left: 1.25rem;
+            padding-inline-start: 1.25rem;
             margin-bottom: 0.5rem;
         }
 
@@ -72,7 +78,7 @@
 
         .highlight-box {
             background: #fef2f2;
-            border-left: 4px solid #ef4444;
+            border-inline-start: 4px solid #ef4444;
             border-radius: 6px;
             padding: 0.85rem 1rem;
             margin: 0.75rem 0;
@@ -86,7 +92,7 @@
 
         .info-box {
             background: #eff6ff;
-            border-left: 4px solid #3b82f6;
+            border-inline-start: 4px solid #3b82f6;
             border-radius: 6px;
             padding: 0.85rem 1rem;
             margin: 0.75rem 0;
@@ -123,6 +129,10 @@
         .plan-table tr:last-child td {
             border-bottom: none;
         }
+
+        [dir=rtl] .plan-table th {
+            text-align: right;
+        }
     </style>
 </head>
 
@@ -130,47 +140,26 @@
     <nav>
         <a href="/" class="logo">teqlif</a>
         <div class="nav-links" id="navLinks">
-            <a href="/support.html">Destek</a>
+            <a href="/support.html" data-i18n="nav_support">Destek</a>
         </div>
     </nav>
 
     <div class="terms-wrap">
-        <h1>Kullanım Koşulları & EULA</h1>
-        <div class="terms-updated">Son güncelleme: 5 Aralık 2026</div>
+        <h1 data-i18n="h1">Kullanım Koşulları & EULA</h1>
+        <div class="terms-updated" data-i18n="updated">Son güncelleme: 5 Aralık 2026</div>
 
-        <!-- 1. Kabul -->
-        <div class="terms-section">
+        <div class="terms-section" data-i18n-html="s1">
             <h2>1. Koşulların Kabulü</h2>
-            <p>
-                teqlif uygulamasını veya web sitesini kullanarak bu Kullanım Koşulları'nı ve
-                Son Kullanıcı Lisans Anlaşması'nı (EULA) okuduğunuzu, anladığınızı ve kabul
-                ettiğinizi beyan edersiniz. Kabul etmiyorsanız uygulamayı kullanmayınız.
-            </p>
-            <p>
-                teqlif, Apple App Store ve Google Play Store aracılığıyla dağıtılan bir
-                mobil uygulama ile <a href="https://teqlif.com">teqlif.com</a> web sitesini kapsar.
-                Bu koşullar Apple Inc. ile değil, yalnızca teqlif ile aranızdaki bir anlaşmadır.
-                Apple bu anlaşmanın tarafı değildir ve bu koşullara ilişkin hiçbir yükümlülüğü bulunmamaktadır.
-            </p>
+            <p>teqlif uygulamasını veya web sitesini kullanarak bu Kullanım Koşulları'nı ve Son Kullanıcı Lisans Anlaşması'nı (EULA) okuduğunuzu, anladığınızı ve kabul ettiğinizi beyan edersiniz. Kabul etmiyorsanız uygulamayı kullanmayınız.</p>
+            <p>teqlif, Apple App Store ve Google Play Store aracılığıyla dağıtılan bir mobil uygulama ile <a href="https://teqlif.com">teqlif.com</a> web sitesini kapsar. Bu koşullar Apple Inc. ile değil, yalnızca teqlif ile aranızdaki bir anlaşmadır. Apple bu anlaşmanın tarafı değildir ve bu koşullara ilişkin hiçbir yükümlülüğü bulunmamaktadır.</p>
         </div>
 
-        <!-- 2. Abonelik Planları ve Otomatik Yenileme (Apple zorunlu bölümü) -->
-        <div class="terms-section">
+        <div class="terms-section" data-i18n-html="s2">
             <h2>2. Abonelik Planları ve Otomatik Yenileme</h2>
-
-            <div class="info-box">
-                <p>ℹ️ Bu bölüm Apple App Store üzerinden satın alınan otomatik yenilenen abonelikler için geçerlidir.</p>
-            </div>
-
+            <div class="info-box"><p>ℹ️ Bu bölüm Apple App Store üzerinden satın alınan otomatik yenilenen abonelikler için geçerlidir.</p></div>
             <p><strong>Mevcut Abonelik Planları:</strong></p>
             <table class="plan-table">
-                <thead>
-                    <tr>
-                        <th>Plan</th>
-                        <th>Süre</th>
-                        <th>Yenileme</th>
-                    </tr>
-                </thead>
+                <thead><tr><th>Plan</th><th>Süre</th><th>Yenileme</th></tr></thead>
                 <tbody>
                     <tr><td>teqlif Pro</td><td>1 Ay</td><td>Aylık otomatik</td></tr>
                     <tr><td>teqlif Pro</td><td>12 Ay</td><td>Yıllık otomatik</td></tr>
@@ -182,9 +171,7 @@
                     <tr><td>teqlif Premium+</td><td>12 Ay</td><td>Yıllık otomatik</td></tr>
                 </tbody>
             </table>
-
             <p>Fiyatlar, App Store ürün sayfasında ve satın alma ekranında gösterilmektedir. Fiyatlar ülkeye ve App Store bölgesine göre değişebilir.</p>
-
             <p><strong>Otomatik Yenileme Koşulları:</strong></p>
             <ul>
                 <li>Abonelikler, mevcut dönem sona ermeden en az 24 saat önce iptal edilmezse otomatik olarak yenilenir.</li>
@@ -193,27 +180,18 @@
                 <li>Mevcut abonelik döneminde iptal yapıldığında kalan süre için iade yapılmaz; hizmet dönem sonuna kadar kullanılabilir.</li>
                 <li>Ücretsiz deneme süresinden satın alma planına geçilmesi halinde, kullanılmayan deneme süresi otomatik olarak sona erer.</li>
             </ul>
-
             <p><strong>Aboneliği İptal Etme:</strong></p>
             <ul>
                 <li>iPhone / iPad: Ayarlar → Apple Kimliği → Abonelikler → teqlif → İptal Et</li>
                 <li>Mac: App Store → Kullanıcı adı → Hesabı Görüntüle → Abonelikler → teqlif → İptal Et</li>
                 <li>Alternatif olarak <a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">apps.apple.com/account/subscriptions</a> adresinden yönetebilirsiniz.</li>
             </ul>
-
-            <p><strong>Aboneliği Yönetme:</strong><br>
-                Aktif aboneliklerinizi dilediğiniz zaman App Store hesabınızdan görüntüleyebilir, yükseltebilir, düşürebilir veya iptal edebilirsiniz.
-            </p>
+            <p><strong>Aboneliği Yönetme:</strong><br>Aktif aboneliklerinizi dilediğiniz zaman App Store hesabınızdan görüntüleyebilir, yükseltebilir, düşürebilir veya iptal edebilirsiniz.</p>
         </div>
 
-        <!-- 3. UGC -->
-        <div class="terms-section">
+        <div class="terms-section" data-i18n-html="s3">
             <h2>3. Kullanıcı Üretimi İçerik (UGC) ve İçerik Politikası</h2>
-
-            <div class="highlight-box">
-                <p>⚠️ Uygunsuz, rahatsız edici veya yasadışı içeriklere sıfır toleransımız vardır.</p>
-            </div>
-
+            <div class="highlight-box"><p>⚠️ Uygunsuz, rahatsız edici veya yasadışı içeriklere sıfır toleransımız vardır.</p></div>
             <p>Platformumuzda kesinlikle yasak olan içerikler:</p>
             <ul>
                 <li>Müstehcen, pornografik veya cinsel içerik</li>
@@ -224,88 +202,117 @@
                 <li>Dolandırıcılık veya aldatıcı reklamlar</li>
                 <li>Kişisel verilerin izinsiz paylaşımı</li>
             </ul>
-
-            <p>
-                <strong>Şikâyet:</strong> Her yayın ve kullanıcı profilinde "Şikâyet Et" butonu
-                bulunmaktadır. Tüm şikâyetler 24 saat içinde incelenir.
-                Ayrıca <a href="mailto:destek@teqlif.com">destek@teqlif.com</a> adresine yazabilirsiniz.
-            </p>
-            <p>
-                <strong>Engelleme:</strong> Kullanıcılar herhangi bir hesabı engelleyebilir.
-                Engellenen kullanıcı içeriklerinizi göremez, mesaj gönderemez, yayınlarınıza erişemez.
-            </p>
-            <p>
-                İhlal halinde içerik kaldırılır, hesap askıya alınır veya kalıcı olarak silinebilir.
-                Yasal gereklilik durumunda yetkili makamlarla iş birliği yapılır.
-            </p>
+            <p><strong>Şikâyet:</strong> Her yayın ve kullanıcı profilinde "Şikâyet Et" butonu bulunmaktadır. Tüm şikâyetler 24 saat içinde incelenir. Ayrıca <a href="mailto:destek@teqlif.com">destek@teqlif.com</a> adresine yazabilirsiniz.</p>
+            <p><strong>Engelleme:</strong> Kullanıcılar herhangi bir hesabı engelleyebilir. Engellenen kullanıcı içeriklerinizi göremez, mesaj gönderemez, yayınlarınıza erişemez.</p>
+            <p>İhlal halinde içerik kaldırılır, hesap askıya alınır veya kalıcı olarak silinebilir. Yasal gereklilik durumunda yetkili makamlarla iş birliği yapılır.</p>
         </div>
 
-        <!-- 4. Hesap -->
-        <div class="terms-section">
+        <div class="terms-section" data-i18n-html="s4">
             <h2>4. Hesap Oluşturma ve Güvenlik</h2>
-            <p>
-                Kayıt sırasında doğru ve güncel bilgi sağlamakla yükümlüsünüz.
-                Hesabınızın güvenliğinden siz sorumlusunuz; şifrenizi kimseyle paylaşmayınız.
-            </p>
-            <p>
-                <strong>Hesap Silme:</strong> Hesabınızı istediğiniz zaman kalıcı olarak silebilirsiniz.
-                Profil → Ayarlar → Hesabı Sil yolunu izleyin. Silme işleminden sonra tüm kişisel
-                verileriniz 30 gün içinde sistemlerimizden kalıcı olarak kaldırılır.
-            </p>
+            <p>Kayıt sırasında doğru ve güncel bilgi sağlamakla yükümlüsünüz. Hesabınızın güvenliğinden siz sorumlusunuz; şifrenizi kimseyle paylaşmayınız.</p>
+            <p><strong>Hesap Silme:</strong> Hesabınızı istediğiniz zaman kalıcı olarak silebilirsiniz. Profil → Ayarlar → Hesabı Sil yolunu izleyin. Silme işleminden sonra tüm kişisel verileriniz 30 gün içinde sistemlerimizden kalıcı olarak kaldırılır.</p>
         </div>
 
-        <!-- 5. Gizlilik -->
-        <div class="terms-section">
+        <div class="terms-section" data-i18n-html="s5">
             <h2>5. Gizlilik ve Veri Güvenliği</h2>
-            <p>
-                Topladığımız veriler: ad, kullanıcı adı, e-posta adresi ve yayın geçmişi.
-                Verilerinizi üçüncü taraflarla pazarlama amacıyla paylaşmıyoruz.
-                Tüm iletişim HTTPS/TLS ile şifrelenmektedir.
-            </p>
-            <p>
-                Ayrıntılı bilgi için <a href="/gizlilik-politikasi.html">Gizlilik Politikamızı</a> inceleyiniz.
-            </p>
+            <p>Topladığımız veriler: ad, kullanıcı adı, e-posta adresi ve yayın geçmişi. Verilerinizi üçüncü taraflarla pazarlama amacıyla paylaşmıyoruz. Tüm iletişim HTTPS/TLS ile şifrelenmektedir.</p>
+            <p>Ayrıntılı bilgi için <a href="/gizlilik-politikasi.html">Gizlilik Politikamızı</a> inceleyiniz.</p>
         </div>
 
-        <!-- 6. Fikri Mülkiyet -->
-        <div class="terms-section">
+        <div class="terms-section" data-i18n-html="s6">
             <h2>6. Fikri Mülkiyet</h2>
-            <p>
-                Platformda yayınladığınız içeriklerin fikri mülkiyet hakları size aittir.
-                teqlif'e yalnızca platformda gösterim amacıyla sınırlı, telif ücreti gerektirmeyen
-                bir lisans vermiş olursunuz.
-            </p>
-            <p>
-                teqlif markası, logosu ve yazılım kodu teqlif'e aittir; izinsiz kullanılamaz.
-            </p>
+            <p>Platformda yayınladığınız içeriklerin fikri mülkiyet hakları size aittir. teqlif'e yalnızca platformda gösterim amacıyla sınırlı, telif ücreti gerektirmeyen bir lisans vermiş olursunuz.</p>
+            <p>teqlif markası, logosu ve yazılım kodu teqlif'e aittir; izinsiz kullanılamaz.</p>
         </div>
 
-        <!-- 7. Sorumluluk Reddi -->
-        <div class="terms-section">
+        <div class="terms-section" data-i18n-html="s7">
             <h2>7. Sorumluluk Reddi ve Hizmet Değişiklikleri</h2>
-            <p>
-                teqlif, kullanıcı üretimi içeriklerden yasal sınırlar dahilinde sorumlu değildir.
-                Platform "olduğu gibi" sunulmaktadır; kesintisiz hizmet garantisi verilmemektedir.
-            </p>
-            <p>
-                Bu koşulları önceden bildirmek kaydıyla değiştirme hakkını saklı tutarız.
-                Değişiklikler yayınlanmasından 14 gün sonra yürürlüğe girer.
-            </p>
+            <p>teqlif, kullanıcı üretimi içeriklerden yasal sınırlar dahilinde sorumlu değildir. Platform "olduğu gibi" sunulmaktadır; kesintisiz hizmet garantisi verilmemektedir.</p>
+            <p>Bu koşulları önceden bildirmek kaydıyla değiştirme hakkını saklı tutarız. Değişiklikler yayınlanmasından 14 gün sonra yürürlüğe girer.</p>
         </div>
 
-        <!-- 8. İletişim -->
-        <div class="terms-section">
+        <div class="terms-section" data-i18n-html="s8">
             <h2>8. İletişim</h2>
-            <p>
-                Sorularınız için: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>
-                Güvenlik bildirimleri: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>
-                Destek sayfası: <a href="/support.html">teqlif.com/support</a>
-            </p>
+            <p>Sorularınız için: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>
+            Güvenlik bildirimleri: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>
+            Destek sayfası: <a href="/support.html">teqlif.com/support</a></p>
         </div>
     </div>
 
+    <script>
+var I18N_PAGE = {
+  tr: {
+    _title: 'Kullanım Koşulları & EULA — teqlif',
+    _description: 'teqlif kullanım koşulları, son kullanıcı lisans anlaşması (EULA) ve abonelik koşulları.',
+    h1: 'Kullanım Koşulları & EULA',
+    updated: 'Son güncelleme: 5 Aralık 2026',
+    nav_support: 'Destek'
+  },
+  en: {
+    _title: 'Terms of Use & EULA — teqlif',
+    _description: 'teqlif terms of use, end user license agreement (EULA) and subscription terms.',
+    h1: 'Terms of Use & EULA',
+    updated: 'Last updated: December 5, 2026',
+    nav_support: 'Support',
+    s1: '<h2>1. Acceptance of Terms</h2><p>By using the teqlif app or website, you declare that you have read, understood, and agreed to these Terms of Use and End User License Agreement (EULA). If you do not agree, do not use the app.</p><p>teqlif covers a mobile application distributed via Apple App Store and Google Play Store, as well as the <a href="https://teqlif.com">teqlif.com</a> website. These terms are an agreement solely between you and teqlif, not with Apple Inc. Apple is not a party to this agreement and has no obligations under it.</p>',
+    s2: '<h2>2. Subscription Plans and Auto-Renewal</h2><div class="info-box"><p>ℹ️ This section applies to auto-renewing subscriptions purchased through the Apple App Store.</p></div><p><strong>Available Subscription Plans:</strong></p><table class="plan-table"><thead><tr><th>Plan</th><th>Duration</th><th>Renewal</th></tr></thead><tbody><tr><td>teqlif Pro</td><td>1 Month</td><td>Monthly auto</td></tr><tr><td>teqlif Pro</td><td>12 Months</td><td>Annual auto</td></tr><tr><td>teqlif Pro+</td><td>1 Month</td><td>Monthly auto</td></tr><tr><td>teqlif Pro+</td><td>12 Months</td><td>Annual auto</td></tr><tr><td>teqlif Premium</td><td>1 Month</td><td>Monthly auto</td></tr><tr><td>teqlif Premium</td><td>12 Months</td><td>Annual auto</td></tr><tr><td>teqlif Premium+</td><td>1 Month</td><td>Monthly auto</td></tr><tr><td>teqlif Premium+</td><td>12 Months</td><td>Annual auto</td></tr></tbody></table><p>Prices are shown on the App Store product page and purchase screen. Prices may vary by country and App Store region.</p><p><strong>Auto-Renewal Terms:</strong></p><ul><li>Subscriptions automatically renew unless cancelled at least 24 hours before the end of the current period.</li><li>The renewal fee is charged to your Apple ID account within 24 hours before the end of the current period.</li><li>Charges are applied to your Apple ID account upon confirmation of purchase.</li><li>No refunds are issued for cancelled subscriptions during an active period; service remains available until the end of the period.</li><li>If you transition from a free trial to a paid plan, any unused trial time is forfeited automatically.</li></ul><p><strong>How to Cancel:</strong></p><ul><li>iPhone / iPad: Settings → Apple ID → Subscriptions → teqlif → Cancel</li><li>Mac: App Store → Username → View Account → Subscriptions → teqlif → Cancel</li><li>Alternatively, manage at <a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">apps.apple.com/account/subscriptions</a></li></ul><p><strong>Managing Subscriptions:</strong><br>You can view, upgrade, downgrade, or cancel your active subscriptions at any time from your App Store account.</p>',
+    s3: '<h2>3. User-Generated Content (UGC) and Content Policy</h2><div class="highlight-box"><p>⚠️ We have zero tolerance for inappropriate, offensive, or illegal content.</p></div><p>Content strictly prohibited on our platform:</p><ul><li>Obscene, pornographic, or sexual content</li><li>Hate speech, discrimination, or bullying</li><li>Violence, threats, or harassment</li><li>Any content threatening the safety of children</li><li>Copyright infringement or misinformation</li><li>Fraud or deceptive advertising</li><li>Unauthorized sharing of personal data</li></ul><p><strong>Report:</strong> Every listing and user profile has a "Report" button. All reports are reviewed within 24 hours. You may also write to <a href="mailto:destek@teqlif.com">destek@teqlif.com</a>.</p><p><strong>Blocking:</strong> Users can block any account. Blocked users cannot see your content, send messages, or access your streams.</p><p>In case of violation, content is removed and the account may be suspended or permanently deleted. We cooperate with authorities when legally required.</p>',
+    s4: '<h2>4. Account Creation and Security</h2><p>You are required to provide accurate and current information during registration. You are responsible for the security of your account; do not share your password with anyone.</p><p><strong>Account Deletion:</strong> You can permanently delete your account at any time. Go to Profile → Settings → Delete Account. After deletion, all your personal data will be permanently removed from our systems within 30 days.</p>',
+    s5: '<h2>5. Privacy and Data Security</h2><p>Data we collect: name, username, email address, and streaming history. We do not share your data with third parties for marketing purposes. All communication is encrypted with HTTPS/TLS.</p><p>For detailed information, please review our <a href="/gizlilik-politikasi.html">Privacy Policy</a>.</p>',
+    s6: '<h2>6. Intellectual Property</h2><p>Intellectual property rights to the content you post on the platform belong to you. You grant teqlif a limited, royalty-free license solely for display purposes on the platform.</p><p>The teqlif brand, logo, and software code belong to teqlif and may not be used without permission.</p>',
+    s7: '<h2>7. Disclaimer and Service Changes</h2><p>teqlif is not responsible for user-generated content within the limits of applicable law. The platform is provided "as is" with no guarantee of uninterrupted service.</p><p>We reserve the right to modify these terms with prior notice. Changes take effect 14 days after publication.</p>',
+    s8: '<h2>8. Contact</h2><p>For questions: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>Security notices: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>Support page: <a href="/support.html">teqlif.com/support</a></p>'
+  },
+  ar: {
+    _title: 'شروط الاستخدام وEULA — teqlif',
+    _description: 'شروط استخدام teqlif واتفاقية ترخيص المستخدم النهائي.',
+    h1: 'شروط الاستخدام وEULA',
+    updated: 'آخر تحديث: 5 ديسمبر 2026',
+    nav_support: 'الدعم',
+    s1: '<h2>١. قبول الشروط</h2><p>باستخدام تطبيق teqlif أو موقعه الإلكتروني، تُقر بأنك قرأت هذه الشروط واتفاقية ترخيص المستخدم النهائي (EULA) وفهمتها ووافقت عليها. إذا كنت لا توافق، فلا تستخدم التطبيق.</p><p>يشمل teqlif تطبيقاً للجوال موزعاً عبر متجر Apple App Store ومتجر Google Play، فضلاً عن موقع <a href="https://teqlif.com">teqlif.com</a>. هذه الشروط اتفاقية بينك وبين teqlif فقط، وليست مع Apple Inc.</p>',
+    s2: '<h2>٢. خطط الاشتراك والتجديد التلقائي</h2><div class="info-box"><p>ℹ️ ينطبق هذا القسم على الاشتراكات ذات التجديد التلقائي المُشتراة عبر متجر Apple App Store.</p></div><p><strong>خطط الاشتراك المتاحة:</strong></p><table class="plan-table"><thead><tr><th>الخطة</th><th>المدة</th><th>التجديد</th></tr></thead><tbody><tr><td>teqlif Pro</td><td>شهر واحد</td><td>تلقائي شهري</td></tr><tr><td>teqlif Pro</td><td>12 شهراً</td><td>تلقائي سنوي</td></tr><tr><td>teqlif Pro+</td><td>شهر واحد</td><td>تلقائي شهري</td></tr><tr><td>teqlif Pro+</td><td>12 شهراً</td><td>تلقائي سنوي</td></tr><tr><td>teqlif Premium</td><td>شهر واحد</td><td>تلقائي شهري</td></tr><tr><td>teqlif Premium</td><td>12 شهراً</td><td>تلقائي سنوي</td></tr><tr><td>teqlif Premium+</td><td>شهر واحد</td><td>تلقائي شهري</td></tr><tr><td>teqlif Premium+</td><td>12 شهراً</td><td>تلقائي سنوي</td></tr></tbody></table><p>تظهر الأسعار في صفحة المنتج بـ App Store وعلى شاشة الشراء.</p><p><strong>شروط التجديد التلقائي:</strong></p><ul><li>تُجدّد الاشتراكات تلقائياً ما لم تُلغَقبل 24 ساعة على الأقل من انتهاء الفترة الحالية.</li><li>يُخصم رسم التجديد من حساب Apple ID خلال 24 ساعة قبل انتهاء الفترة.</li><li>لا تُقدّم استردادات عند الإلغاء خلال فترة نشطة; تظل الخدمة متاحة حتى نهاية الفترة.</li><li>إذا انتقلت من نسخة تجريبية مجانية إلى خطة مدفوعة، تنتهي أي فترة تجريبية متبقية تلقائياً.</li></ul><p><strong>كيفية الإلغاء:</strong></p><ul><li>iPhone / iPad: الإعدادات ← Apple ID ← الاشتراكات ← teqlif ← إلغاء</li><li>Mac: App Store ← اسم المستخدم ← عرض الحساب ← الاشتراكات ← teqlif ← إلغاء</li><li>بدلاً من ذلك، عبر <a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">apps.apple.com/account/subscriptions</a></li></ul>',
+    s3: '<h2>٣. المحتوى الذي ينشئه المستخدمون وسياسة المحتوى</h2><div class="highlight-box"><p>⚠️ لا نتسامح مطلقاً مع المحتوى غير اللائق أو المسيء أو غير القانوني.</p></div><p>المحتوى المحظور بشكل صارم:</p><ul><li>المحتوى الفاحش أو الإباحي أو الجنسي</li><li>خطاب الكراهية أو التمييز أو التنمر</li><li>العنف أو التهديدات أو المضايقة</li><li>أي محتوى يهدد سلامة الأطفال</li><li>انتهاك حقوق النشر أو المعلومات المضللة</li><li>الاحتيال أو الإعلانات المضللة</li><li>مشاركة البيانات الشخصية دون إذن</li></ul><p><strong>الإبلاغ:</strong> كل قائمة وملف مستخدم فيه زر "إبلاغ". تُراجَع جميع البلاغات خلال 24 ساعة. يمكنك أيضاً التواصل عبر <a href="mailto:destek@teqlif.com">destek@teqlif.com</a>.</p>',
+    s4: '<h2>٤. إنشاء الحساب والأمان</h2><p>يتعين عليك تقديم معلومات دقيقة ومحدّثة عند التسجيل. أنت مسؤول عن أمان حسابك; لا تشارك كلمة مرورك مع أي شخص.</p><p><strong>حذف الحساب:</strong> يمكنك حذف حسابك نهائياً في أي وقت. انتقل إلى: الملف الشخصي → الإعدادات → حذف الحساب.</p>',
+    s5: '<h2>٥. الخصوصية وأمان البيانات</h2><p>البيانات التي نجمعها: الاسم واسم المستخدم وعنوان البريد الإلكتروني وسجل البث. لا نشارك بياناتك مع أطراف ثالثة لأغراض تسويقية.</p><p>للاطلاع على التفاصيل، راجع <a href="/gizlilik-politikasi.html">سياسة الخصوصية</a>.</p>',
+    s6: '<h2>٦. الملكية الفكرية</h2><p>حقوق الملكية الفكرية للمحتوى الذي تنشره على المنصة تخصك. تمنح teqlif ترخيصاً محدوداً وغير مدفوع الأتاوى لأغراض العرض فقط.</p>',
+    s7: '<h2>٧. إخلاء المسؤولية وتغييرات الخدمة</h2><p>لا تتحمل teqlif المسؤولية عن المحتوى الذي ينشئه المستخدمون. تُقدّم المنصة "كما هي" دون ضمان استمرارية الخدمة.</p>',
+    s8: '<h2>٨. التواصل</h2><p>للاستفسارات: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>صفحة الدعم: <a href="/support.html">teqlif.com/support</a></p>'
+  },
+  ru: {
+    _title: 'Условия использования и EULA — teqlif',
+    _description: 'Условия использования teqlif, лицензионное соглашение с конечным пользователем (EULA) и условия подписки.',
+    h1: 'Условия использования и EULA',
+    updated: 'Последнее обновление: 5 декабря 2026 г.',
+    nav_support: 'Поддержка',
+    s1: '<h2>1. Принятие условий</h2><p>Используя приложение или сайт teqlif, вы подтверждаете, что прочитали, поняли и приняли настоящие Условия использования и EULA. Если вы не согласны, не используйте приложение.</p><p>teqlif охватывает мобильное приложение, распространяемое через Apple App Store и Google Play Store, а также сайт <a href="https://teqlif.com">teqlif.com</a>. Настоящие условия являются соглашением исключительно между вами и teqlif, а не с Apple Inc.</p>',
+    s2: '<h2>2. Планы подписки и автоматическое продление</h2><div class="info-box"><p>ℹ️ Этот раздел применяется к подпискам с автоматическим продлением, приобретённым через Apple App Store.</p></div><p><strong>Доступные планы подписки:</strong></p><table class="plan-table"><thead><tr><th>План</th><th>Срок</th><th>Продление</th></tr></thead><tbody><tr><td>teqlif Pro</td><td>1 месяц</td><td>Ежемесячно</td></tr><tr><td>teqlif Pro</td><td>12 месяцев</td><td>Ежегодно</td></tr><tr><td>teqlif Pro+</td><td>1 месяц</td><td>Ежемесячно</td></tr><tr><td>teqlif Pro+</td><td>12 месяцев</td><td>Ежегодно</td></tr><tr><td>teqlif Premium</td><td>1 месяц</td><td>Ежемесячно</td></tr><tr><td>teqlif Premium</td><td>12 месяцев</td><td>Ежегодно</td></tr><tr><td>teqlif Premium+</td><td>1 месяц</td><td>Ежемесячно</td></tr><tr><td>teqlif Premium+</td><td>12 месяцев</td><td>Ежегодно</td></tr></tbody></table><p>Цены отображаются на странице продукта в App Store и на экране покупки.</p><p><strong>Условия автопродления:</strong></p><ul><li>Подписки автоматически продлеваются, если не отменены не менее чем за 24 часа до окончания текущего периода.</li><li>Плата за продление списывается с вашего Apple ID в течение 24 часов до окончания периода.</li><li>Возврат средств за неиспользованное время при отмене не производится; доступ к сервису сохраняется до конца периода.</li></ul><p><strong>Отмена подписки:</strong></p><ul><li>iPhone / iPad: Настройки → Apple ID → Подписки → teqlif → Отменить</li><li>Mac: App Store → Имя пользователя → Подписки → teqlif → Отменить</li><li>Также через <a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">apps.apple.com/account/subscriptions</a></li></ul>',
+    s3: '<h2>3. Пользовательский контент и политика контента</h2><div class="highlight-box"><p>⚠️ Мы не терпим неприемлемый, оскорбительный или незаконный контент.</p></div><p>Контент, строго запрещённый на нашей платформе:</p><ul><li>Непристойный, порнографический или сексуальный контент</li><li>Язык ненависти, дискриминация или буллинг</li><li>Насилие, угрозы или домогательство</li><li>Любой контент, угрожающий безопасности детей</li><li>Нарушение авторских прав или дезинформация</li><li>Мошенничество или вводящая в заблуждение реклама</li></ul><p><strong>Жалоба:</strong> В каждом объявлении и профиле есть кнопка "Пожаловаться". Все жалобы рассматриваются в течение 24 часов. Пишите на <a href="mailto:destek@teqlif.com">destek@teqlif.com</a>.</p>',
+    s4: '<h2>4. Создание аккаунта и безопасность</h2><p>При регистрации вы обязаны предоставить точную и актуальную информацию. Не сообщайте пароль никому.</p><p><strong>Удаление аккаунта:</strong> Перейдите в: Профиль → Настройки → Удалить аккаунт. Все данные будут удалены в течение 30 дней.</p>',
+    s5: '<h2>5. Конфиденциальность и безопасность данных</h2><p>Данные, которые мы собираем: имя, логин, адрес эл. почты, история трансляций. Мы не передаём ваши данные третьим лицам. Все коммуникации зашифрованы HTTPS/TLS.</p><p>Подробнее: <a href="/gizlilik-politikasi.html">Политика конфиденциальности</a>.</p>',
+    s6: '<h2>6. Интеллектуальная собственность</h2><p>Права на интеллектуальную собственность контента, который вы размещаете, принадлежат вам. Вы предоставляете teqlif ограниченную лицензию без уплаты роялти исключительно для отображения.</p>',
+    s7: '<h2>7. Отказ от ответственности и изменения сервиса</h2><p>teqlif не несёт ответственность за пользовательский контент в рамках закона. Платформа предоставляется "как есть" без гарантий. Изменения вступают в силу через 14 дней после публикации.</p>',
+    s8: '<h2>8. Контакты</h2><p>По вопросам: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>Страница поддержки: <a href="/support.html">teqlif.com/support</a></p>'
+  },
+  de: {
+    _title: 'Nutzungsbedingungen & EULA — teqlif',
+    _description: 'teqlif Nutzungsbedingungen, Endbenutzer-Lizenzvereinbarung (EULA) und Abonnementbedingungen.',
+    h1: 'Nutzungsbedingungen & EULA',
+    updated: 'Zuletzt aktualisiert: 5. Dezember 2026',
+    nav_support: 'Support',
+    s1: '<h2>1. Zustimmung zu den Bedingungen</h2><p>Durch die Nutzung der teqlif-App oder -Website erklären Sie, dass Sie diese Nutzungsbedingungen und die Endbenutzer-Lizenzvereinbarung (EULA) gelesen, verstanden und akzeptiert haben. Wenn Sie nicht zustimmen, nutzen Sie die App nicht.</p><p>teqlif umfasst eine mobile App, die über den Apple App Store und Google Play Store vertrieben wird, sowie die Website <a href="https://teqlif.com">teqlif.com</a>. Diese Bedingungen sind eine Vereinbarung ausschließlich zwischen Ihnen und teqlif, nicht mit Apple Inc.</p>',
+    s2: '<h2>2. Abonnementpläne und automatische Verlängerung</h2><div class="info-box"><p>ℹ️ Dieser Abschnitt gilt für automatisch verlängerte Abonnements, die über den Apple App Store erworben werden.</p></div><p><strong>Verfügbare Abonnementpläne:</strong></p><table class="plan-table"><thead><tr><th>Plan</th><th>Laufzeit</th><th>Verlängerung</th></tr></thead><tbody><tr><td>teqlif Pro</td><td>1 Monat</td><td>Monatlich automatisch</td></tr><tr><td>teqlif Pro</td><td>12 Monate</td><td>Jährlich automatisch</td></tr><tr><td>teqlif Pro+</td><td>1 Monat</td><td>Monatlich automatisch</td></tr><tr><td>teqlif Pro+</td><td>12 Monate</td><td>Jährlich automatisch</td></tr><tr><td>teqlif Premium</td><td>1 Monat</td><td>Monatlich automatisch</td></tr><tr><td>teqlif Premium</td><td>12 Monate</td><td>Jährlich automatisch</td></tr><tr><td>teqlif Premium+</td><td>1 Monat</td><td>Monatlich automatisch</td></tr><tr><td>teqlif Premium+</td><td>12 Monate</td><td>Jährlich automatisch</td></tr></tbody></table><p>Preise werden auf der App Store-Produktseite angezeigt. Preise können je nach Land variieren.</p><p><strong>Bedingungen für automatische Verlängerung:</strong></p><ul><li>Abonnements verlängern sich automatisch, sofern sie nicht mindestens 24 Stunden vor Ende gekündigt werden.</li><li>Die Verlängerungsgebühr wird innerhalb von 24 Stunden vor Ende des Zeitraums von Ihrer Apple-ID abgebucht.</li><li>Bei Kündigung während eines aktiven Zeitraums erfolgt keine Rückerstattung; der Service bleibt bis zum Ende verfügbar.</li><li>Bei Wechsel von einer Testversion zu einem kostenpflichtigen Plan verfällt die verbleibende Testzeit automatisch.</li></ul><p><strong>Kündigung:</strong></p><ul><li>iPhone / iPad: Einstellungen → Apple-ID → Abonnements → teqlif → Kündigen</li><li>Mac: App Store → Benutzername → Account anzeigen → Abonnements → teqlif → Kündigen</li><li>Alternativ unter <a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">apps.apple.com/account/subscriptions</a></li></ul>',
+    s3: '<h2>3. Nutzergenerierte Inhalte und Inhaltsrichtlinien</h2><div class="highlight-box"><p>⚠️ Wir haben null Toleranz für unangemessene, beleidigende oder illegale Inhalte.</p></div><p>Streng verbotene Inhalte:</p><ul><li>Obszöne, pornografische oder sexuelle Inhalte</li><li>Hassrede, Diskriminierung oder Mobbing</li><li>Gewalt, Drohungen oder Belästigung</li><li>Inhalte, die die Sicherheit von Kindern gefährden</li><li>Urheberrechtsverletzungen oder Fehlinformationen</li><li>Betrug oder irreführende Werbung</li></ul><p><strong>Melden:</strong> Jedes Inserat hat eine Melden-Schaltfläche. Alle Meldungen werden innerhalb von 24 Stunden geprüft. Schreiben Sie an <a href="mailto:destek@teqlif.com">destek@teqlif.com</a>.</p>',
+    s4: '<h2>4. Kontoerstellung und Sicherheit</h2><p>Bei der Registrierung sind Sie verpflichtet, korrekte Informationen bereitzustellen. Teilen Sie Ihr Passwort mit niemandem.</p><p><strong>Kontolöschung:</strong> Profil → Einstellungen → Konto löschen. Alle Daten werden innerhalb von 30 Tagen entfernt.</p>',
+    s5: '<h2>5. Datenschutz und Datensicherheit</h2><p>Erhobene Daten: Name, Benutzername, E-Mail und Streaming-Verlauf. Wir teilen Ihre Daten nicht mit Dritten zu Marketingzwecken. Alle Kommunikation ist mit HTTPS/TLS verschlüsselt.</p><p>Details: <a href="/gizlilik-politikasi.html">Datenschutzerklärung</a>.</p>',
+    s6: '<h2>6. Geistiges Eigentum</h2><p>Die Rechte an Ihrem veröffentlichten Inhalt gehören Ihnen. Sie gewähren teqlif eine beschränkte, lizenzgebührenfreie Lizenz zur Anzeige.</p><p>Marke, Logo und Softwarecode von teqlif dürfen ohne Genehmigung nicht verwendet werden.</p>',
+    s7: '<h2>7. Haftungsausschluss und Serviceänderungen</h2><p>teqlif haftet nicht für nutzergenerierte Inhalte im Rahmen des anwendbaren Rechts. Änderungen treten 14 Tage nach Veröffentlichung in Kraft.</p>',
+    s8: '<h2>8. Kontakt</h2><p>Fragen: <a href="mailto:destek@teqlif.com">destek@teqlif.com</a><br>Supportseite: <a href="/support.html">teqlif.com/support</a></p>'
+  }
+};
+    </script>
     <script src="/static/js/main.js"></script>
     <script src="/static/js/auth.js?v=8"></script>
+    <script src="/static/js/i18n-web.js?v=1"></script>
 </body>
 
 </html>

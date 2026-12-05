@@ -8,6 +8,12 @@
     <meta name="description" content="teqlif platformu kullanım rehberi, destek merkezi ve sık sorulan sorular.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://teqlif.com/support.html">
+    <link rel="alternate" hreflang="tr" href="https://teqlif.com/support.html">
+    <link rel="alternate" hreflang="en" href="https://teqlif.com/support.html">
+    <link rel="alternate" hreflang="ar" href="https://teqlif.com/support.html">
+    <link rel="alternate" hreflang="ru" href="https://teqlif.com/support.html">
+    <link rel="alternate" hreflang="de" href="https://teqlif.com/support.html">
+    <link rel="alternate" hreflang="x-default" href="https://teqlif.com/support.html">
     <link rel="icon" type="image/x-icon" href="/static/icons/favicon.ico">
     <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
     <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
@@ -120,7 +126,7 @@
             color: var(--text-muted);
             line-height: 1.6;
         }
-        
+
         .accordion-content-inner strong {
             color: var(--text-main);
             font-weight: 600;
@@ -206,73 +212,73 @@
     <nav>
         <a href="/" class="logo">teqlif</a>
         <div class="nav-links" id="navLinks">
-            <a href="/giris.html">Giriş Yap</a>
+            <a href="/giris.html" data-i18n="nav_login">Giriş Yap</a>
         </div>
     </nav>
 
     <div class="support-wrap">
         <div class="support-hero">
-            <h1>Bilgi ve Destek Merkezi</h1>
-            <p>Teqlif'in gelişmiş özelliklerini keşfedin veya aradığınız yanıtı anında bulun.</p>
+            <h1 data-i18n="hero_h1">Bilgi ve Destek Merkezi</h1>
+            <p data-i18n="hero_p">Teqlif'in gelişmiş özelliklerini keşfedin veya aradığınız yanıtı anında bulun.</p>
         </div>
 
         <!-- KATEGORİ 1 -->
         <div class="category-block">
             <h2 class="category-title">
                 <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                Hesap İşlemleri, Profil ve Destek
+                <span data-i18n="cat1_title">Hesap İşlemleri, Profil ve Destek</span>
             </h2>
-            
+
             <div class="accordion-item">
-                <button class="accordion-header">Teqlif'e nasıl kayıt olabilirim ve giriş yapabilirim?
+                <button class="accordion-header"><span data-i18n="cat1_q1">Teqlif'e nasıl kayıt olabilirim ve giriş yapabilirim?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat1_a1">
                         Ana sayfadaki "Giriş Yap / Kayıt Ol" butonunu kullanarak E-posta adresinizle saniyeler içinde hesabınızı oluşturabilir veya mevcut hesabınıza güvenle giriş yapabilirsiniz.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">E-posta adresimi neden doğrulamalıyım?
+                <button class="accordion-header"><span data-i18n="cat1_q2">E-posta adresimi neden doğrulamalıyım?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat1_a2">
                         Hesabınızın güvenliğini sağlamak ve şifre sıfırlama gibi kritik işlemleri yapabilmek için e-posta doğrulamanız zorunludur. Doğrulanmış e-postalar <strong>Mavi Tik</strong> (Onaylı Hesap) sürecinin de ilk adımıdır.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">Profilimi nasıl düzenleyebilirim (İsim, Fotoğraf, Bio)?
+                <button class="accordion-header"><span data-i18n="cat1_q3">Profilimi nasıl düzenleyebilirim (İsim, Fotoğraf, Bio)?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat1_a3">
                         Uygulama içerisinden <strong>"Profilim"</strong> sekmesine giderek <strong>Profili Düzenle</strong> butonuna tıklayabilirsiniz. Açılan ekranda profil fotoğrafınızı (avatar) değiştirebilir, ad-soyad bilgilerinizi güncelleyebilir ve potansiyel alıcıların sizi daha iyi tanıması için "Hakkımda (Bio)" kısmına kendinizi anlatan bir açıklama yazabilirsiniz.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">Şifremi unuttum, ne yapmalıyım?
+                <button class="accordion-header"><span data-i18n="cat1_q4">Şifremi unuttum, ne yapmalıyım?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat1_a4">
                         Giriş ekranındaki "Şifremi Unuttum" bağlantısına tıklayarak e-posta adresinize bir sıfırlama bağlantısı isteyebilir ve yeni şifrenizi belirleyebilirsiniz.
                     </div>
                 </div>
             </div>
-            
+
             <div class="accordion-item">
-                <button class="accordion-header">Hesabımı nasıl silebilirim?
+                <button class="accordion-header"><span data-i18n="cat1_q5">Hesabımı nasıl silebilirim?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat1_a5">
                         Ayarlar &gt; Hesabı Sil yolunu izleyerek hesabınızı kalıcı olarak silebilirsiniz. Bu işlem geri alınamaz; tüm verileriniz ve ilanlarınız sistemden kalıcı olarak kaldırılır.
                     </div>
                 </div>
@@ -283,48 +289,48 @@
         <div class="category-block">
             <h2 class="category-title">
                 <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                Keşif, Öneriler ve Menüler
+                <span data-i18n="cat2_title">Keşif, Öneriler ve Menüler</span>
             </h2>
 
             <div class="accordion-item">
-                <button class="accordion-header">"Önerilen Satıcılar" bölümünde kimler yer alır?
+                <button class="accordion-header"><span data-i18n="cat2_q1">"Önerilen Satıcılar" bölümünde kimler yer alır?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat2_a1">
                         Bu liste yapay zeka algoritmamız tarafından otomatik belirlenir. Profilinde yüksek puanlama alan, ilanları sık ziyaret edilen, mesajlara hızlı yanıt veren ve genellikle <strong>PRO</strong> aboneliğine veya "Güvenilir Satıcı" rozetine sahip kullanıcılar burada sergilenerek platformdaki binlerce kişiye tavsiye edilir.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">"Önerilen Yayıncılar" bölümü nasıl çalışır?
+                <button class="accordion-header"><span data-i18n="cat2_q2">"Önerilen Yayıncılar" bölümü nasıl çalışır?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat2_a2">
                         SwipeLive platformunda düzenli olarak canlı yayın açan, yayınlarında yüksek <strong>"Hype" (Heyecan)</strong> puanına ulaşan ve aktif bir takipçi/izleyici kitlesine sahip yayıncılar sistem tarafından otomatik olarak Keşfet sayfasının en üstüne taşınır.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">"İlanlar" ve "Keşfet" sayfaları arasındaki fark nedir?
+                <button class="accordion-header"><span data-i18n="cat2_q3">"İlanlar" ve "Keşfet" sayfaları arasındaki fark nedir?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat2_a3">
                         <strong>İlanlar</strong> sayfası yapay zekanın tamamen sizin ilgi alanlarınıza özel seçtiği ilanların ve en son eklenenlerin bulunduğu dikey bir akıştır. <strong>Keşfet</strong> sayfası ise; kategori bazlı detaylı aramalar yapabileceğiniz, popüler satıcı ve yayıncıları keşfedebileceğiniz ana arama merkezidir.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">"Canlı" ve "Mesajlar" menüleri ne işe yarar?
+                <button class="accordion-header"><span data-i18n="cat2_q4">"Canlı" ve "Mesajlar" menüleri ne işe yarar?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat2_a4">
                         <strong>Canlı:</strong> Satıcıların ürünlerini canlı yayında tanıttığı SwipeLive akışına ulaşmanızı sağlar. Canlı yayınları izleyebilir, açık artırmalara katılabilirsiniz.<br><br>
                         <strong>Mesajlar:</strong> İlgilendiğiniz ürünler için satıcılarla doğrudan sohbet edebilir ve güvenli bir şekilde fiyat pazarlığı (teklif) yapabilirsiniz.
                     </div>
@@ -336,37 +342,37 @@
         <div class="category-block">
             <h2 class="category-title">
                 <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                Rozetler, Etiketler ve TUCi Kredisi
+                <span data-i18n="cat3_title">Rozetler, Etiketler ve TUCi Kredisi</span>
             </h2>
 
             <div class="accordion-item">
-                <button class="accordion-header">Mavi Tik (Doğrulanmış Hesap) nedir?
+                <button class="accordion-header"><span data-i18n="cat3_q1">Mavi Tik (Doğrulanmış Hesap) nedir?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat3_a1">
                         Mavi tik, satıcının e-posta adresini ve telefon numarasını başarıyla doğruladığını gösterir. Bu rozet, potansiyel alıcılara sizin güvenilir bir gerçek kişi olduğunuzu kanıtlar.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">İlanlarda gördüğüm "👑 (Taç)" rozeti nedir?
+                <button class="accordion-header"><span data-i18n="cat3_q2">İlanlarda gördüğüm "👑 (Taç)" rozeti nedir?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat3_a2">
                         Bu rozet, ilanı paylaşan kullanıcının veya satıcının <strong>Teqlif PRO</strong> üyesi olduğunu gösterir. PRO satıcılar platform tarafından algoritmik olarak daha çok öne çıkarılan profesyonellerdir.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">"✅ Güvenilir" ve "⭐ Aktif" Satıcı rozetleri ne anlama gelir?
+                <button class="accordion-header"><span data-i18n="cat3_q3">"✅ Güvenilir" ve "⭐ Aktif" Satıcı rozetleri ne anlama gelir?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat3_a3">
                         <strong>✅ Güvenilir Satıcı:</strong> Kimlik bilgilerini doğrulamış, işlemleri sorunsuz tamamlanan ve platformda tam bir güven inşa etmiş deneyimli satıcılara verilir.<br><br>
                         <strong>⭐ Aktif Satıcı:</strong> Platformu sık kullanan, alıcıların mesajlarına hızlı yanıt veren ve düzenli aralıklarla yeni ilanlar giren dinamik satıcıları temsil eder.
                     </div>
@@ -374,11 +380,11 @@
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">"Sponsorlu", "Trending" ve "LIVE" etiketleri neyi ifade eder?
+                <button class="accordion-header"><span data-i18n="cat3_q4">"Sponsorlu", "Trending" ve "LIVE" etiketleri neyi ifade eder?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat3_a4">
                         <strong>Sponsorlu:</strong> Satıcının TUCi kredisi kullanarak ilanını öne çıkardığını belirtir.<br><br>
                         <strong>Trending (Ateş):</strong> İlanın son zamanlarda çok kişi tarafından incelendiğini veya favoriye eklendiğini (sıcak fırsat) gösterir.<br><br>
                         <strong>LIVE (Yanıp Sönen):</strong> Satıcının o an söz konusu ürün için canlı yayın (SwipeLive) yaptığını gösterir. Doğrudan açık artırmaya katılabilirsiniz.
@@ -387,11 +393,11 @@
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">TUCi nedir, nerelerde kullanılır?
+                <button class="accordion-header"><span data-i18n="cat3_q5">TUCi nedir, nerelerde kullanılır?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat3_a5">
                         TUCi, Teqlif içerisindeki sanal para/kredi birimimizdir. İlanlarınızı öne çıkarmak (Sponsorlu yapmak), canlı yayınlarda favori satıcılarınıza hediye göndermek, Yapay Zeka ile fiyat analizi yaptırmak ve "Sıcak Talep" özelliğiyle doğrudan alıcılara ulaşmak için kullanılır. TUCi bakiyenizi profil ekranındaki Cüzdan kartından yönetebilirsiniz.
                     </div>
                 </div>
@@ -402,37 +408,37 @@
         <div class="category-block">
             <h2 class="category-title">
                 <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                Canlı Yayınlar (SwipeLive) ve Açık Artırma
+                <span data-i18n="cat4_title">Canlı Yayınlar (SwipeLive) ve Açık Artırma</span>
             </h2>
 
             <div class="accordion-item">
-                <button class="accordion-header">Yayıncı (Host) ekranında neler yapabilirim?
+                <button class="accordion-header"><span data-i18n="cat4_q1">Yayıncı (Host) ekranında neler yapabilirim?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat4_a1">
                         Kendi canlı yayınınızı başlatarak satmak istediğiniz ürünü etkileşimli şekilde tanıtabilirsiniz. Host ekranında sohbeti yönetebilir, ürününüz için <strong>Açık Artırma başlatabilir</strong>, gelen teklifleri (Bid) anlık görebilir ve sürenin sonunda en yüksek teklifi <strong>kabul edip satışı saniyeler içinde onaylayabilirsiniz</strong>. Ayrıca izleyicilerden gelen TUCi hediyelerini anlık olarak ekranda görürsünüz.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">İzleyici (Viewer) ekranının özellikleri nelerdir?
+                <button class="accordion-header"><span data-i18n="cat4_q2">İzleyici (Viewer) ekranının özellikleri nelerdir?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat4_a2">
                         Diğer satıcıların canlı yayınlarını <strong>ekranı dikey olarak kaydırarak (SwipeLive)</strong> kesintisiz bir şekilde izleyebilirsiniz. İzleyici olarak sohbete katılabilir, yayıncıyı desteklemek için TUCi hediyeleri gönderebilir ve eğer o an bir açık artırma varsa ürüne <strong>Canlı Teklif</strong> verebilirsiniz.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">Hype (Heyecan) seviyesi nedir?
+                <button class="accordion-header"><span data-i18n="cat4_q3">Hype (Heyecan) seviyesi nedir?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat4_a3">
                         İzleyiciler sohbete katıldıkça, yayıncıyı beğendikçe ve hediye gönderdikçe odanın Hype (Heyecan) puanı artar. Puan belirli bir limiti aştığında, sistem otomatik olarak yayının o heyecanlı anını yakalar ve <strong>"Öne Çıkan Video (Highlight)"</strong> olarak kaydederek satıcının ilan vitrinine ekler.
                     </div>
                 </div>
@@ -443,48 +449,48 @@
         <div class="category-block">
             <h2 class="category-title">
                 <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                PRO Araçları (Pro Tools) ve Yapay Zeka
+                <span data-i18n="cat5_title">PRO Araçları (Pro Tools) ve Yapay Zeka</span>
             </h2>
 
             <div class="accordion-item">
-                <button class="accordion-header">Dönüşüm Hunisi (Pro Insights) nedir?
+                <button class="accordion-header"><span data-i18n="cat5_q1">Dönüşüm Hunisi (Pro Insights) nedir?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat5_a1">
                         Sadece PRO satıcılara özel olan kapsamlı bir araçtır. İlanınızın kaç kez görüntülendiğini, alıcıların ilan detayında ne kadar vakit geçirdiğini (dwell time) ve teklif vermekte tereddüt edenlerin (hesitation) oranını detaylıca raporlayarak satış stratejinizi optimize etmenizi sağlar.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">Yapay Zeka Fiyat Tahmini (AI Price Intel) nasıl çalışır?
+                <button class="accordion-header"><span data-i18n="cat5_q2">Yapay Zeka Fiyat Tahmini (AI Price Intel) nasıl çalışır?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat5_a2">
                         Platformumuzdaki milyonlarca satır veriyi anlık analiz eden yapay zekamız, ürününüzün başlığına ve kategorisine bakarak en hızlı satılabilecek optimum fiyatı size önerir. PRO kullanıcılar bu özelliği her ay 6 kez ücretsiz kullanabilir.
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">"Sıcak Talep" (Alıcı Bul / Lead Gen) özelliği nedir?
+                <button class="accordion-header"><span data-i18n="cat5_q3">"Sıcak Talep" (Alıcı Bul / Lead Gen) özelliği nedir?</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat5_a3">
                         İlanınıza en uygun potansiyel alıcıları yapay zeka ile eşleştirerek, doğrudan onların telefonlarına veya mail adreslerine "Önerilen İlan" bildirimi gönderen sistemdir. PRO üyeler her ay 6 kez "Sıcak Talep" blast hakkını ücretsiz olarak kullanabilir!
                     </div>
                 </div>
             </div>
 
             <div class="accordion-item">
-                <button class="accordion-header">Rekabet Analizi ve En İyi Yayın Saati Tahmini
+                <button class="accordion-header"><span data-i18n="cat5_q4">Rekabet Analizi ve En İyi Yayın Saati Tahmini</span>
                     <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"></path></svg>
                 </button>
                 <div class="accordion-content">
-                    <div class="accordion-content-inner">
+                    <div class="accordion-content-inner" data-i18n-html="cat5_a4">
                         <strong>Rekabet Analizi:</strong> İlanınızın pazar ortalamasına göre fiyat durumunu, rakiplerinize kıyasla tıklanma oranınızı ve kullanıcıların ilan galerinizden kaçıncı fotoğrafta ayrıldığını gösterir.<br><br>
                         <strong>Yayın Saati Tahmini:</strong> PRO Araçlarındaki "En İyi Yayın Saati" modülü, takipçilerinizin ve platformdaki potansiyel alıcıların en aktif olduğu saatleri size raporlar.
                     </div>
@@ -499,25 +505,267 @@
                     <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                 </div>
                 <div class="contact-info">
-                    <h3>Genel Destek</h3>
-                    <p>destek@teqlif.com</p>
+                    <h3 data-i18n="contact1_h3">Genel Destek</h3>
+                    <p data-i18n="contact1_p">destek@teqlif.com</p>
                 </div>
             </a>
-            
+
             <a href="mailto:destek@teqlif.com" class="contact-card">
                 <div class="contact-icon" style="background:#fef2f2; color:#ef4444;">
                     <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
                 </div>
                 <div class="contact-info">
-                    <h3>Güvenlik & Şikayet</h3>
-                    <p>destek@teqlif.com</p>
+                    <h3 data-i18n="contact2_h3">Güvenlik &amp; Şikayet</h3>
+                    <p data-i18n="contact2_p">destek@teqlif.com</p>
                 </div>
             </a>
         </div>
     </div>
+
+    <script>
+    window.I18N_PAGE = {
+      tr: {
+        _title: 'Teqlif Bilgi ve Destek Merkezi',
+        _description: 'teqlif platformu kullanım rehberi, destek merkezi ve sık sorulan sorular.'
+      },
+      en: {
+        _title: 'Teqlif Help & Support Center',
+        _description: 'Teqlif platform user guide, support center and frequently asked questions.',
+        nav_login: 'Sign In',
+        hero_h1: 'Help & Support Center',
+        hero_p: 'Discover Teqlif\'s advanced features or find the answer you\'re looking for instantly.',
+        cat1_title: 'Account, Profile & Support',
+        cat1_q1: 'How do I register and log in to Teqlif?',
+        cat1_a1: 'Use the "Sign In / Register" button on the homepage to create your account in seconds with your email address, or securely log in to your existing account.',
+        cat1_q2: 'Why do I need to verify my email address?',
+        cat1_a2: 'Email verification is required to secure your account and to perform critical operations such as password resets. Verified emails are also the first step in the <strong>Blue Tick</strong> (Verified Account) process.',
+        cat1_q3: 'How can I edit my profile (Name, Photo, Bio)?',
+        cat1_a3: 'Go to the <strong>"My Profile"</strong> tab in the app and tap the <strong>Edit Profile</strong> button. You can change your profile photo (avatar), update your name and surname, and write a description in the "About Me (Bio)" section so potential buyers can get to know you better.',
+        cat1_q4: 'I forgot my password, what should I do?',
+        cat1_a4: 'Click the "Forgot Password" link on the login screen to request a reset link sent to your email address, then set a new password.',
+        cat1_q5: 'How can I delete my account?',
+        cat1_a5: 'Go to Settings &gt; Delete Account to permanently delete your account. This action cannot be undone; all your data and listings will be permanently removed from the system.',
+        cat2_title: 'Discovery, Recommendations & Menus',
+        cat2_q1: 'Who is featured in the "Recommended Sellers" section?',
+        cat2_a1: 'This list is automatically determined by our AI algorithm. Users with high ratings, frequently visited listings, fast message responses, and typically with a <strong>PRO</strong> subscription or "Trusted Seller" badge are showcased here and recommended to thousands of people on the platform.',
+        cat2_q2: 'How does the "Recommended Streamers" section work?',
+        cat2_a2: 'Streamers who regularly go live on the SwipeLive platform, reach a high <strong>"Hype"</strong> score in their streams, and have an active follower/viewer base are automatically moved to the top of the Discover page by the system.',
+        cat2_q3: 'What is the difference between "Listings" and "Discover" pages?',
+        cat2_a3: '<strong>Listings</strong> is a vertical feed of listings hand-picked by AI specifically for your interests and the most recently added ones. <strong>Discover</strong> is the main search hub where you can perform detailed category-based searches and discover popular sellers and streamers.',
+        cat2_q4: 'What do the "Live" and "Messages" menus do?',
+        cat2_a4: '<strong>Live:</strong> Gives you access to the SwipeLive stream where sellers showcase their products in live broadcasts. You can watch live streams and participate in auctions.<br><br><strong>Messages:</strong> You can directly chat with sellers about products you\'re interested in and safely negotiate prices (make offers).',
+        cat3_title: 'Badges, Labels & TUCi Credits',
+        cat3_q1: 'What is the Blue Tick (Verified Account)?',
+        cat3_a1: 'The blue tick indicates that the seller has successfully verified their email address and phone number. This badge proves to potential buyers that you are a trustworthy real person.',
+        cat3_q2: 'What is the "👑 (Crown)" badge I see on listings?',
+        cat3_a2: 'This badge shows that the user or seller sharing the listing is a <strong>Teqlif PRO</strong> member. PRO sellers are professionals who are algorithmically boosted more by the platform.',
+        cat3_q3: 'What do the "✅ Trusted" and "⭐ Active" Seller badges mean?',
+        cat3_a3: '<strong>✅ Trusted Seller:</strong> Given to experienced sellers who have verified their identity, completed transactions smoothly, and built complete trust on the platform.<br><br><strong>⭐ Active Seller:</strong> Represents dynamic sellers who frequently use the platform, respond quickly to buyers\' messages, and regularly add new listings.',
+        cat3_q4: 'What do "Sponsored", "Trending" and "LIVE" labels mean?',
+        cat3_a4: '<strong>Sponsored:</strong> Indicates that the seller has used TUCi credits to boost their listing.<br><br><strong>Trending (Fire):</strong> Shows that the listing has been viewed or favorited by many people recently (hot deal).<br><br><strong>LIVE (Flashing):</strong> Shows that the seller is currently doing a live stream (SwipeLive) for that product. You can join the auction directly.',
+        cat3_q5: 'What is TUCi and where is it used?',
+        cat3_a5: 'TUCi is Teqlif\'s virtual currency/credit unit. It is used to boost your listings (make them Sponsored), send gifts to your favorite sellers in live streams, get AI price analysis, and reach buyers directly with the "Hot Demand" feature. You can manage your TUCi balance from the Wallet card on your profile screen.',
+        cat4_title: 'Live Streams (SwipeLive) & Auctions',
+        cat4_q1: 'What can I do on the Host screen?',
+        cat4_a1: 'You can start your own live stream and interactively showcase the product you want to sell. On the Host screen, you can manage the chat, <strong>start an Auction</strong> for your product, see incoming bids in real time, and at the end of the time, <strong>accept the highest bid and confirm the sale in seconds</strong>. You also see TUCi gifts from viewers on screen in real time.',
+        cat4_q2: 'What are the features of the Viewer screen?',
+        cat4_a2: 'You can watch other sellers\' live streams <strong>seamlessly by scrolling vertically (SwipeLive)</strong>. As a viewer, you can join the chat, send TUCi gifts to support the streamer, and if there is an ongoing auction, you can <strong>place a Live Bid</strong> on the product.',
+        cat4_q3: 'What is the Hype level?',
+        cat4_a3: 'As viewers join the chat, like the streamer, and send gifts, the room\'s Hype score increases. When the score exceeds a certain limit, the system automatically captures that exciting moment from the stream and saves it as a <strong>"Featured Video (Highlight)"</strong>, adding it to the seller\'s listing showcase.',
+        cat5_title: 'PRO Tools & AI',
+        cat5_q1: 'What is the Conversion Funnel (Pro Insights)?',
+        cat5_a1: 'This is a comprehensive tool exclusive to PRO sellers. It reports in detail how many times your listing has been viewed, how long buyers spent on the listing detail (dwell time), and the rate of those hesitating to make an offer (hesitation), allowing you to optimize your sales strategy.',
+        cat5_q2: 'How does AI Price Estimation (AI Price Intel) work?',
+        cat5_a2: 'Our AI, which analyzes millions of rows of data on our platform in real time, looks at your product\'s title and category to suggest the optimal price at which it will sell fastest. PRO users can use this feature 6 times per month for free.',
+        cat5_q3: 'What is the "Hot Demand" (Find Buyer / Lead Gen) feature?',
+        cat5_a3: 'This system matches the most suitable potential buyers for your listing using AI and directly sends a "Recommended Listing" notification to their phones or email addresses. PRO members can use 6 "Hot Demand" blasts per month for free!',
+        cat5_q4: 'Competition Analysis & Best Broadcast Time',
+        cat5_a4: '<strong>Competition Analysis:</strong> Shows your listing\'s price position compared to market average, your click-through rate compared to competitors, and which photo in your listing gallery viewers leave on.<br><br><strong>Best Broadcast Time:</strong> The "Best Broadcast Time" module in PRO Tools reports the most active hours for your followers and potential buyers on the platform.',
+        contact1_h3: 'General Support',
+        contact1_p: 'destek@teqlif.com',
+        contact2_h3: 'Security & Reports',
+        contact2_p: 'destek@teqlif.com'
+      },
+      ar: {
+        _title: 'مركز مساعدة ودعم Teqlif',
+        _description: 'دليل استخدام منصة Teqlif، مركز الدعم والأسئلة الشائعة.',
+        nav_login: 'تسجيل الدخول',
+        hero_h1: 'مركز المساعدة والدعم',
+        hero_p: 'اكتشف ميزات Teqlif المتقدمة أو ابحث عن إجابتك على الفور.',
+        cat1_title: 'الحساب والملف الشخصي والدعم',
+        cat1_q1: 'كيف أسجّل وأسجّل دخولي في Teqlif؟',
+        cat1_a1: 'استخدم زر "تسجيل الدخول / التسجيل" في الصفحة الرئيسية لإنشاء حسابك في ثوانٍ باستخدام بريدك الإلكتروني، أو تسجيل الدخول بأمان إلى حسابك الحالي.',
+        cat1_q2: 'لماذا يجب عليّ التحقق من بريدي الإلكتروني؟',
+        cat1_a2: 'التحقق من البريد الإلكتروني مطلوب لتأمين حسابك وإجراء عمليات حساسة كإعادة تعيين كلمة المرور. البريد الإلكتروني المُتحقَّق منه هو أيضاً الخطوة الأولى في عملية <strong>العلامة الزرقاء</strong> (الحساب الموثَّق).',
+        cat1_q3: 'كيف أعدّل ملفي الشخصي (الاسم، الصورة، السيرة الذاتية)؟',
+        cat1_a3: 'انتقل إلى تبويب <strong>"ملفي الشخصي"</strong> في التطبيق واضغط على زر <strong>تعديل الملف الشخصي</strong>. يمكنك تغيير صورة ملفك الشخصي، وتحديث اسمك، وكتابة وصف في قسم "نبذة عني" ليتعرف عليك المشترون المحتملون.',
+        cat1_q4: 'نسيتُ كلمة المرور، ماذا أفعل؟',
+        cat1_a4: 'انقر على رابط "نسيتُ كلمة المرور" في شاشة تسجيل الدخول لطلب رابط إعادة التعيين على بريدك الإلكتروني، ثم قم بتعيين كلمة مرور جديدة.',
+        cat1_q5: 'كيف يمكنني حذف حسابي؟',
+        cat1_a5: 'اذهب إلى الإعدادات &gt; حذف الحساب لحذف حسابك نهائياً. هذا الإجراء لا يمكن التراجع عنه؛ ستُحذف جميع بياناتك وإعلاناتك بشكل دائم من النظام.',
+        cat2_title: 'الاكتشاف والتوصيات والقوائم',
+        cat2_q1: 'من يظهر في قسم "البائعون الموصى بهم"؟',
+        cat2_a1: 'تُحدَّد هذه القائمة تلقائياً بواسطة خوارزمية الذكاء الاصطناعي لدينا. يُعرض هنا المستخدمون الحاصلون على تقييمات عالية، والذين تُزار إعلاناتهم كثيراً، ويردون على الرسائل بسرعة، وعادةً ما يمتلكون اشتراك <strong>PRO</strong> أو شارة "بائع موثوق".',
+        cat2_q2: 'كيف يعمل قسم "البثّاثون الموصى بهم"؟',
+        cat2_a2: 'يُنقل تلقائياً إلى أعلى صفحة الاكتشاف البثّاثون الذين يبثّون بانتظام على SwipeLive، ويحققون درجة <strong>"Hype"</strong> عالية في بثوثهم، ولديهم قاعدة متابعين/مشاهدين نشطة.',
+        cat2_q3: 'ما الفرق بين صفحتي "الإعلانات" و"الاكتشاف"؟',
+        cat2_a3: 'صفحة <strong>الإعلانات</strong> هي تدفق رأسي من الإعلانات التي اختارها الذكاء الاصطناعي خصيصاً لاهتماماتك وأحدث الإعلانات. صفحة <strong>الاكتشاف</strong> هي مركز البحث الرئيسي حيث يمكنك إجراء بحث مفصّل حسب الفئة واكتشاف البائعين والبثّاثين الشائعين.',
+        cat2_q4: 'ما وظيفة قائمتي "مباشر" و"الرسائل"؟',
+        cat2_a4: '<strong>مباشر:</strong> يتيح لك الوصول إلى بث SwipeLive حيث يعرض البائعون منتجاتهم مباشرةً. يمكنك مشاهدة البثوث المباشرة والمشاركة في المزادات.<br><br><strong>الرسائل:</strong> يمكنك الدردشة مباشرةً مع البائعين حول المنتجات التي تهتم بها والتفاوض على الأسعار بأمان.',
+        cat3_title: 'الشارات والعلامات وأرصدة TUCi',
+        cat3_q1: 'ما هي العلامة الزرقاء (الحساب الموثَّق)؟',
+        cat3_a1: 'تُشير العلامة الزرقاء إلى أن البائع قد تحقَّق بنجاح من عنوان بريده الإلكتروني ورقم هاتفه. تُثبت هذه الشارة للمشترين المحتملين أنك شخص حقيقي وموثوق.',
+        cat3_q2: 'ما هي شارة "👑 (التاج)" التي أراها في الإعلانات؟',
+        cat3_a2: 'تُشير هذه الشارة إلى أن المستخدم أو البائع الذي يشارك الإعلان هو عضو <strong>Teqlif PRO</strong>. البائعون PRO محترفون تُبرزهم المنصة خوارزمياً أكثر من غيرهم.',
+        cat3_q3: 'ما معنى شارتي "✅ موثوق" و"⭐ نشط" للبائع؟',
+        cat3_a3: '<strong>✅ بائع موثوق:</strong> يُمنح للبائعين ذوي الخبرة الذين تحققوا من هويتهم، وأتمّوا معاملاتهم بسلاسة، وبنوا ثقة كاملة على المنصة.<br><br><strong>⭐ بائع نشط:</strong> يمثّل البائعين الديناميكيين الذين يستخدمون المنصة كثيراً، ويردّون بسرعة على رسائل المشترين، ويضيفون إعلانات جديدة بانتظام.',
+        cat3_q4: 'ماذا تعني علامات "ممول" و"رائج" و"مباشر"؟',
+        cat3_a4: '<strong>ممول:</strong> يُشير إلى أن البائع استخدم أرصدة TUCi لتعزيز إعلانه.<br><br><strong>رائج (نار):</strong> يُظهر أن الإعلان شاهده أو أضافه كثيرون مؤخراً إلى المفضلة (صفقة رائجة).<br><br><strong>مباشر (وامض):</strong> يُظهر أن البائع يبثّ مباشرةً الآن لذلك المنتج (SwipeLive). يمكنك الانضمام للمزاد مباشرةً.',
+        cat3_q5: 'ما هو TUCi وأين يُستخدم؟',
+        cat3_a5: 'TUCi هو وحدة العملة/الرصيد الافتراضية داخل Teqlif. يُستخدم لتعزيز إعلاناتك (جعلها ممولة)، وإرسال هدايا لبائعيك المفضلين في البثوث المباشرة، والحصول على تحليل أسعار بالذكاء الاصطناعي، والوصول إلى المشترين مباشرةً عبر ميزة "الطلب الساخن". يمكنك إدارة رصيد TUCi من بطاقة المحفظة في شاشة ملفك الشخصي.',
+        cat4_title: 'البثوث المباشرة (SwipeLive) والمزادات',
+        cat4_q1: 'ماذا يمكنني فعله في شاشة المضيف (Host)؟',
+        cat4_a1: 'يمكنك بدء بثّك المباشر الخاص وتقديم المنتج الذي تريد بيعه بشكل تفاعلي. في شاشة المضيف يمكنك إدارة الدردشة، <strong>بدء مزاد</strong> لمنتجك، ورؤية العروض الواردة في الوقت الفعلي، وعند انتهاء الوقت <strong>قبول أعلى عرض وتأكيد البيع في ثوانٍ</strong>. كما ترى هدايا TUCi من المشاهدين على الشاشة فورياً.',
+        cat4_q2: 'ما مميزات شاشة المشاهد (Viewer)؟',
+        cat4_a2: 'يمكنك مشاهدة البثوث المباشرة للبائعين الآخرين <strong>بالتمرير الرأسي (SwipeLive)</strong> بسلاسة. كمشاهد يمكنك الانضمام للدردشة، وإرسال هدايا TUCi لدعم البثّاث، وإذا كان هناك مزاد جارٍ يمكنك <strong>تقديم عرض مباشر</strong> على المنتج.',
+        cat4_q3: 'ما هو مستوى Hype (الإثارة)؟',
+        cat4_a3: 'كلما انضم المشاهدون للدردشة وأعجبوا بالبثّاث وأرسلوا الهدايا، ترتفع درجة Hype في الغرفة. عند تجاوز الدرجة حداً معيناً، يلتقط النظام تلقائياً تلك اللحظة المثيرة ويحفظها كـ <strong>"فيديو مميّز (Highlight)"</strong> ويضيفها إلى واجهة إعلانات البائع.',
+        cat5_title: 'أدوات PRO والذكاء الاصطناعي',
+        cat5_q1: 'ما هو قمع التحويل (Pro Insights)؟',
+        cat5_a1: 'هذه أداة شاملة حصرية للبائعين PRO. تُقدّم تقريراً مفصّلاً عن عدد مرات مشاهدة إعلانك، والوقت الذي يقضيه المشترون في تفاصيل الإعلان (وقت التوقف)، ونسبة من يترددون في تقديم عرض (التردد)، مما يتيح لك تحسين استراتيجية مبيعاتك.',
+        cat5_q2: 'كيف يعمل تقدير السعر بالذكاء الاصطناعي (AI Price Intel)؟',
+        cat5_a2: 'يُحلّل الذكاء الاصطناعي لدينا ملايين صفوف البيانات على منصتنا في الوقت الفعلي، وينظر في عنوان منتجك وفئته ليقترح لك السعر الأمثل للبيع الأسرع. يمكن لمستخدمي PRO استخدام هذه الميزة 6 مرات مجاناً كل شهر.',
+        cat5_q3: 'ما هي ميزة "الطلب الساخن" (إيجاد مشترٍ / Lead Gen)؟',
+        cat5_a3: 'يطابق هذا النظام أكثر المشترين المحتملين ملاءمةً لإعلانك بالذكاء الاصطناعي ويرسل إشعار "إعلان موصى به" مباشرةً إلى هواتفهم أو عناوين بريدهم الإلكتروني. يمكن لأعضاء PRO استخدام 6 "طلبات ساخنة" مجاناً كل شهر!',
+        cat5_q4: 'تحليل المنافسة وتوقع أفضل وقت للبث',
+        cat5_a4: '<strong>تحليل المنافسة:</strong> يُظهر وضع سعر إعلانك مقارنةً بمتوسط السوق، ونسبة النقر مقارنةً بمنافسيك، والصورة التي يغادر عندها المستخدمون معرض إعلانك.<br><br><strong>أفضل وقت للبث:</strong> تُقدّم وحدة "أفضل وقت للبث" في أدوات PRO تقريراً بالساعات الأكثر نشاطاً لمتابعيك والمشترين المحتملين على المنصة.',
+        contact1_h3: 'الدعم العام',
+        contact1_p: 'destek@teqlif.com',
+        contact2_h3: 'الأمان والشكاوى',
+        contact2_p: 'destek@teqlif.com'
+      },
+      ru: {
+        _title: 'Справочный центр Teqlif',
+        _description: 'Руководство пользователя Teqlif, центр поддержки и часто задаваемые вопросы.',
+        nav_login: 'Войти',
+        hero_h1: 'Справочный центр',
+        hero_p: 'Откройте для себя расширенные возможности Teqlif или мгновенно найдите нужный ответ.',
+        cat1_title: 'Аккаунт, профиль и поддержка',
+        cat1_q1: 'Как зарегистрироваться и войти в Teqlif?',
+        cat1_a1: 'Используйте кнопку «Войти / Зарегистрироваться» на главной странице, чтобы создать аккаунт за секунды с помощью электронной почты или безопасно войти в существующий.',
+        cat1_q2: 'Зачем подтверждать адрес электронной почты?',
+        cat1_a2: 'Подтверждение почты необходимо для защиты аккаунта и выполнения важных операций, например сброса пароля. Подтверждённая почта — первый шаг к получению <strong>Синей галочки</strong> (Верифицированный аккаунт).',
+        cat1_q3: 'Как редактировать профиль (имя, фото, биографию)?',
+        cat1_a3: 'Перейдите на вкладку <strong>«Мой профиль»</strong> в приложении и нажмите кнопку <strong>Редактировать профиль</strong>. Вы можете сменить фото профиля, обновить имя и написать описание в разделе «О себе», чтобы потенциальные покупатели могли лучше вас узнать.',
+        cat1_q4: 'Я забыл пароль, что делать?',
+        cat1_a4: 'Нажмите ссылку «Забыли пароль?» на экране входа, чтобы запросить письмо с ссылкой для сброса пароля, и установите новый пароль.',
+        cat1_q5: 'Как удалить аккаунт?',
+        cat1_a5: 'Перейдите в Настройки &gt; Удалить аккаунт для постоянного удаления. Это действие необратимо — все данные и объявления будут безвозвратно удалены из системы.',
+        cat2_title: 'Поиск, рекомендации и меню',
+        cat2_q1: 'Кто попадает в раздел «Рекомендуемые продавцы»?',
+        cat2_a1: 'Список формируется автоматически алгоритмом ИИ. Здесь представлены пользователи с высокими оценками, популярными объявлениями, быстрыми ответами на сообщения, обычно имеющие подписку <strong>PRO</strong> или значок «Доверенный продавец».',
+        cat2_q2: 'Как работает раздел «Рекомендуемые стримеры»?',
+        cat2_a2: 'Стримеры, которые регулярно ведут прямые эфиры на SwipeLive, набирают высокий <strong>«Hype»</strong> в трансляциях и имеют активную аудиторию, автоматически поднимаются системой на вершину страницы «Поиск».',
+        cat2_q3: 'В чём разница между «Объявлениями» и «Поиском»?',
+        cat2_a3: '<strong>Объявления</strong> — вертикальная лента объявлений, подобранных ИИ специально для ваших интересов и самых новых добавлений. <strong>Поиск</strong> — главный поисковый центр для детального поиска по категориям и обнаружения популярных продавцов и стримеров.',
+        cat2_q4: 'Для чего нужны меню «Прямой эфир» и «Сообщения»?',
+        cat2_a4: '<strong>Прямой эфир:</strong> Даёт доступ к трансляции SwipeLive, где продавцы демонстрируют товары. Вы можете смотреть эфиры и участвовать в аукционах.<br><br><strong>Сообщения:</strong> Вы можете напрямую общаться с продавцами об интересующих товарах и безопасно торговаться (делать предложения).',
+        cat3_title: 'Значки, метки и кредиты TUCi',
+        cat3_q1: 'Что такое Синяя галочка (Верифицированный аккаунт)?',
+        cat3_a1: 'Синяя галочка означает, что продавец успешно подтвердил адрес электронной почты и номер телефона. Этот значок доказывает потенциальным покупателям, что вы — реальный и надёжный человек.',
+        cat3_q2: 'Что означает значок «👑 (Корона)» в объявлениях?',
+        cat3_a2: 'Этот значок указывает, что пользователь или продавец, разместивший объявление, является участником <strong>Teqlif PRO</strong>. PRO-продавцы — профессионалы, которые алгоритмически продвигаются платформой активнее.',
+        cat3_q3: 'Что означают значки «✅ Доверенный» и «⭐ Активный» продавец?',
+        cat3_a3: '<strong>✅ Доверенный продавец:</strong> Присваивается опытным продавцам, подтвердившим личность, успешно завершившим сделки и завоевавшим полное доверие на платформе.<br><br><strong>⭐ Активный продавец:</strong> Представляет динамичных продавцов, часто использующих платформу, быстро отвечающих покупателям и регулярно добавляющих новые объявления.',
+        cat3_q4: 'Что означают метки «Спонсировано», «В тренде» и «LIVE»?',
+        cat3_a4: '<strong>Спонсировано:</strong> Продавец использовал кредиты TUCi для продвижения объявления.<br><br><strong>В тренде (Огонь):</strong> Объявление просматривало или добавляло в избранное много людей (горячее предложение).<br><br><strong>LIVE (Мигающий):</strong> Продавец в данный момент ведёт прямой эфир (SwipeLive) для этого товара. Вы можете сразу присоединиться к аукциону.',
+        cat3_q5: 'Что такое TUCi и где он используется?',
+        cat3_a5: 'TUCi — виртуальная валюта/кредит в Teqlif. Используется для продвижения объявлений (спонсирование), отправки подарков любимым продавцам в прямых эфирах, анализа цен с помощью ИИ и прямого охвата покупателей через функцию «Горячий спрос». Управляйте балансом TUCi в карточке «Кошелёк» на экране профиля.',
+        cat4_title: 'Прямые эфиры (SwipeLive) и аукционы',
+        cat4_q1: 'Что можно делать на экране ведущего (Host)?',
+        cat4_a1: 'Запустите собственный прямой эфир и интерактивно презентуйте товар для продажи. На экране ведущего вы управляете чатом, <strong>запускаете аукцион</strong> для товара, видите ставки в реальном времени и по истечении времени <strong>принимаете наивысшую ставку и подтверждаете продажу за секунды</strong>. Также вы мгновенно видите на экране подарки TUCi от зрителей.',
+        cat4_q2: 'Каковы возможности экрана зрителя (Viewer)?',
+        cat4_a2: 'Вы можете смотреть прямые эфиры других продавцов, <strong>прокручивая экран вертикально (SwipeLive)</strong>. Как зритель вы можете участвовать в чате, отправлять подарки TUCi в поддержку стримера, а при наличии аукциона — <strong>делать ставку в прямом эфире</strong>.',
+        cat4_q3: 'Что такое уровень Hype (Ажиотаж)?',
+        cat4_a3: 'По мере того как зрители вступают в чат, лайкают стримера и отправляют подарки, показатель Hype в комнате растёт. Когда показатель превышает определённый порог, система автоматически фиксирует этот захватывающий момент и сохраняет его как <strong>«Выделенное видео (Highlight)»</strong>, добавляя его в витрину объявлений продавца.',
+        cat5_title: 'Инструменты PRO и ИИ',
+        cat5_q1: 'Что такое воронка конверсий (Pro Insights)?',
+        cat5_a1: 'Это комплексный инструмент только для PRO-продавцов. Он подробно отчитывается о количестве просмотров вашего объявления, времени пребывания покупателей на странице (dwell time) и доле сомневающихся перед ставкой (hesitation), позволяя оптимизировать стратегию продаж.',
+        cat5_q2: 'Как работает оценка цены ИИ (AI Price Intel)?',
+        cat5_a2: 'Наш ИИ анализирует миллионы строк данных на платформе в реальном времени и, исходя из названия и категории вашего товара, предлагает оптимальную цену для быстрейшей продажи. PRO-пользователи могут использовать эту функцию 6 раз в месяц бесплатно.',
+        cat5_q3: 'Что такое «Горячий спрос» (Найти покупателя / Lead Gen)?',
+        cat5_a3: 'Система подбирает наиболее подходящих потенциальных покупателей для вашего объявления с помощью ИИ и напрямую отправляет уведомление «Рекомендуемое объявление» на их телефоны или e-mail. PRO-участники могут бесплатно использовать 6 рассылок «Горячий спрос» в месяц!',
+        cat5_q4: 'Анализ конкурентов и прогноз лучшего времени для эфира',
+        cat5_a4: '<strong>Анализ конкурентов:</strong> Показывает ценовую позицию вашего объявления относительно рыночного среднего, CTR по сравнению с конкурентами и на какой фотографии уходят зрители из галереи.<br><br><strong>Лучшее время для эфира:</strong> Модуль «Лучшее время для эфира» в инструментах PRO отчитывается о наиболее активных часах ваших подписчиков и потенциальных покупателей на платформе.',
+        contact1_h3: 'Общая поддержка',
+        contact1_p: 'destek@teqlif.com',
+        contact2_h3: 'Безопасность и жалобы',
+        contact2_p: 'destek@teqlif.com'
+      },
+      de: {
+        _title: 'Teqlif Hilfe- und Supportzentrum',
+        _description: 'Teqlif Plattform-Benutzerhandbuch, Support-Zentrum und häufig gestellte Fragen.',
+        nav_login: 'Anmelden',
+        hero_h1: 'Hilfe- und Supportzentrum',
+        hero_p: 'Entdecken Sie die erweiterten Funktionen von Teqlif oder finden Sie sofort die gesuchte Antwort.',
+        cat1_title: 'Konto, Profil & Support',
+        cat1_q1: 'Wie registriere ich mich bei Teqlif und wie melde ich mich an?',
+        cat1_a1: 'Verwenden Sie die Schaltfläche „Anmelden / Registrieren" auf der Startseite, um mit Ihrer E-Mail-Adresse in Sekunden ein Konto zu erstellen oder sich sicher in Ihr bestehendes Konto einzuloggen.',
+        cat1_q2: 'Warum muss ich meine E-Mail-Adresse verifizieren?',
+        cat1_a2: 'Die E-Mail-Verifizierung ist erforderlich, um Ihr Konto zu sichern und kritische Vorgänge wie das Zurücksetzen von Passwörtern durchzuführen. Verifizierte E-Mails sind auch der erste Schritt des <strong>Blauen Häkchen</strong>-Prozesses (Verifiziertes Konto).',
+        cat1_q3: 'Wie kann ich mein Profil bearbeiten (Name, Foto, Bio)?',
+        cat1_a3: 'Gehen Sie in der App zur Registerkarte <strong>„Mein Profil"</strong> und tippen Sie auf die Schaltfläche <strong>Profil bearbeiten</strong>. Sie können Ihr Profilbild ändern, Ihren Namen aktualisieren und im Abschnitt „Über mich (Bio)" eine Beschreibung schreiben, damit potenzielle Käufer Sie besser kennenlernen.',
+        cat1_q4: 'Ich habe mein Passwort vergessen, was soll ich tun?',
+        cat1_a4: 'Klicken Sie auf den Link „Passwort vergessen" auf dem Anmeldebildschirm, um einen Reset-Link an Ihre E-Mail-Adresse anzufordern, und legen Sie dann ein neues Passwort fest.',
+        cat1_q5: 'Wie kann ich mein Konto löschen?',
+        cat1_a5: 'Gehen Sie zu Einstellungen &gt; Konto löschen, um Ihr Konto dauerhaft zu löschen. Diese Aktion kann nicht rückgängig gemacht werden; alle Ihre Daten und Inserate werden dauerhaft aus dem System entfernt.',
+        cat2_title: 'Entdecken, Empfehlungen & Menüs',
+        cat2_q1: 'Wer ist im Bereich „Empfohlene Verkäufer" zu finden?',
+        cat2_a1: 'Diese Liste wird automatisch von unserem KI-Algorithmus bestimmt. Benutzer mit hohen Bewertungen, häufig besuchten Inseraten, schnellen Antworten auf Nachrichten und typischerweise mit einem <strong>PRO</strong>-Abonnement oder „Vertrauenswürdiger Verkäufer"-Abzeichen werden hier präsentiert und Tausenden von Nutzern empfohlen.',
+        cat2_q2: 'Wie funktioniert der Bereich „Empfohlene Streamer"?',
+        cat2_a2: 'Streamer, die regelmäßig live auf SwipeLive gehen, einen hohen <strong>„Hype"</strong>-Wert in ihren Streams erreichen und eine aktive Follower-/Zuschauerbasis haben, werden vom System automatisch an die Spitze der Entdecken-Seite verschoben.',
+        cat2_q3: 'Was ist der Unterschied zwischen „Inserate" und „Entdecken"?',
+        cat2_a3: '<strong>Inserate</strong> ist ein vertikaler Feed von Inseraten, die die KI speziell für Ihre Interessen und die zuletzt hinzugefügten ausgewählt hat. <strong>Entdecken</strong> ist das Haupt-Suchzentrum, in dem Sie detaillierte kategoriebasierte Suchen durchführen und beliebte Verkäufer und Streamer entdecken können.',
+        cat2_q4: 'Wozu dienen die Menüs „Live" und „Nachrichten"?',
+        cat2_a4: '<strong>Live:</strong> Gibt Ihnen Zugang zum SwipeLive-Stream, wo Verkäufer ihre Produkte in Live-Übertragungen präsentieren. Sie können Live-Streams ansehen und an Auktionen teilnehmen.<br><br><strong>Nachrichten:</strong> Sie können direkt mit Verkäufern über Produkte chatten, die Sie interessieren, und sicher über Preise verhandeln (Angebote machen).',
+        cat3_title: 'Abzeichen, Labels & TUCi-Credits',
+        cat3_q1: 'Was ist das Blaue Häkchen (Verifiziertes Konto)?',
+        cat3_a1: 'Das blaue Häkchen zeigt an, dass der Verkäufer seine E-Mail-Adresse und Telefonnummer erfolgreich verifiziert hat. Dieses Abzeichen beweist potenziellen Käufern, dass Sie eine vertrauenswürdige echte Person sind.',
+        cat3_q2: 'Was ist das „👑 (Krone)"-Abzeichen, das ich bei Inseraten sehe?',
+        cat3_a2: 'Dieses Abzeichen zeigt, dass der Benutzer oder Verkäufer, der das Inserat teilt, ein <strong>Teqlif PRO</strong>-Mitglied ist. PRO-Verkäufer sind Profis, die von der Plattform algorithmisch stärker hervorgehoben werden.',
+        cat3_q3: 'Was bedeuten die „✅ Vertrauenswürdig"- und „⭐ Aktiv"-Abzeichen für Verkäufer?',
+        cat3_a3: '<strong>✅ Vertrauenswürdiger Verkäufer:</strong> Wird erfahrenen Verkäufern verliehen, die ihre Identität verifiziert haben, Transaktionen reibungslos abgewickelt haben und volles Vertrauen auf der Plattform aufgebaut haben.<br><br><strong>⭐ Aktiver Verkäufer:</strong> Repräsentiert dynamische Verkäufer, die die Plattform häufig nutzen, schnell auf Käufernachrichten reagieren und regelmäßig neue Inserate hinzufügen.',
+        cat3_q4: 'Was bedeuten die Labels „Gesponsert", „Trending" und „LIVE"?',
+        cat3_a4: '<strong>Gesponsert:</strong> Zeigt an, dass der Verkäufer TUCi-Credits verwendet hat, um sein Inserat zu boosten.<br><br><strong>Trending (Feuer):</strong> Zeigt, dass das Inserat kürzlich von vielen Personen angesehen oder als Favorit gespeichert wurde (heißes Angebot).<br><br><strong>LIVE (Blinkend):</strong> Zeigt an, dass der Verkäufer gerade einen Live-Stream (SwipeLive) für dieses Produkt macht. Sie können direkt an der Auktion teilnehmen.',
+        cat3_q5: 'Was ist TUCi und wo wird es verwendet?',
+        cat3_a5: 'TUCi ist die virtuelle Währung/Krediteinheit in Teqlif. Es wird verwendet, um Inserate zu boosten (gesponsert machen), Lieblingsverkäufern in Live-Streams Geschenke zu senden, KI-Preisanalysen zu erhalten und Käufer direkt über die Funktion „Heiße Nachfrage" zu erreichen. Verwalten Sie Ihr TUCi-Guthaben über die Wallet-Karte auf Ihrem Profilbildschirm.',
+        cat4_title: 'Live-Streams (SwipeLive) & Auktionen',
+        cat4_q1: 'Was kann ich auf dem Host-Bildschirm machen?',
+        cat4_a1: 'Sie können Ihren eigenen Live-Stream starten und das Produkt, das Sie verkaufen möchten, interaktiv präsentieren. Auf dem Host-Bildschirm können Sie den Chat verwalten, eine <strong>Auktion starten</strong>, eingehende Gebote in Echtzeit sehen und am Ende der Zeit das <strong>höchste Gebot annehmen und den Verkauf in Sekunden bestätigen</strong>. Sie sehen auch TUCi-Geschenke von Zuschauern in Echtzeit auf dem Bildschirm.',
+        cat4_q2: 'Was sind die Funktionen des Zuschauer-Bildschirms (Viewer)?',
+        cat4_a2: 'Sie können Live-Streams anderer Verkäufer <strong>durch vertikales Scrollen (SwipeLive)</strong> nahtlos ansehen. Als Zuschauer können Sie am Chat teilnehmen, TUCi-Geschenke zur Unterstützung des Streamers senden, und wenn eine Auktion läuft, können Sie ein <strong>Live-Gebot</strong> auf das Produkt abgeben.',
+        cat4_q3: 'Was ist das Hype-Level?',
+        cat4_a3: 'Je mehr Zuschauer dem Chat beitreten, den Streamer mögen und Geschenke senden, desto höher steigt der Hype-Wert des Raums. Wenn der Wert eine bestimmte Grenze überschreitet, erfasst das System automatisch diesen aufregenden Moment aus dem Stream und speichert ihn als <strong>„Ausgewähltes Video (Highlight)"</strong>, das dem Inserat-Schaufenster des Verkäufers hinzugefügt wird.',
+        cat5_title: 'PRO-Tools & KI',
+        cat5_q1: 'Was ist der Konversionstrichter (Pro Insights)?',
+        cat5_a1: 'Dies ist ein umfassendes Tool exklusiv für PRO-Verkäufer. Es berichtet detailliert über die Anzahl der Aufrufe Ihres Inserats, wie lange Käufer auf der Insertdetailseite verbracht haben (Verweildauer) und die Rate derer, die zögern, ein Angebot zu machen (Zögern), sodass Sie Ihre Verkaufsstrategie optimieren können.',
+        cat5_q2: 'Wie funktioniert die KI-Preisschätzung (AI Price Intel)?',
+        cat5_a2: 'Unsere KI, die Millionen von Datenzeilen auf unserer Plattform in Echtzeit analysiert, schaut sich Titel und Kategorie Ihres Produkts an und schlägt Ihnen den optimalen Preis vor, zu dem es am schnellsten verkauft wird. PRO-Benutzer können diese Funktion 6 Mal pro Monat kostenlos nutzen.',
+        cat5_q3: 'Was ist die „Heiße Nachfrage"-Funktion (Käufer finden / Lead Gen)?',
+        cat5_a3: 'Dieses System findet mithilfe von KI die am besten geeigneten potenziellen Käufer für Ihr Inserat und sendet ihnen direkt eine „Empfohlenes Inserat"-Benachrichtigung auf ihre Telefone oder E-Mail-Adressen. PRO-Mitglieder können 6 „Heiße Nachfrage"-Aussendungen pro Monat kostenlos nutzen!',
+        cat5_q4: 'Wettbewerbsanalyse & beste Sendezeit',
+        cat5_a4: '<strong>Wettbewerbsanalyse:</strong> Zeigt die Preisposition Ihres Inserats im Vergleich zum Marktdurchschnitt, Ihre Klickrate im Vergleich zu Mitbewerbern und bei welchem Foto die Nutzer Ihre Inserat-Galerie verlassen.<br><br><strong>Beste Sendezeit:</strong> Das Modul „Beste Sendezeit" in den PRO-Tools berichtet über die aktivsten Stunden für Ihre Follower und potenzielle Käufer auf der Plattform.',
+        contact1_h3: 'Allgemeiner Support',
+        contact1_p: 'destek@teqlif.com',
+        contact2_h3: 'Sicherheit & Beschwerden',
+        contact2_p: 'destek@teqlif.com'
+      }
+    };
+    </script>
     <script src="/static/js/main.js"></script>
     <script src="/static/js/auth.js?v=8"></script>
     <script src="/static/js/support-page.js?v=2"></script>
+    <script src="/static/js/i18n-web.js?v=1"></script>
 </body>
 
 </html>
