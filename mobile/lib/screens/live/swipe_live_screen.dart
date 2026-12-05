@@ -1326,9 +1326,9 @@ class _SwipeLivePageState extends ConsumerState<_SwipeLivePage>
                           color: const Color(0xDDEF4444),
                           padding: const EdgeInsets.symmetric(vertical: 5),
                           alignment: Alignment.center,
-                          child: const Text(
-                            '✕ Sahneden Çık',
-                            style: TextStyle(
+                          child: Text(
+                            ref.read(localizationProvider).t('liveLeaveStageBtn'),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,

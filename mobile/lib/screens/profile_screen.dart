@@ -4250,7 +4250,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
     }
   }
 
-  String _txnDateGroup(String isoDate) {
+  String _txnDateGroup(String isoDate, TranslationPack loc) {
     if (isoDate.isEmpty) return '';
     try {
       final d = DateTime.parse(isoDate).toLocal();
@@ -4258,9 +4258,14 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
       final today = DateTime(now.year, now.month, now.day);
       final yesterday = today.subtract(const Duration(days: 1));
       final date = DateTime(d.year, d.month, d.day);
-      if (date == today) return 'Bugün';
-      if (date == yesterday) return 'Dün';
-      const m = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+      if (date == today) return loc.t('dateToday');
+      if (date == yesterday) return loc.t('dateYesterday');
+      final m = [
+        loc.t('dateMonthShortJan'), loc.t('dateMonthShortFeb'), loc.t('dateMonthShortMar'),
+        loc.t('dateMonthShortApr'), loc.t('dateMonthShortMay'), loc.t('dateMonthShortJun'),
+        loc.t('dateMonthShortJul'), loc.t('dateMonthShortAug'), loc.t('dateMonthShortSep'),
+        loc.t('dateMonthShortOct'), loc.t('dateMonthShortNov'), loc.t('dateMonthShortDec'),
+      ];
       return '${d.day} ${m[d.month - 1]}';
     } catch (_) {
       return '';
@@ -4676,13 +4681,13 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
                                 }
                                 final t = _txns[i];
                                 final thisGroup = _txnDateGroup(
-                                    t['created_at'] as String? ?? '');
+                                    t['created_at'] as String? ?? '', loc);
                                 String? groupHeader;
                                 if (i == 0) {
                                   groupHeader = thisGroup;
                                 } else {
                                   final prevGroup = _txnDateGroup(
-                                      _txns[i - 1]['created_at'] as String? ?? '');
+                                      _txns[i - 1]['created_at'] as String? ?? '', loc);
                                   if (thisGroup != prevGroup) groupHeader = thisGroup;
                                 }
                                 return Column(
@@ -5872,10 +5877,12 @@ class _ProTab extends ConsumerWidget {
     Color(0xFFEF4444), // Öncelikli Destek
   ];
 
-  static String _monthName(int m) {
-    const months = [
-      'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-      'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'
+  static String _monthName(int m, TranslationPack loc) {
+    final months = [
+      loc.t('dateMonthFullJan'), loc.t('dateMonthFullFeb'), loc.t('dateMonthFullMar'),
+      loc.t('dateMonthFullApr'), loc.t('dateMonthFullMay'), loc.t('dateMonthFullJun'),
+      loc.t('dateMonthFullJul'), loc.t('dateMonthFullAug'), loc.t('dateMonthFullSep'),
+      loc.t('dateMonthFullOct'), loc.t('dateMonthFullNov'), loc.t('dateMonthFullDec'),
     ];
     return months[m - 1];
   }
@@ -5910,13 +5917,14 @@ class _ProTab extends ConsumerWidget {
 
   Widget _buildActive(BuildContext context, WidgetRef ref) {
     final hub = ref.watch(subscriptionToolsProvider(userType));
+    final loc = ref.watch(localizationProvider);
 
     // Bitiş tarihi
     String expiryDisplay = '';
     if (proExpiresAt != null) {
       try {
         final d = DateTime.parse(proExpiresAt!).toLocal();
-        expiryDisplay = '${d.day} ${_monthName(d.month)} ${d.year}';
+        expiryDisplay = '${d.day} ${_monthName(d.month, loc)} ${d.year}';
       } catch (_) {}
     }
 
@@ -6760,9 +6768,9 @@ class _LockedEarningsPill extends StatelessWidget {
                           color: Color(0xFFD97706),
                         ),
                       ),
-                      const TextSpan(
-                        text: 'kazancın kilitli',
-                        style: TextStyle(
+                      TextSpan(
+                        text: loc.t('walletEarningsLocked'),
+                        style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFFD97706),
@@ -6770,9 +6778,9 @@ class _LockedEarningsPill extends StatelessWidget {
                       ),
                     ]),
                   ),
-                  const Text(
-                    'Hesabını doğrula, kazancını al',
-                    style: TextStyle(fontSize: 11, color: Color(0x99D97706)),
+                  Text(
+                    loc.t('walletEarningsLockedCta'),
+                    style: const TextStyle(fontSize: 11, color: Color(0x99D97706)),
                   ),
                 ],
               ),

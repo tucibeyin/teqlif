@@ -245,7 +245,7 @@ class _RetargetingScreenState extends ConsumerState<RetargetingScreen> {
           _buildROICard(loc.t("reportROI"), '$spent teqlik', '$costPerClick teqlik / ${loc.t("adReportMetricClicks")}'),
           if (campaigns != null && campaigns.isNotEmpty) ...[
             const SizedBox(height: 24),
-            Text('Gönderim Geçmişi',
+            Text(loc.t('retargetingHistoryTitle'),
               style: TextStyle(color: AppColors.textPrimary(context), fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 12),
             ...campaigns.map((c) => _buildCampaignCard(c)),
@@ -417,7 +417,7 @@ class _RetargetingScreenState extends ConsumerState<RetargetingScreen> {
     if (result != null && result['error'] == null) {
       TeqToast.success(loc.t("retargetingBlastSuccess"));
     } else {
-      final errMsg = result?['error'] as String? ?? 'Bir sorun oluştu, lütfen tekrar dene.';
+      final errMsg = result?['error'] as String? ?? loc.tOr('retargetingRetryError', 'Bir sorun oluştu, lütfen tekrar dene.');
       TeqToast.error(errMsg);
     }
   }
@@ -652,8 +652,8 @@ class _RetargetingScreenState extends ConsumerState<RetargetingScreen> {
           padding: const EdgeInsets.symmetric(vertical: 32),
           child: Text(
             error == 'pro_required'
-                ? 'Bu özellik yalnızca PRO kullanıcılara açıktır.'
-                : 'Veri yüklenemedi.',
+                ? loc.t('featureProOnly')
+                : loc.t('genericLoadError'),
             style: TextStyle(fontSize: 14, color: AppColors.textSecondary(context)),
             textAlign: TextAlign.center,
           ),

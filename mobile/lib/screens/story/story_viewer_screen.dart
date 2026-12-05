@@ -1357,10 +1357,11 @@ class _ViewersSheetState extends ConsumerState<_ViewersSheet> {
 
   String _formatTime(BuildContext context, DateTime dt) {
     final diff = DateTime.now().difference(dt.toLocal());
-    if (diff.inMinutes < 1) return ref.read(localizationProvider).t('timeJustNow');
-    if (diff.inHours < 1) return '${diff.inMinutes}d önce';
-    if (diff.inDays < 1) return '${diff.inHours}s önce';
-    return '${diff.inDays}g önce';
+    final loc = ref.read(localizationProvider);
+    if (diff.inMinutes < 1) return loc.t('timeJustNow');
+    if (diff.inHours < 1) return loc.tOr('timeAgoMinutes', '${diff.inMinutes}d önce').replaceAll('{count}', '${diff.inMinutes}');
+    if (diff.inDays < 1) return loc.tOr('timeAgoHours', '${diff.inHours}s önce').replaceAll('{count}', '${diff.inHours}');
+    return loc.tOr('timeAgoDays', '${diff.inDays}g önce').replaceAll('{count}', '${diff.inDays}');
   }
 }
 

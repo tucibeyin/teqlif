@@ -229,9 +229,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       controller: _referralCtrl,
                       textCapitalization: TextCapitalization.characters,
                       maxLength: 12,
-                      labelText: 'Davet Kodu (isteğe bağlı)',
+                      labelText: loc.t('registerInviteCodeLabel'),
                       prefixIcon: const Icon(Icons.card_giftcard_outlined, size: 20),
-                      helperText: 'Bir arkadaşın seni davet ettiyse kodunu gir',
+                      helperText: loc.t('registerInviteCodeHelper'),
                     ),
                     const SizedBox(height: 14),
                     TeqTextField(
@@ -298,9 +298,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                         onTap: () => _openUrl(
                                           'https://www.teqlif.com/kullanim-sartlari.html',
                                         ),
-                                        child: const Text(
-                                          'Kullanım Şartları ve EULA',
-                                          style: TextStyle(
+                                        child: Text(
+                                          loc.t('registerTermsLink'),
+                                          style: const TextStyle(
                                             fontSize: 12.5,
                                             color: kPrimary,
                                             fontWeight: FontWeight.w600,
@@ -308,8 +308,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                         ),
                                       ),
                                     ),
-                                    const TextSpan(
-                                      text: '\'nı okudum, kabul ediyorum. Uygunsuz içeriklere sıfır tolerans politikasını anladım.',
+                                    TextSpan(
+                                      text: loc.tOr('registerTermsAccept', '\'nı okudum, kabul ediyorum. Uygunsuz içeriklere sıfır tolerans politikasını anladım.'),
                                     ),
                                   ],
                                 ),

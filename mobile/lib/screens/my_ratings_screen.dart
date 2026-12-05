@@ -319,6 +319,7 @@ class _RatingCardState extends ConsumerState<_RatingCard> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = ref.watch(localizationProvider);
     final u = widget.userObj;
     if (u == null) return const SizedBox.shrink();
 
@@ -494,7 +495,7 @@ class _RatingCardState extends ConsumerState<_RatingCard> {
                 icon: Icon(Icons.reply,
                     size: 14, color: AppColors.textSecondary(context)),
                 label: Text(
-                  'Yanıtla',
+                  loc.t('ratingsReplyBtn'),
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary(context),
@@ -517,7 +518,7 @@ class _RatingCardState extends ConsumerState<_RatingCard> {
                         maxLines: null,
                         maxLength: 500,
                         decoration: InputDecoration(
-                          hintText: 'Yanıtınızı yazın...',
+                          hintText: loc.t('ratingsReplyHint'),
                           hintStyle: TextStyle(
                               color: AppColors.textTertiary(context),
                               fontSize: 13),
@@ -584,7 +585,7 @@ class _RatingCardState extends ConsumerState<_RatingCard> {
                         color: AppColors.textTertiary(context)),
                     const SizedBox(width: 6),
                     Text(
-                      'Düzenlendi (${widget.history.length}x)',
+                      loc.tOr('ratingsEditedBadge', 'Düzenlendi ({count}x)').replaceAll('{count}', '${widget.history.length}'),
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textTertiary(context),
@@ -684,8 +685,6 @@ class _EditRatingSheetState extends ConsumerState<_EditRatingSheet> {
   late final TextEditingController _commentCtrl;
   bool _saving = false;
 
-  static const _labels = ['Çok kötü', 'Kötü', 'Orta', 'İyi', 'Mükemmel'];
-
   @override
   void initState() {
     super.initState();
@@ -713,7 +712,12 @@ class _EditRatingSheetState extends ConsumerState<_EditRatingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final label = _score > 0 ? _labels[_score - 1] : '';
+    final loc = ref.watch(localizationProvider);
+    final labels = [
+      loc.t('ratingLabel1'), loc.t('ratingLabel2'), loc.t('ratingLabel3'),
+      loc.t('ratingLabel4'), loc.t('ratingLabel5'),
+    ];
+    final label = _score > 0 ? labels[_score - 1] : '';
 
     return Padding(
       padding: EdgeInsetsDirectional.only(
@@ -738,7 +742,7 @@ class _EditRatingSheetState extends ConsumerState<_EditRatingSheet> {
             ),
           ),
           Text(
-            'Değerlendirmeyi Düzenle',
+            loc.t('ratingsEditTitle'),
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
@@ -782,7 +786,7 @@ class _EditRatingSheetState extends ConsumerState<_EditRatingSheet> {
             maxLines: 4,
             maxLength: 500,
             decoration: InputDecoration(
-              hintText: 'Yorumunuzu yazın... (isteğe bağlı)',
+              hintText: loc.t('ratingsCommentHint'),
               hintStyle: TextStyle(
                 color: AppColors.textTertiary(context),
                 fontSize: 14,
@@ -820,9 +824,9 @@ class _EditRatingSheetState extends ConsumerState<_EditRatingSheet> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text(
-                      'Güncelle',
-                      style: TextStyle(
+                  : Text(
+                      loc.t('ratingsUpdateBtn'),
+                      style: const TextStyle(
                           fontSize: 15, fontWeight: FontWeight.w600),
                     ),
             ),

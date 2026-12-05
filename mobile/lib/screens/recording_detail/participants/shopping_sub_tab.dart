@@ -118,7 +118,7 @@ class _BuyerCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${p.orders.length} alım',
+                    loc.tOr('recordingOrderCount', '${p.orders.length} alım').replaceAll('{count}', '${p.orders.length}'),
                     style: TextStyle(
                       fontSize: 11,
                       color: AppColors.textTertiary(context),

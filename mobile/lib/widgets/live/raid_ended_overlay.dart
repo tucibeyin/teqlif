@@ -79,6 +79,7 @@ class _RaidEndedOverlayState extends ConsumerState<RaidEndedOverlay>
 
   @override
   Widget build(BuildContext context) {
+    final loc = ref.watch(localizationProvider);
     return FadeTransition(
       opacity: _fadeAnim,
       child: Container(
@@ -139,14 +140,14 @@ class _RaidEndedOverlayState extends ConsumerState<RaidEndedOverlay>
                 const SizedBox(height: 16),
 
                 // ── Baskın başlığı ──────────────────────────────────────────
-                const Row(
+                Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('🔥', style: TextStyle(fontSize: 18)),
-                    SizedBox(width: 6),
+                    const Text('🔥', style: TextStyle(fontSize: 18)),
+                    const SizedBox(width: 6),
                     Text(
-                      'Eğlence Devam Ediyor!',
-                      style: TextStyle(
+                      loc.t('raidOverlayTitle'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
@@ -155,9 +156,9 @@ class _RaidEndedOverlayState extends ConsumerState<RaidEndedOverlay>
                   ],
                 ),
                 const SizedBox(height: 2),
-                const Text(
-                  'Diğer Yayınlara Baskın Yap',
-                  style: TextStyle(
+                Text(
+                  loc.t('raidOverlayActionBtn'),
+                  style: const TextStyle(
                     color: Color(0xFFFB923C),
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -180,8 +181,8 @@ class _RaidEndedOverlayState extends ConsumerState<RaidEndedOverlay>
                                       color: Colors.white24, size: 36),
                                   SizedBox(height: 8),
                                   Text(
-                                    'Şu an başka aktif yayın yok',
-                                    style: TextStyle(
+                                    loc.t('raidOverlayNoStreams'),
+                                    style: const TextStyle(
                                         color: Colors.white38, fontSize: 13),
                                   ),
                                 ],
@@ -270,9 +271,9 @@ class _HostBanner extends ConsumerWidget {
               color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 2),
-        const Text(
-          'Bu yayın sona erdi. Teşekkürler! 👋',
-          style: TextStyle(
+        Text(
+          ref.watch(localizationProvider).t('raidOverlayStreamEnded'),
+          style: const TextStyle(
               color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
           textAlign: TextAlign.center,
         ),
@@ -432,10 +433,10 @@ class _RaidTargetCard extends ConsumerWidget {
                           ),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Text(
-                          'Baskın Yap!',
+                        child: Text(
+                          ref.watch(localizationProvider).t('raidOverlayRaidBtn'),
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,

@@ -202,15 +202,16 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final current = cs.participants;
 
     // Detect joined
+    final loc = ref.read(localizationProvider);
     for (final p in current) {
       if (!_prevParticipants.any((pp) => pp.userId == p.userId)) {
-        _showToast('${p.username} aramaya katıldı');
+        _showToast(loc.tOr('callParticipantJoined', '{username} aramaya katıldı').replaceAll('{username}', p.username));
       }
     }
     // Detect left/removed
     for (final p in _prevParticipants) {
       if (!current.any((pp) => pp.userId == p.userId)) {
-        _showToast('${p.username} aramadan ayrıldı');
+        _showToast(loc.tOr('callParticipantLeft', '{username} aramadan ayrıldı').replaceAll('{username}', p.username));
       }
     }
     _prevParticipants = List.from(current);
@@ -238,6 +239,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   }
 
   void _showRemoveParticipantSheet(BuildContext context, CallParticipant p, CallState cs) {
+    final loc = ref.read(localizationProvider);
     showModalBottomSheet(
       context: context,
       builder: (_) => SafeArea(
@@ -250,16 +252,16 @@ class _CallScreenState extends ConsumerState<CallScreen> {
               const SizedBox(height: 16),
               ListTile(
                 leading: const Icon(Icons.person_remove, color: Colors.red),
-                title: const Text('Aramadan Çıkar', style: TextStyle(color: Colors.red)),
+                title: Text(loc.t('callRemoveParticipantTitle'), style: const TextStyle(color: Colors.red)),
                 onTap: () {
                   Navigator.pop(context);
                   showDialog(
                     context: context,
                     builder: (_) => AlertDialog(
-                      title: const Text('Aramadan Çıkar'),
-                      content: Text('${p.username} kişisini aramadan çıkarmak istiyor musunuz?'),
+                      title: Text(loc.t('callRemoveParticipantTitle')),
+                      content: Text(loc.tOr('callRemoveParticipantConfirm', '{username} kişisini aramadan çıkarmak istiyor musunuz?').replaceAll('{username}', p.username)),
                       actions: [
-                        TextButton(onPressed: () => Navigator.pop(context), child: const Text('İptal')),
+                        TextButton(onPressed: () => Navigator.pop(context), child: Text(loc.t('genericCancel'))),
                         TextButton(
                           onPressed: () {
                             Navigator.pop(context);
@@ -268,7 +270,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                               _cpLog('UI', 'removeParticipant ERROR | $e');
                             });
                           },
-                          child: const Text('Çıkar', style: TextStyle(color: Colors.red)),
+                          child: Text(loc.t('callRemoveParticipantAction'), style: const TextStyle(color: Colors.red)),
                         ),
                       ],
                     ),
@@ -1103,6 +1105,7 @@ class _InviteToCallModalState extends ConsumerState<InviteToCallModal> {
   @override
   Widget build(BuildContext context) {
     final stateAsync = ref.watch(inviteToCallProvider);
+    final loc = ref.watch(localizationProvider);
 
     return Container(
       decoration: BoxDecoration(
@@ -1166,7 +1169,7 @@ class _InviteToCallModalState extends ConsumerState<InviteToCallModal> {
                 return Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text('Kimse bulunamadı', style: TextStyle(color: AppColors.textSecondary(context))),
+                    child: Text(loc.t('callNoParticipantsFound'), style: TextStyle(color: AppColors.textSecondary(context))),
                   ),
                 );
               }
@@ -1196,9 +1199,9 @@ class _InviteToCallModalState extends ConsumerState<InviteToCallModal> {
                       ),
                       title: Text('@$username'),
                       trailing: isInThisCall
-                          ? const Text('Aramada', style: TextStyle(color: Colors.grey, fontSize: 12))
+                          ? Text(loc.t('callStatusInCall'), style: const TextStyle(color: Colors.grey, fontSize: 12))
                           : isInOtherCall
-                          ? const Text('Meşgul', style: TextStyle(color: Colors.red, fontSize: 12))
+                          ? Text(loc.t('callStatusBusy'), style: const TextStyle(color: Colors.red, fontSize: 12))
                           : inviteStatus == 'pending'
                           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                           : inviteStatus == 'sent'
@@ -1207,7 +1210,7 @@ class _InviteToCallModalState extends ConsumerState<InviteToCallModal> {
                               onPressed: () {
                                 ref.read(inviteToCallProvider.notifier).sendInvite(widget.callId, uid);
                               },
-                              child: const Text('Davet Gönder'),
+                              child: Text(loc.t('callInviteBtn')),
                             ),
                     );
                   },
@@ -1215,7 +1218,7 @@ class _InviteToCallModalState extends ConsumerState<InviteToCallModal> {
               );
             },
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, _) => const Center(child: Text('Bir hata oluştu')),
+            error: (_, _) => Center(child: Text(loc.t('genericError'))),
           ),
         ],
       ),
