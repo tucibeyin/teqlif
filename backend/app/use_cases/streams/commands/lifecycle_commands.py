@@ -55,6 +55,21 @@ class ConfirmLiveCommand:
                 )
             )
             if not stream:
+                # Idempotency: aynı host daha önce confirmLive çağırmış olabilir
+                # (ağ timeout → client retry, veya screen rebuild). Zaten canlıysa 200 dön.
+                already_live = await self.uow.session.scalar(
+                    select(LiveStream).where(
+                        LiveStream.id == stream_id,
+                        LiveStream.host_id == user.id,
+                        LiveStream.is_live == True,
+                        LiveStream.ended_at.is_(None),
+                    )
+                )
+                if already_live:
+                    logger.info(
+                        "[STREAMS] confirmLive idempotent — zaten canlı | stream_id=%s", stream_id
+                    )
+                    return {"message": "Yayın canlıya alındı"}
                 raise NotFoundException(code="PENDING_STREAM_NOT_FOUND")
 
             try:

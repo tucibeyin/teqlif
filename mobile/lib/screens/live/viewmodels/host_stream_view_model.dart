@@ -59,6 +59,9 @@ class HostStreamViewModel extends ChangeNotifier {
   StreamTokenOut? _token;
   String _streamTitle = '';
   bool _disposed = false;
+  // confirmLive başarıyla çağrıldığında stream_id buraya yazılır.
+  // Aynı stream_id ile tekrar çağrılırsa confirmLive atlanır (idempotency guard).
+  int? _confirmedStreamId;
 
   // ── Navigasyon callback'leri (View tarafından initState'de set edilir) ─────────
   void Function(int streamId, String title)? onNavigateToReport;
@@ -189,13 +192,16 @@ class HostStreamViewModel extends ChangeNotifier {
       }
     }
 
-    try {
-      await _stream.confirmLive(token.streamId);
-    } catch (e) {
-      _listener?.dispose();
-      _listener = null;
-      try { await newRoom.disconnect(); } catch (_) {}
-      throw _ConfirmLiveFailure(e);
+    if (_confirmedStreamId != token.streamId) {
+      try {
+        await _stream.confirmLive(token.streamId);
+        _confirmedStreamId = token.streamId;
+      } catch (e) {
+        _listener?.dispose();
+        _listener = null;
+        try { await newRoom.disconnect(); } catch (_) {}
+        throw _ConfirmLiveFailure(e);
+      }
     }
 
     if (blastApproved) {
