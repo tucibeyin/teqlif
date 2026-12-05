@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:teqlif/core/network/api_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/theme.dart';
+import '../../services/localization_service.dart';
 import '../../services/storage_service.dart';
 import '../shimmer_loading.dart';
 
@@ -173,13 +174,13 @@ class _RaidEndedOverlayState extends ConsumerState<RaidEndedOverlay>
                   child: _loading
                       ? _buildShimmer()
                       : (_targets == null || _targets!.isEmpty)
-                          ? const Center(
+                          ? Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.live_tv_outlined,
+                                  const Icon(Icons.live_tv_outlined,
                                       color: Colors.white24, size: 36),
-                                  SizedBox(height: 8),
+                                  const SizedBox(height: 8),
                                   Text(
                                     loc.t('raidOverlayNoStreams'),
                                     style: const TextStyle(
