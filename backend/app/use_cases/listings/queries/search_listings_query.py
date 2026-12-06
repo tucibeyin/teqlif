@@ -59,7 +59,7 @@ class SearchListingsQuery:
             .where(
                 status_filter,
                 Listing.status != ListingStatus.DELETED,
-                or_(Listing.expires_at is None, Listing.expires_at > datetime.now(UTC)),
+                or_(Listing.expires_at.is_(None), Listing.expires_at > datetime.now(UTC)),
             )
         )
         if user_id:
