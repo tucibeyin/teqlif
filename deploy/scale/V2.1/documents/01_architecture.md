@@ -224,7 +224,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - `kernel.pid_max=4194304`
 - THP = `never`
 - `net.core.somaxconn=65535`
-- CPU governor = `performance`
+- CPU governor = `performance` (`cpu-performance-governor.service` — önceki deployment'ta `powersave` olarak bulundu, düzeltildi)
 
 ---
 
