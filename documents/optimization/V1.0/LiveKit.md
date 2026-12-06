@@ -15,7 +15,7 @@
 | Edge routing | `EdgeOrchestrator` — CPU %30 + katılımcı %70 composite score |
 | TURN | Her node'da yerleşik, TLS 5349 + UDP 3478 |
 | Redis bağlantısı | HAProxy HA (127.0.0.1:6379 → node1 primary / node2 backup) |
-| Backend | node1 — 12 vCPU, 32GB RAM, 8 uvicorn worker |
+| Backend | node1 — 12 vCPU, 32GB RAM, 12 uvicorn worker |
 | Cloudflare | teqlif.com → Proxied; live2/live3.teqlif.com → DNS Only ✅ |
 
 ---
@@ -257,17 +257,17 @@ Yayın:    15 host × 1 oda/host = 15 oda
 Her node: ~8 yayın, ~500 izleyici
 CPU:      8 yayın × routing + ~500 subscriber RTP forward → tahmin %35-50
 Bellek:   LiveKit + 500 WS + RTP buffer → ~1.5-2GB
-Bant:     500 × 1.5 Mbps = 750 Mbps outbound ⚠️ (1Gbps NIC sınırı)
+Bant:     500 × 1.5 Mbps = 750 Mbps outbound ✅ (2 Gbps NIC'in %37'si)
 
 --- Kötü senaryo: 1 popüler yayın (600 izleyici tek nodeda) ---
-Bant:     600 × 1.5 Mbps = 900 Mbps → NIC doyum riski 🔴
+Bant:     600 × 1.5 Mbps = 900 Mbps → 2 Gbps NIC'in %45'i ✅
 CPU:      ~60-70% (recording varsa +20%)
 
 --- Çok kötü senaryo ---
 600 izleyici + 15 kayıt node3'te → NIC + CPU doyum 🔴
 ```
 
-**Sonuç:** Dengeli dağılımda sistem çalışır, ancak sınırda. Popüler yayın konsantrasyonu ve/veya recording eş zamanlılığı darboğaza neden olabilir.
+**Sonuç:** 2 Gbps NIC ile dengeli dağılımda yük rahat; popüler yayın konsantrasyonunda bile NIC'in yarısı dolmaz. Darboğaz riski kayıt (recording) eş zamanlılığı ve CPU yükündedir.
 
 ---
 
