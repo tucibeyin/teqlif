@@ -27,9 +27,9 @@
 | Ortalama yayın kalitesi | ~1.0–1.5 Mbps (mobil yayın) |
 | 1000 izleyici, dengeli dağılım | 500/node × 1.5 Mbps = **750 Mbps/node** |
 | 1000 izleyici, popüler yayın konsantrasyonu | 800/node × 1.5 Mbps = **1.2 Gbps/node** |
-| Tipik KVM VPS NIC kapasitesi | 1 Gbps |
+| node3/node4 NIC kapasitesi | ~2 Gbps (YABS ölçümü) |
 
-**→ Dengeli dağılımda 750 Mbps: sınırda ama yönetilebilir. Konsantrasyonda 1.2 Gbps: NIC doygunluğu riski.**
+**→ Dengeli dağılımda 750 Mbps: 2 Gbps NIC için rahat. Popüler yayın konsantrasyonunda 1.2 Gbps: hâlâ yönetilebilir. Teorik max ~1250 izleyici/node.**
 
 ---
 
@@ -97,13 +97,13 @@ Daha kötüsü: 500 katılımcı henüz ½ kapasitedeyken score `100`'e ulaşıy
 **Çözüm:**
 ```python
 # edge_orchestrator.py
-_MAX_MEDIA_PARTICIPANTS = 700  # 1 Gbps NIC @ 900 Kbps/viewer → ~833 güvenli üst sınır, %75 utilization
+_MAX_MEDIA_PARTICIPANTS = 1200  # 2 Gbps NIC @ 1.2 Mbps/viewer → ~1250 max, 1200 güvenli cap (node başına)
 ```
 
-**Not:** Teorik değer 1500 (2 node × 750) ancak tek node NIC kapasitesi 1 Gbps'dir. 700 ile cap koyarak orchestrator'ın "dolu" kararını NIC doyumundan önce vermesi sağlanır. 1500 değeri participant score'unu %100 → %33'e düşürür ve yönlendirme kör olur.
+**Not:** Bu değer **node başına** normalizasyon limitidir; orchestrator her node'u bağımsız değerlendirir. Toplam sistem kapasitesi = 1200 × 2 node = **2400 izleyici**. 2 Gbps NIC × %75 ÷ 1.2 Mbps = ~1250 → 1200 biraz altında cap. 600 izleyicide p_pct=50% → iki node arasında yeterli fark korunur, routing etkin kalır.
 
 **Öncelik:** Yüksek  
-**Durum:** ✅ Uygulandı — `_MAX_MEDIA_PARTICIPANTS = 700` (edge_orchestrator.py:19)
+**Durum:** ✅ Uygulandı — `_MAX_MEDIA_PARTICIPANTS = 1200` (edge_orchestrator.py:19)
 
 ---
 
@@ -276,7 +276,7 @@ CPU:      ~60-70% (recording varsa +20%)
 | # | Sorun | Risk | Durum | Dosya |
 |---|-------|------|-------|-------|
 | **1** | TURN relay port çakışması (`ip_local_port_range`) | 🔴 Kritik | ✅ Uygulandı | `99-teqlif.conf` node3+node4 |
-| **2** | `_MAX_MEDIA_PARTICIPANTS = 500` → 700 | 🔴 Yüksek | ✅ Uygulandı | `edge_orchestrator.py:19` |
+| **2** | `_MAX_MEDIA_PARTICIPANTS = 500` → 1200 (node başına) | 🔴 Yüksek | ✅ Uygulandı | `edge_orchestrator.py:19` |
 | **3** | `netdev_max_backlog = 8192` + `rmem_default = 4MB` | 🟡 Orta | ✅ Uygulandı | `99-teqlif.conf` node3+node4 |
 | **4** | `max_participants: 600` livekit.yaml'a ekle | 🟡 Orta | ✅ Uygulandı | `livekit.yaml` node3+node4 |
 | **5** | Stream WS nginx timeout doğrula/düzelt | 🟡 Orta | ✅ Yanlış Alarm | WS endpoint yok |
