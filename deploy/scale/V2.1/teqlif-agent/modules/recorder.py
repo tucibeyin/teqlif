@@ -255,6 +255,14 @@ class RecordingManager:
         stream_id: int, room_name: str, host_id: int,
         source_node_id: str | None = None,
     ) -> None:
+        max_concurrent = svc_cfg.get("max_concurrent_recordings", 5)
+        if len(self._procs) >= max_concurrent:
+            logger.warning(
+                "Kayıt limiti aşıldı, atlanıyor | stream_id=%d active=%d limit=%d",
+                stream_id, len(self._procs), max_concurrent,
+            )
+            return
+
         api_key    = os.environ.get("LIVEKIT_API_KEY", "")
         api_secret = os.environ.get("LIVEKIT_API_SECRET", "")
         ws_url     = svc_cfg.get("livekit_ws_url") or "ws://127.0.0.1:7880"

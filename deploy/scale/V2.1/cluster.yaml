@@ -17,6 +17,8 @@ recording:
       raw_dir:          /var/recordings/raw
       encoded_dir:      /var/recordings/encoded
       redis_url_env:    CORE_REDIS_URL
+      # 6 vCPU KVM: her kayıt ~1 vCPU (aiortc+ffmpeg) → 5 kayıt = 5 vCPU, 1 LiveKit'e kalır
+      max_concurrent_recordings: 5
 
     teqlif-livekit-staging:
       livekit_ws_url:   ws://127.0.0.1:7890
