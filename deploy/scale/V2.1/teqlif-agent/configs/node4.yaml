@@ -16,6 +16,11 @@ gossip_timeout: 5
 
 monitor_services: ["livekit", "gossip-agent"]
 
+# ~1.95 Gbps NIC (YABS ölçümü 2026-12-06) — %90 = 1755 → 1800 alert
+hw_thresholds:
+  net_rx_mbps: 1800.0
+  net_tx_mbps: 1800.0
+
 peers:
   - {id: nodeMonitor, priority: 1, wg_ip: "10.10.0.99"}
   - {id: node2,       priority: 2, wg_ip: "10.10.0.2"}

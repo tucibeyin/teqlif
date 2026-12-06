@@ -58,6 +58,9 @@ class AgentConfig:
     # Port izleme: bu node'da hangi servisler çalışıyor (boş = hepsini kontrol et)
     monitor_services: list[str] = field(default_factory=list)
 
+    # Donanım eşik override'ları — belirtilmeyenler health.py default'larını kullanır
+    hw_thresholds: dict[str, float] = field(default_factory=dict)
+
     # Staging izleme (opsiyonel — sadece staging çalıştıran node'larda set edilir)
     staging_redis_url:           str = ""
     staging_telegram_bot_token:  str = ""   # boşsa telegram_bot_token kullanılır
@@ -123,6 +126,7 @@ def load_config(path: str | None = None) -> AgentConfig:
         cycle_interval  = raw.get("cycle_interval", 60),
         gossip_timeout  = raw.get("gossip_timeout", 5),
         monitor_services = raw.get("monitor_services", []),
+        hw_thresholds    = raw.get("hw_thresholds", {}),
         staging_redis_url           = raw.get("staging_redis_url", "") or os.getenv("STAGING_REDIS_URL", ""),
         staging_telegram_bot_token  = raw.get("staging_telegram_bot_token", "") or os.getenv("STAGING_TELEGRAM_BOT_TOKEN", ""),
         staging_telegram_chat_id    = raw.get("staging_telegram_chat_id", "") or os.getenv("STAGING_TELEGRAM_CHAT_ID", ""),

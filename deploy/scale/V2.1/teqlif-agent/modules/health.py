@@ -175,7 +175,8 @@ class HealthMonitor:
             "net_rx_mbps":          ("Ağ giriş",         "Mbps"),
             "net_tx_mbps":          ("Ağ çıkış",         "Mbps"),
         }
-        for key, threshold in _HW_THRESHOLDS.items():
+        effective = {**_HW_THRESHOLDS, **self._cfg.hw_thresholds}
+        for key, threshold in effective.items():
             val = metrics.get(key)
             if not isinstance(val, (int, float)):
                 continue
