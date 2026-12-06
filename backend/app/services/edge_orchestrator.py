@@ -16,7 +16,7 @@ from app.utils.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
 
-_MAX_MEDIA_PARTICIPANTS = 700  # ~1 Gbps NIC @ 900 Kbps/viewer → 700 güvenli üst sınır
+_MAX_MEDIA_PARTICIPANTS = 1200  # ~2 Gbps NIC @ 1.2 Mbps/viewer → 1250 max, 1200 güvenli cap
 _NODE_HEALTHY_STALE_SEC = 15  # edge:metrics TTL eşiği — agent 5s'de bir yazar
 
 
