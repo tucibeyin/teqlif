@@ -25,6 +25,7 @@ from typing import ClassVar
 import numpy as np
 from sqlalchemy import select, text
 
+from app.core.read_cache import raw_get_or_compute
 from app.core.uow import AbstractUnitOfWork
 from app.models.ad_campaign import AdCampaign
 from app.models.enums import ListingStatus
@@ -57,42 +58,30 @@ class FeedQueries:
         user_id: int,
     ) -> dict[str, float]:
         """Kullanıcının category → score sözlüğünü döndürür (subcategory IS NULL satırlar). Redis'ten okur, yoksa DB'den."""
-        redis = await get_redis()
-        cache_key = f"interests:{user_id}"
-        cached = await redis.get(cache_key)
-        if cached:
-            return json.loads(cached)
+        async def _fetch() -> dict[str, float]:
+            rows = await self.uow.session.execute(
+                text(
+                    "SELECT category, score FROM user_interests WHERE user_id = :uid AND subcategory IS NULL ORDER BY score DESC"
+                ),
+                {"uid": user_id},
+            )
+            return {row.category: row.score for row in rows}
 
-        rows = await self.uow.session.execute(
-            text(
-                "SELECT category, score FROM user_interests WHERE user_id = :uid AND subcategory IS NULL ORDER BY score DESC"
-            ),
-            {"uid": user_id},
-        )
-        interests = {row.category: row.score for row in rows}
-        if interests:
-            await redis.setex(cache_key, INTEREST_CACHE_TTL, json.dumps(interests))
-        return interests
+        return await raw_get_or_compute(f"interests:{user_id}", _fetch, ttl=INTEREST_CACHE_TTL) or {}
 
     async def get_user_subcategory_interests(self, user_id: int) -> dict[str, float]:
         """Kullanıcının 'category|subcategory' → score sözlüğünü döndürür. Redis'ten okur, yoksa DB'den."""
-        redis = await get_redis()
-        cache_key = f"subcat_interests:{user_id}"
-        cached = await redis.get(cache_key)
-        if cached:
-            return json.loads(cached)
+        async def _fetch() -> dict[str, float]:
+            rows = await self.uow.session.execute(
+                text(
+                    "SELECT category, subcategory, score FROM user_interests "
+                    "WHERE user_id = :uid AND subcategory IS NOT NULL ORDER BY score DESC"
+                ),
+                {"uid": user_id},
+            )
+            return {f"{row.category}|{row.subcategory}": row.score for row in rows}
 
-        rows = await self.uow.session.execute(
-            text(
-                "SELECT category, subcategory, score FROM user_interests "
-                "WHERE user_id = :uid AND subcategory IS NOT NULL ORDER BY score DESC"
-            ),
-            {"uid": user_id},
-        )
-        interests = {f"{row.category}|{row.subcategory}": row.score for row in rows}
-        if interests:
-            await redis.setex(cache_key, INTEREST_CACHE_TTL, json.dumps(interests))
-        return interests
+        return await raw_get_or_compute(f"subcat_interests:{user_id}", _fetch, ttl=INTEREST_CACHE_TTL) or {}
 
     async def _get_condition_pref_expr(self, user_id: int) -> str:
         """
@@ -645,16 +634,11 @@ class FeedQueries:
         - user.max_budget varsa price <= max_budget * 1.2 filtresi uygulanır
         - Tüm ID havuzu Redis'te 5 dk önbelleklenir; sayfalama Redis'ten yapılır
         """
-        cache_key = f"feed:foryou:{user_id}"
-        redis = await get_redis()
-
-        cached = await redis.get(cache_key)
-        if cached:
-            all_ids = json.loads(cached)
-        else:
-            all_ids = await self._compute_foryou_ids(user_id, limit=self.FORYOU_POOL_SIZE)
-            if all_ids:
-                await redis.setex(cache_key, self.FORYOU_CACHE_TTL, json.dumps(all_ids))
+        all_ids = await raw_get_or_compute(
+            f"feed:foryou:{user_id}",
+            compute_fn=lambda: self._compute_foryou_ids(user_id, limit=self.FORYOU_POOL_SIZE),
+            ttl=self.FORYOU_CACHE_TTL,
+        ) or []
 
         start = page * PAGE_SIZE
         listing_ids = all_ids[start : start + PAGE_SIZE]

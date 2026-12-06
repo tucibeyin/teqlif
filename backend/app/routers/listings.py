@@ -242,6 +242,7 @@ async def create_listing(
         thumbnail_url=payload.get("thumbnail_url"),
         video_url=payload.get("video_url"),
         video_thumbnail_url=payload.get("video_thumbnail_url"),
+        username=current_user.username,
     )
 
     pool = get_pool()
@@ -348,7 +349,7 @@ async def delete_listing(
     current_user: User = Depends(get_current_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
-    result = await DeleteListingCommand(uow).execute(listing_id=listing_id, user_id=current_user.id)
+    result = await DeleteListingCommand(uow).execute(listing_id=listing_id, user_id=current_user.id, username=current_user.username)
     # CACHE-23: invalidate mobile entity cache
     fire_and_forget(
         ws_manager.publish(

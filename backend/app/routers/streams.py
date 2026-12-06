@@ -621,153 +621,140 @@ async def get_suggested_streamers(
 
     from sqlalchemy import text as sa_text
 
-    from app.utils.redis_client import get_redis
+    from app.core.read_cache import raw_get_or_compute
 
     _CACHE_TTL = 300  # 5 dakika
     cache_key = f"cache:suggested_streamers:{current_user.id}:{limit}"
 
-    try:
-        redis = await get_redis()
-        cached = await redis.get(cache_key)
-        if cached:
-            return json.loads(cached)
-    except Exception:
-        pass
-
-    # Kullanıcının top-3 ilgi kategorisini skor ile birlikte çek
-    interest_result = await db.execute(
-        sa_text("""
-            SELECT category, score FROM user_interests
-            WHERE user_id = :uid
-            ORDER BY score DESC
-            LIMIT 3
-        """),
-        {"uid": current_user.id},
-    )
-    interest_rows = interest_result.fetchall()
-    top_cat_scores = [(r[0], float(r[1])) for r in interest_rows]
-
-    # Normalize: en yüksek skoru 1.0'a çek, diğerleri oransal
-    max_score = max((s for _, s in top_cat_scores), default=1.0) or 1.0
-
-    # Kategori affinitesini 0.0–1.0 aralığına normalize eden CASE ifadesi.
-    # Bind param kullanılır — f-string ile kategori değeri SQL'e gömülmez.
-    if top_cat_scores:
-        cat_params: dict = {}
-        case_parts: list[str] = []
-        for i, (cat, score) in enumerate(top_cat_scores):
-            cat_params[f"cat{i}"] = cat
-            cat_params[f"score{i}"] = round(score / max_score, 4)
-            case_parts.append(f"WHEN category = :cat{i} THEN :score{i}")
-        cat_affinity_expr = "CASE " + " ".join(case_parts) + " ELSE 0.0 END"
-    else:
-        cat_params = {}
-        cat_affinity_expr = "0.0"
-
-    # follower_count: skaler alt sorgu — tablo geneli GROUP BY yerine
-    # yalnızca sonuç setindeki yayıncılar için ix_follows_followed_id kullanır
-    base_query = f"""
-        WITH streamer_stats AS (
-            SELECT
-                u.id,
-                u.username,
-                u.full_name,
-                u.profile_image_url,
-                (u.email_verified AND u.phone_verified) AS is_verified,
-                u.user_type,
-                COUNT(ls.id)                                    AS stream_count,
-                COALESCE(AVG(ls.viewer_count), 0)               AS avg_viewers,
-                (SELECT COUNT(*) FROM follows WHERE followed_id = u.id) AS follower_count,
-                -- Şu an canlı mı? (ended_at IS NULL = aktif yayın)
-                COALESCE(live_now.is_live, FALSE)               AS is_live,
-                -- Kullanıcının ilgi kategorileriyle normalize edilmiş affinity skoru (0.0–1.0)
-                COALESCE(cat_match.cat_affinity_score, 0.0)     AS cat_affinity_score
-            FROM users u
-            INNER JOIN live_streams ls ON ls.host_id = u.id
-                AND ls.started_at >= NOW() - INTERVAL '90 days'
-            LEFT JOIN (
-                SELECT DISTINCT host_id, TRUE AS is_live
-                FROM live_streams
-                WHERE is_live = TRUE
-            ) live_now ON live_now.host_id = u.id
-            LEFT JOIN (
-                -- En iyi kategori eşleşmesinin affinitesini al (streamer birden fazla kategoride yayın yapabilir)
-                SELECT host_id, COALESCE(MAX({cat_affinity_expr}), 0.0) AS cat_affinity_score
-                FROM live_streams
-                WHERE started_at >= NOW() - INTERVAL '90 days'
-                GROUP BY host_id
-            ) cat_match ON cat_match.host_id = u.id
-            WHERE u.id != :uid
-              AND u.status = 'active'
-              AND u.id NOT IN (
-                  SELECT blocked_id FROM user_blocks WHERE blocker_id = :uid
-                  UNION
-                  SELECT blocker_id FROM user_blocks WHERE blocked_id = :uid
-              )
-            {{follow_filter}}
-            GROUP BY u.id, u.username, u.full_name, u.profile_image_url,
-                     u.email_verified, u.phone_verified, u.user_type,
-                     live_now.is_live, cat_match.cat_affinity_score
-            HAVING COUNT(ls.id) >= 1
+    async def _compute():
+        # Kullanıcının top-3 ilgi kategorisini skor ile birlikte çek
+        interest_result = await db.execute(
+            sa_text("""
+                SELECT category, score FROM user_interests
+                WHERE user_id = :uid
+                ORDER BY score DESC
+                LIMIT 3
+            """),
+            {"uid": current_user.id},
         )
-        SELECT
-            id, username, full_name, profile_image_url,
-            is_verified, user_type, stream_count, avg_viewers, follower_count, is_live,
-            -- Kişiselleştirilmiş kompozit skor
-            (
-                CASE WHEN is_live THEN 0.35 ELSE 0.0 END
-                + cat_affinity_score * 0.25
-                + LEAST(LOG(1.0 + avg_viewers) / LOG(51.0), 1.0) * 0.25
-                + LEAST(LOG(1.0 + follower_count) / LOG(1001.0), 1.0) * 0.15
-                + LEAST(LOG(1.0 + stream_count) / LOG(21.0), 1.0) * 0.10
-            ) AS score
-        FROM streamer_stats
-        ORDER BY score DESC, stream_count DESC
-        LIMIT :lim
-    """
+        interest_rows = interest_result.fetchall()
+        top_cat_scores = [(r[0], float(r[1])) for r in interest_rows]
 
-    base_params = {"uid": current_user.id, "lim": limit, **cat_params}
+        # Normalize: en yüksek skoru 1.0'a çek, diğerleri oransal
+        max_score = max((s for _, s in top_cat_scores), default=1.0) or 1.0
 
-    db_result = await db.execute(
-        sa_text(
-            base_query.format(
-                follow_filter="AND u.id NOT IN (SELECT followed_id FROM follows WHERE follower_id = :uid)"
+        # Kategori affinitesini 0.0–1.0 aralığına normalize eden CASE ifadesi.
+        # Bind param kullanılır — f-string ile kategori değeri SQL'e gömülmez.
+        if top_cat_scores:
+            cat_params: dict = {}
+            case_parts: list[str] = []
+            for i, (cat, score) in enumerate(top_cat_scores):
+                cat_params[f"cat{i}"] = cat
+                cat_params[f"score{i}"] = round(score / max_score, 4)
+                case_parts.append(f"WHEN category = :cat{i} THEN :score{i}")
+            cat_affinity_expr = "CASE " + " ".join(case_parts) + " ELSE 0.0 END"
+        else:
+            cat_params = {}
+            cat_affinity_expr = "0.0"
+
+        # follower_count: skaler alt sorgu — tablo geneli GROUP BY yerine
+        # yalnızca sonuç setindeki yayıncılar için ix_follows_followed_id kullanır
+        base_query = f"""
+            WITH streamer_stats AS (
+                SELECT
+                    u.id,
+                    u.username,
+                    u.full_name,
+                    u.profile_image_url,
+                    (u.email_verified AND u.phone_verified) AS is_verified,
+                    u.user_type,
+                    COUNT(ls.id)                                    AS stream_count,
+                    COALESCE(AVG(ls.viewer_count), 0)               AS avg_viewers,
+                    (SELECT COUNT(*) FROM follows WHERE followed_id = u.id) AS follower_count,
+                    -- Şu an canlı mı? (ended_at IS NULL = aktif yayın)
+                    COALESCE(live_now.is_live, FALSE)               AS is_live,
+                    -- Kullanıcının ilgi kategorileriyle normalize edilmiş affinity skoru (0.0–1.0)
+                    COALESCE(cat_match.cat_affinity_score, 0.0)     AS cat_affinity_score
+                FROM users u
+                INNER JOIN live_streams ls ON ls.host_id = u.id
+                    AND ls.started_at >= NOW() - INTERVAL '90 days'
+                LEFT JOIN (
+                    SELECT DISTINCT host_id, TRUE AS is_live
+                    FROM live_streams
+                    WHERE is_live = TRUE
+                ) live_now ON live_now.host_id = u.id
+                LEFT JOIN (
+                    -- En iyi kategori eşleşmesinin affinitesini al (streamer birden fazla kategoride yayın yapabilir)
+                    SELECT host_id, COALESCE(MAX({cat_affinity_expr}), 0.0) AS cat_affinity_score
+                    FROM live_streams
+                    WHERE started_at >= NOW() - INTERVAL '90 days'
+                    GROUP BY host_id
+                ) cat_match ON cat_match.host_id = u.id
+                WHERE u.id != :uid
+                  AND u.status = 'active'
+                  AND u.id NOT IN (
+                      SELECT blocked_id FROM user_blocks WHERE blocker_id = :uid
+                      UNION
+                      SELECT blocker_id FROM user_blocks WHERE blocked_id = :uid
+                  )
+                {{follow_filter}}
+                GROUP BY u.id, u.username, u.full_name, u.profile_image_url,
+                         u.email_verified, u.phone_verified, u.user_type,
+                         live_now.is_live, cat_match.cat_affinity_score
+                HAVING COUNT(ls.id) >= 1
             )
-        ),
-        base_params,
-    )
-    rows = db_result.fetchall()
+            SELECT
+                id, username, full_name, profile_image_url,
+                is_verified, user_type, stream_count, avg_viewers, follower_count, is_live,
+                -- Kişiselleştirilmiş kompozit skor
+                (
+                    CASE WHEN is_live THEN 0.35 ELSE 0.0 END
+                    + cat_affinity_score * 0.25
+                    + LEAST(LOG(1.0 + avg_viewers) / LOG(51.0), 1.0) * 0.25
+                    + LEAST(LOG(1.0 + follower_count) / LOG(1001.0), 1.0) * 0.15
+                    + LEAST(LOG(1.0 + stream_count) / LOG(21.0), 1.0) * 0.10
+                ) AS score
+            FROM streamer_stats
+            ORDER BY score DESC, stream_count DESC
+            LIMIT :lim
+        """
 
-    if not rows:
+        base_params = {"uid": current_user.id, "lim": limit, **cat_params}
+
         db_result = await db.execute(
-            sa_text(base_query.format(follow_filter="")),
+            sa_text(
+                base_query.format(
+                    follow_filter="AND u.id NOT IN (SELECT followed_id FROM follows WHERE follower_id = :uid)"
+                )
+            ),
             base_params,
         )
         rows = db_result.fetchall()
 
-    out = [
-        {
-            "id": row[0],
-            "username": row[1],
-            "full_name": row[2],
-            "profile_image_url": row[3],
-            "is_verified": row[4],
-            "user_type": row[5],
-            "stream_count": int(row[6]),
-            "avg_viewers": round(float(row[7]), 1),
-            "follower_count": int(row[8]),
-            "is_live": bool(row[9]),
-        }
-        for row in rows
-    ]
+        if not rows:
+            db_result = await db.execute(
+                sa_text(base_query.format(follow_filter="")),
+                base_params,
+            )
+            rows = db_result.fetchall()
 
-    try:
-        redis = await get_redis()
-        await redis.setex(cache_key, _CACHE_TTL, json.dumps(out, ensure_ascii=False))
-    except Exception:
-        pass
+        return [
+            {
+                "id": row[0],
+                "username": row[1],
+                "full_name": row[2],
+                "profile_image_url": row[3],
+                "is_verified": row[4],
+                "user_type": row[5],
+                "stream_count": int(row[6]),
+                "avg_viewers": round(float(row[7]), 1),
+                "follower_count": int(row[8]),
+                "is_live": bool(row[9]),
+            }
+            for row in rows
+        ]
 
-    return out
+    return await raw_get_or_compute(cache_key, _compute, ttl=_CACHE_TTL) or []
 
 
 @router.get("/following/live", response_model=list[StreamOut])

@@ -31,10 +31,16 @@ Stampede-safe erişim (yeni API):
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import json
+import random
 from collections.abc import Awaitable, Callable
 from typing import Any
+from uuid import uuid4
 
 from app.infrastructure.adapters.redis_cache_service import RedisCacheService
+from app.utils.redis_client import get_redis
 
 _cache: RedisCacheService = RedisCacheService()
 
@@ -128,3 +134,57 @@ async def cache_get_or_compute(
     çalıştırır → cache'e yazar.
     """
     return await _cache.get_or_compute(namespace, params, compute_fn, ttl=ttl, prefix_key=prefix_key)
+
+
+_UNLOCK_SCRIPT = """
+if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('del', KEYS[1])
+else
+    return 0
+end
+"""
+
+
+async def raw_get_or_compute(
+    key: str,
+    compute_fn: Callable[[], Awaitable[Any]],
+    ttl: int,
+) -> Any:
+    """
+    Ham Redis anahtarları için stampede-safe cache-aside.
+
+    CQRS namespace'i olmayan eski key pattern'ları (interests:{uid},
+    feed:foryou:{uid}, cache:suggested_streamers:{uid}:{limit}) için
+    Redlock ile thundering herd koruması sağlar.
+
+    - Cache hit  → JSON deserialize + dön
+    - Cache miss → distributed lock al → compute_fn() → JSON yaz → dön
+    - Lock contention → 30-70ms jitter ile bekle + tekrar dene
+    """
+    redis = await get_redis()
+
+    raw = await redis.get(key)
+    if raw is not None:
+        with contextlib.suppress(Exception):
+            return json.loads(raw)
+
+    lock_key = f"lock:{key}"
+    token = str(uuid4())
+    lock_ttl = max(ttl, 10)
+
+    acquired = await redis.set(lock_key, token, nx=True, ex=lock_ttl)
+    if acquired:
+        try:
+            result = await compute_fn()
+            if result:
+                await redis.set(key, json.dumps(result), ex=ttl)
+            return result
+        finally:
+            await redis.eval(_UNLOCK_SCRIPT, 1, lock_key, token)
+    else:
+        await asyncio.sleep(random.uniform(0.03, 0.07))
+        raw = await redis.get(key)
+        if raw is not None:
+            with contextlib.suppress(Exception):
+                return json.loads(raw)
+        return await compute_fn()

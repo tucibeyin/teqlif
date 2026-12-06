@@ -12,7 +12,7 @@ class DeleteListingCommand:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
 
-    async def execute(self, listing_id: int, user_id: int) -> dict:
+    async def execute(self, listing_id: int, user_id: int, username: str | None = None) -> dict:
         logger.info("[DeleteListingCommand] Başlatıldı | listing_id=%s user_id=%s", listing_id, user_id)
 
         async with self.uow:
@@ -43,6 +43,10 @@ class DeleteListingCommand:
             await invalidate_cache(f"listing:{listing_id}")
         except Exception:
             pass
+
+        if username:
+            from app.core.read_cache import invalidate_user_profile_cache
+            fire_and_forget(invalidate_user_profile_cache(username))
 
         logger.info("[DeleteListingCommand] Başarılı | listing_id=%s", listing_id)
         return {"id": listing_id, "status": "deleted"}

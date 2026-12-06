@@ -34,6 +34,7 @@ class CreateListingCommand:
         thumbnail_url: str | None = None,
         video_url: str | None = None,
         video_thumbnail_url: str | None = None,
+        username: str | None = None,
     ) -> dict:
         logger.info("[CreateListingCommand] İşlem başlatıldı | user_id=%s", user_id)
 
@@ -128,6 +129,10 @@ class CreateListingCommand:
                 fire_and_forget(push_to_recent_feed_cache(new_listing_id))
         except Exception as e:
             logger.error("[CreateListingCommand] cache_listing hatası: %s", e)
+
+        if username:
+            from app.core.read_cache import invalidate_user_profile_cache
+            fire_and_forget(invalidate_user_profile_cache(username))
 
         logger.info("[CreateListingCommand] Başarılı | listing_id=%s", new_listing.id)
         return {"id": new_listing.id, "status": "created"}
