@@ -357,7 +357,7 @@ class AgentDB:
                      fail_count, expected_every_m, last_alert_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(job_name) DO UPDATE SET
-                    last_ok_at       = CASE WHEN excluded.updated_at > updated_at THEN excluded.last_ok_at    ELSE last_ok_at    END,
+                    last_ok_at       = CASE WHEN excluded.last_ok_at IS NOT NULL AND (last_ok_at IS NULL OR excluded.last_ok_at > last_ok_at) THEN excluded.last_ok_at ELSE last_ok_at END,
                     last_fail_at     = CASE WHEN excluded.updated_at > updated_at THEN excluded.last_fail_at   ELSE last_fail_at   END,
                     fail_reason      = CASE WHEN excluded.updated_at > updated_at THEN excluded.fail_reason    ELSE fail_reason    END,
                     fail_count       = CASE WHEN excluded.updated_at > updated_at THEN excluded.fail_count     ELSE fail_count     END,
