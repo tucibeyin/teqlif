@@ -37,9 +37,12 @@ restic backup \
     --exclude '*.tmp' \
     --exclude '.last_*'
 
+TS_NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 REDIS_OUT=$(redis-cli -h 10.10.0.1 -p 6379 -a "${CORE_REDIS_PASS:-}" --no-auth-warning \
-    HSET teqlif:agent:job_ok offsite_wal_sync "$(date -u +%Y-%m-%dT%H:%M:%SZ)" 2>&1) || true
-echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) offsite_wal_sync: redis_heartbeat=${REDIS_OUT}"
+    HSET teqlif:agent:job_ok offsite_wal_sync "${TS_NOW}" 2>&1) || true
+REDIS_VERIFY=$(redis-cli -h 10.10.0.1 -p 6379 -a "${CORE_REDIS_PASS:-}" --no-auth-warning \
+    HGET teqlif:agent:job_ok offsite_wal_sync 2>&1) || true
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) offsite_wal_sync: redis_heartbeat=${REDIS_OUT} wrote=${TS_NOW} verify=${REDIS_VERIFY}"
 
 touch /project/teqlif/backups/.last_offsite_wal_ok
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) offsite_wal_sync: OK"
