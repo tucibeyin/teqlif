@@ -13,7 +13,7 @@ ExecStartPre=/var/www/teqlif.com/.venv/bin/alembic upgrade head
 ExecStart=/var/www/teqlif.com/.venv/bin/uvicorn main:app \
     --host 127.0.0.1 \
     --port 8000 \
-    --workers 8 \
+    --workers 12 \
     --proxy-headers \
     --forwarded-allow-ips="127.0.0.1" \
     --log-level warning
