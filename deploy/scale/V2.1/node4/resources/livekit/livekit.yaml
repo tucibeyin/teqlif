@@ -30,7 +30,7 @@ keys:
 room:
   empty_timeout: 300
   departure_timeout: 20
-  max_participants: 600
+  max_participants: 800
 
 webhook:
   urls:

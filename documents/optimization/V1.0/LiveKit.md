@@ -97,13 +97,13 @@ Daha kötüsü: 500 katılımcı henüz ½ kapasitedeyken score `100`'e ulaşıy
 **Çözüm:**
 ```python
 # edge_orchestrator.py
-_MAX_MEDIA_PARTICIPANTS = 1200  # 2 Gbps NIC @ 1.2 Mbps/viewer → ~1250 max, 1200 güvenli cap (node başına)
+_MAX_MEDIA_PARTICIPANTS = 1500  # 2 Gbps NIC @ 1.2 Mbps/viewer → 1667 max, %90 = 1500 cap (node başına)
 ```
 
-**Not:** Bu değer **node başına** normalizasyon limitidir; orchestrator her node'u bağımsız değerlendirir. Toplam sistem kapasitesi = 1200 × 2 node = **2400 izleyici**. 2 Gbps NIC × %75 ÷ 1.2 Mbps = ~1250 → 1200 biraz altında cap. 600 izleyicide p_pct=50% → iki node arasında yeterli fark korunur, routing etkin kalır.
+**Not:** Bu değer **node başına** normalizasyon limitidir; orchestrator her node'u bağımsız değerlendirir. Toplam sistem kapasitesi = 1500 × 2 node = **3000 izleyici**. 2 Gbps NIC × %90 ÷ 1.2 Mbps = ~1500. 750 izleyicide p_pct=50% → iki node arasında yeterli fark korunur, routing etkin kalır.
 
 **Öncelik:** Yüksek  
-**Durum:** ✅ Uygulandı — `_MAX_MEDIA_PARTICIPANTS = 1200` (edge_orchestrator.py:19)
+**Durum:** ✅ Uygulandı — `_MAX_MEDIA_PARTICIPANTS = 1500` (edge_orchestrator.py:19)
 
 ---
 
@@ -162,13 +162,13 @@ LiveKit SFU mimarisinde tüm subscriber'ların trafiği publishing node'dan çı
 room:
   empty_timeout: 300
   departure_timeout: 20
-  max_participants: 600   # tek odada güvenli üst sınır
+  max_participants: 800   # 800 × 1.5 Mbps = 1.2 Gbps → %60 NIC, diğer odalar için 800 Mbps kalır
 ```
 
 **Çözüm (uzun vadeli):** LiveKit'in `distribution_config` ile relay/cascade mimarisi kurarak büyük odaları birden fazla node'a dağıtmak. Bu ciddi bir implementasyon gerektiriyor, şimdilik `max_participants` yeterli.
 
 **Öncelik:** Orta  
-**Durum:** ✅ Uygulandı — node3+node4 `/project/teqlif/config/livekit.yaml`'a `max_participants: 600` eklendi, servis yeniden başlatıldı
+**Durum:** ✅ Uygulandı — `max_participants: 800` (600'den güncellendi), node3+node4'e uygulandı
 
 ---
 
@@ -276,9 +276,9 @@ CPU:      ~60-70% (recording varsa +20%)
 | # | Sorun | Risk | Durum | Dosya |
 |---|-------|------|-------|-------|
 | **1** | TURN relay port çakışması (`ip_local_port_range`) | 🔴 Kritik | ✅ Uygulandı | `99-teqlif.conf` node3+node4 |
-| **2** | `_MAX_MEDIA_PARTICIPANTS = 500` → 1200 (node başına) | 🔴 Yüksek | ✅ Uygulandı | `edge_orchestrator.py:19` |
+| **2** | `_MAX_MEDIA_PARTICIPANTS = 500` → 1500 (node başına) | 🔴 Yüksek | ✅ Uygulandı | `edge_orchestrator.py:19` |
 | **3** | `netdev_max_backlog = 8192` + `rmem_default = 4MB` | 🟡 Orta | ✅ Uygulandı | `99-teqlif.conf` node3+node4 |
-| **4** | `max_participants: 600` livekit.yaml'a ekle | 🟡 Orta | ✅ Uygulandı | `livekit.yaml` node3+node4 |
+| **4** | `max_participants: 800` livekit.yaml'a ekle | 🟡 Orta | ✅ Uygulandı | `livekit.yaml` node3+node4 |
 | **5** | Stream WS nginx timeout doğrula/düzelt | 🟡 Orta | ✅ Yanlış Alarm | WS endpoint yok |
 | **6** | Recording eş zamanlılık limiti | 🟡 Orta | ⬜ Bekliyor | `stream_recording_tasks.py` |
 
