@@ -223,7 +223,7 @@ setup_crowdsec() {
     if ! command -v cscli &>/dev/null; then
         install -d /etc/apt/keyrings
         curl -fsSL https://packagecloud.io/crowdsec/crowdsec/gpgkey \
-            | gpg --dearmor -o /etc/apt/keyrings/crowdsec.gpg
+            | gpg --batch --no-tty --dearmor -o /etc/apt/keyrings/crowdsec.gpg
         echo "deb [signed-by=/etc/apt/keyrings/crowdsec.gpg] \
 https://packagecloud.io/crowdsec/crowdsec/debian/ \
 $(. /etc/os-release; echo "$VERSION_CODENAME") main" \
@@ -496,7 +496,7 @@ install_pgdg_repo() {
     log_step "PGDG apt repo"
     apt-get install -y -qq gnupg
     curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-        | gpg --dearmor | tee /usr/share/keyrings/pgdg.gpg > /dev/null
+        | gpg --batch --no-tty --dearmor | tee /usr/share/keyrings/pgdg.gpg > /dev/null
     echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt \
 $(. /etc/os-release; echo "$VERSION_CODENAME")-pgdg main" \
         | tee /etc/apt/sources.list.d/pgdg.list
@@ -512,7 +512,7 @@ install_grafana_repo() {
     log_step "Grafana apt repo"
     apt-get install -y -qq gnupg
     curl -fsSL https://apt.grafana.com/gpg.key \
-        | gpg --dearmor | tee /usr/share/keyrings/grafana.gpg > /dev/null
+        | gpg --batch --no-tty --dearmor | tee /usr/share/keyrings/grafana.gpg > /dev/null
     echo "deb [signed-by=/usr/share/keyrings/grafana.gpg] https://apt.grafana.com stable main" \
         | tee /etc/apt/sources.list.d/grafana.list
     apt-get update -qq

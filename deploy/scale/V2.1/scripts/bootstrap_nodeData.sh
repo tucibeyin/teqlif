@@ -180,7 +180,7 @@ setup_crowdsec_nodedata() {
     if ! command -v cscli &>/dev/null; then
         install -d /etc/apt/keyrings
         curl -fsSL https://packagecloud.io/crowdsec/crowdsec/gpgkey \
-            | gpg --dearmor -o /etc/apt/keyrings/crowdsec.gpg
+            | gpg --batch --no-tty --dearmor -o /etc/apt/keyrings/crowdsec.gpg
         # Debian 13 (trixie) için packagecloud'da henüz repo yok; bookworm fallback
         local codename
         codename="$(. /etc/os-release; echo "${VERSION_CODENAME}")"
@@ -233,7 +233,7 @@ install_clickhouse_nodedata() {
     log_step "ClickHouse (NVMe optimize)"
     apt-get install -y -qq apt-transport-https ca-certificates
     curl -fsSL https://packages.clickhouse.com/rpm/lts/repodata/repomd.xml.key \
-        | gpg --dearmor | tee /usr/share/keyrings/clickhouse.gpg > /dev/null
+        | gpg --batch --no-tty --dearmor | tee /usr/share/keyrings/clickhouse.gpg > /dev/null
     echo "deb [signed-by=/usr/share/keyrings/clickhouse.gpg] https://packages.clickhouse.com/deb stable main" \
         | tee /etc/apt/sources.list.d/clickhouse.list
     apt-get update -qq
