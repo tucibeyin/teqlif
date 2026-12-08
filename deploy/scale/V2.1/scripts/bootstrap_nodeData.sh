@@ -226,7 +226,8 @@ ufw_nodedata() {
     ufw allow 51820/udp                     # WireGuard
     ufw allow 443/tcp                       # tracking.teqlif.com (nginx TLS)
     ufw allow 80/tcp                        # Certbot ACME + HTTP→HTTPS
-    # CH (8123/9000) sadece WireGuard üzerinden — public'e kapalı (UFW değil, WG subnet)
+    ufw allow from 10.10.0.0/24 to any port 8123 proto tcp  # ClickHouse HTTP - WG mesh
+    ufw allow from 10.10.0.0/24 to any port 9100 proto tcp  # node_exporter - WG mesh
     ufw_enable
 }
 
