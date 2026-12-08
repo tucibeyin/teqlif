@@ -9,7 +9,7 @@ Bu dizin, V2.1 (6-node, gateway'siz, tam WireGuard mesh) mimarisine ait tüm sun
 | Node | Rol | Provider | Public IP | WG IP |
 |------|-----|----------|-----------|-------|
 | node1 | Core API + DB + Redis + MinIO | OVH Gravelines FR | 193.70.46.74 | 10.10.0.1 |
-| node2 | Backup + Monitoring + ClickHouse | OVH Saarbrücken DE | 135.125.223.43 | 10.10.0.2 |
+| node2 | Mail + Backup + Redis DR + PostgreSQL Standby | OVH Saarbrücken DE | 135.125.223.43 | 10.10.0.2 |
 | node3 | LiveKit Streaming #1 | OVH Frankfurt DE | 51.75.74.124 | 10.10.0.3 |
 | node4 | LiveKit Streaming #2 | OVH Frankfurt DE | 135.125.175.223 | 10.10.0.4 |
 | node5 | Staging + AI Secondary | ZAP Münster DE | 45.146.252.165 | 10.10.0.5 |
@@ -90,7 +90,7 @@ Her node için değerler:
 | Node | HOSTNAME | ROL | PROVIDER | PUBLIC_IP | WG_IP |
 |------|----------|-----|----------|-----------|-------|
 | node1 | node1 | Core API + DB + Redis + MinIO | OVH Gravelines FR | 193.70.46.74 | 10.10.0.1 |
-| node2 | node2 | Backup + Monitoring + ClickHouse | OVH Saarbrücken DE | 135.125.223.43 | 10.10.0.2 |
+| node2 | node2 | Mail + Backup + Redis DR + PostgreSQL Standby | OVH Saarbrücken DE | 135.125.223.43 | 10.10.0.2 |
 | node3 | node3 | LiveKit Streaming #1 | OVH Frankfurt DE | 51.75.74.124 | 10.10.0.3 |
 | node4 | node4 | LiveKit Streaming #2 | OVH Frankfurt DE | 135.125.175.223 | 10.10.0.4 |
 | node5 | node5 | Staging + AI Secondary | ZAP Münster DE | 45.146.252.165 | 10.10.0.5 |
