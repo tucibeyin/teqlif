@@ -49,6 +49,7 @@ install_base_packages() {
         unattended-upgrades apt-listchanges \
         rsync logrotate \
         jq \
+        gnupg \
         python3 python3-pip python3-venv python3-dev \
         build-essential \
         auditd \
