@@ -77,12 +77,29 @@ async def preload_i18n_cache() -> None:
     logger.info("[i18n] Tüm diller için bellek ön belleği (pre-load) başlatılıyor...")
     now = time.time()
     try:
-        from sqlalchemy import text
-
-        from app.database import AsyncSessionLocal
+        from app.config import settings
         from app.utils.redis_client import get_redis
 
         redis = await get_redis()
+
+        # DATABASE_URL yoksa (örn. nodeData) yalnızca Redis üzerinden yükle
+        if not settings.database_url:
+            for lang in _SUPPORTED:
+                try:
+                    cached_str = await redis.get(f"i18n:{lang}")
+                    if cached_str:
+                        _MEMORY_CACHE[lang] = json.loads(cached_str)
+                        _CACHE_TIME[lang] = now
+                        logger.debug("[i18n] %s dili Redis'ten belleğe yüklendi (%d key)", lang, len(_MEMORY_CACHE[lang]))
+                except Exception as e_lang:
+                    logger.warning("[i18n] %s dili pre-load edilemedi: %s", lang, e_lang)
+            logger.info("[i18n] Pre-load tamamlandı (Redis-only). Bellek: %s", {k: len(v) for k, v in _MEMORY_CACHE.items()})
+            return
+
+        from sqlalchemy import text
+
+        from app.database import AsyncSessionLocal
+
         async with AsyncSessionLocal() as db:
             for lang in _SUPPORTED:
                 try:
