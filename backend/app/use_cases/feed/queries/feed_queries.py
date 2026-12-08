@@ -31,6 +31,7 @@ from app.models.ad_campaign import AdCampaign
 from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.user import User
+from app.services.lambda_cache import lambda_cache
 from app.services.like_service import LikeService
 from app.services.ml.feed_als_ml import get_als_scores
 from app.use_cases.listings.queries.listing_utils import _card_dict, _fetch_seller_meta
@@ -49,6 +50,18 @@ AD_SLOTS = [2, 7, 12]
 # ── Kategori ağırlık hesabı ───────────────────────────────────────────────────
 
 
+async def _fetch_lambda_engagement(
+    item_ids: list[int],
+) -> tuple[dict, dict]:
+    """
+    Verilen ilan ID listesi için lambda:engagement ve lambda:hesitations key'lerini
+    tek seferinde okur. FeedQueries._score_and_rank post-SQL re-rank adımında kullanılır.
+    """
+    eng_map, hes_map = await lambda_cache.get_listing_engagement_bulk(item_ids), {}
+    hes_map = await lambda_cache.get_listing_hesitations_bulk(item_ids)
+    return eng_map, hes_map
+
+
 class FeedQueries:
     def __init__(self, uow: AbstractUnitOfWork):
         self.uow = uow
@@ -57,7 +70,15 @@ class FeedQueries:
         self,
         user_id: int,
     ) -> dict[str, float]:
-        """Kullanıcının category → score sözlüğünü döndürür (subcategory IS NULL satırlar). Redis'ten okur, yoksa DB'den."""
+        """
+        Kullanıcının category → score sözlüğünü döndürür.
+
+        İki sinyal birleştirilir:
+          1. user_interests (PG) — tıklama/etkileşim tabanlı, ARQ her 15dk günceller
+          2. lambda:audience (CH/Redis) — arama davranışı tabanlı, nodeData her gece 00:20 yazar
+
+        lambda:audience yoksa (key süresi dolmuş, ilk gece) base döner — fallback doğaldır.
+        """
         async def _fetch() -> dict[str, float]:
             rows = await self.uow.session.execute(
                 text(
@@ -67,7 +88,28 @@ class FeedQueries:
             )
             return {row.category: row.score for row in rows}
 
-        return await raw_get_or_compute(f"interests:{user_id}", _fetch, ttl=INTEREST_CACHE_TTL) or {}
+        base: dict[str, float] = await raw_get_or_compute(f"interests:{user_id}", _fetch, ttl=INTEREST_CACHE_TTL) or {}
+
+        # lambda:audience — search_events kategori affinite sinyalini karıştır
+        audience = await lambda_cache.get_user_audience(user_id)
+        if not audience:
+            return base
+
+        max_cnt = max((item["score"] for item in audience), default=1) or 1
+        merged = dict(base)
+        for item in audience:
+            cat = item.get("id", "")
+            if not cat:
+                continue
+            normalized = item["score"] / max_cnt  # 0.0–1.0
+            if cat in merged:
+                # Mevcut kategoriye search sinyali boost'u (+%30 katkı)
+                merged[cat] = merged[cat] + normalized * 0.3
+            else:
+                # Yeni kategori: keşif sinyali olarak küçük ağırlıkla ekle
+                merged[cat] = normalized * 0.2
+
+        return merged
 
     async def get_user_subcategory_interests(self, user_id: int) -> dict[str, float]:
         """Kullanıcının 'category|subcategory' → score sözlüğünü döndürür. Redis'ten okur, yoksa DB'den."""
@@ -528,6 +570,34 @@ class FeedQueries:
 
         rows = (await self.uow.session.execute(sql, params)).all()
 
+        # ── Lambda engagement + hesitation re-rank ────────────────────────────
+        # nodeData'nın 00:05-00:50 UTC precompute'u: CH 24h penceresi → Redis.
+        # Sinyaller mevcut feed_score'a eklenir; key yoksa rows sıralaması korunur.
+        # Ağırlıklar küçük tutuldu — SQL sinyallerini (affinity, freshness, seen) bozmaz.
+        _LAMBDA_ENG_W = 0.05   # engagement composite score (views+likes*3+bids*5+shares*2)
+        _LAMBDA_HES_W = 0.03   # global hesitation sayısı (sosyal kanıt sinyali)
+        _LAMBDA_ENG_NORM = 1000.0   # normalizasyon tavanı (score birimi)
+        _LAMBDA_HES_NORM = 50.0     # normalizasyon tavanı (hesitation sayısı)
+
+        row_ids = [row.id for row in rows]
+        eng_map, hes_map = await _fetch_lambda_engagement(row_ids)
+
+        if eng_map or hes_map:
+            boosted_scores: dict[int, float] = {
+                row.id: row.feed_score
+                + min((eng_map[row.id].score / _LAMBDA_ENG_NORM), 1.0) * _LAMBDA_ENG_W
+                + min((hes_map.get(row.id, 0) / _LAMBDA_HES_NORM), 1.0) * _LAMBDA_HES_W
+                for row in rows
+                if row.id in eng_map or row.id in hes_map
+            }
+            if boosted_scores:
+                rows = sorted(
+                    rows,
+                    key=lambda r: boosted_scores.get(r.id, r.feed_score),
+                    reverse=True,
+                )
+        # ─────────────────────────────────────────────────────────────────────
+
         # Greedy kategori + subcategory çeşitliliği
         MAX_PER_CAT = 4
         MAX_PER_SUBCAT = 2
@@ -557,8 +627,11 @@ class FeedQueries:
         return diverse_ids[offset : offset + limit]
 
     async def _popular_feed(self, offset: int, limit: int, exclude_user_id: int | None = None) -> list[int]:
-        """Cold start ve misafir kullanıcılar için en popüler ilanlar.
+        """
+        Cold start ve misafir kullanıcılar için en popüler ilanlar.
 
+        Sıralama: PG likes+quality skoru.
+        lambda:hot_leads key'i varsa (00:40–05:40 UTC) bu ilanlar havuzun önüne eklenir.
         Önce son 180 günde dener; sonuç boşsa tüm zamanlara genişler.
         """
         uid_filter = "AND l.user_id != :uid" if exclude_user_id else ""
@@ -584,8 +657,18 @@ class FeedQueries:
                 params,
             )
             ids = [row.id for row in result]
-            if ids:
-                return ids
+            if not ids:
+                continue
+
+            # lambda:hot_leads — 4h penceresindeki sıcak ilanları öne al (TTL 5h)
+            hot = await lambda_cache.get_hot_leads(limit=limit)
+            if hot:
+                exclude_set = {exclude_user_id} if exclude_user_id else set()
+                hot_filtered = [lid for lid in hot if lid not in exclude_set and lid in set(ids)]
+                remaining = [lid for lid in ids if lid not in set(hot_filtered)]
+                ids = (hot_filtered + remaining)[:limit]
+
+            return ids
         return []
 
     async def _mark_impressions(
@@ -825,6 +908,21 @@ class FeedQueries:
                             break
                     if len(i2v_ids) >= 40:
                         break
+
+                # lambda:similar — nodeData'nın gecelik precompute'u (tamamlayıcı kaynak)
+                for src_id in recent_viewed:
+                    if len(i2v_ids) >= 40:
+                        break
+                    try:
+                        lam_sims = await lambda_cache.get_similar_listings(src_id)
+                        for sid in lam_sims:
+                            if sid not in seen_i2v and sid not in excl_set:
+                                i2v_ids.append(sid)
+                                seen_i2v.add(sid)
+                            if len(i2v_ids) >= 40:
+                                break
+                    except Exception:
+                        pass
             if i2v_ids:
                 # ANY(ARRAY[...]) — IN yerine sabit değer listesi olarak gömülür
                 i2v_id_list = ",".join(str(i) for i in i2v_ids)

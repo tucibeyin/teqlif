@@ -62,6 +62,25 @@ async def _fetch_seller_meta(
         return {}, set(), set(), {}, {}
 
 
+async def _fetch_lambda_seller_conv(user_ids: list[int]) -> dict[int, float]:
+    """
+    lambda:seller:{uid} key'lerinden ClickHouse tabanlı conversion_rate çeker.
+    Döner: {seller_id: conv_rate} — key yoksa veya hata varsa boş dict.
+
+    PG tabanlı seller_conv CTE'sine tamamlayıcı sinyal (CH event verisi, daha geniş kapsam).
+    """
+    if not user_ids:
+        return {}
+    try:
+        from app.services.lambda_cache import lambda_cache
+
+        stats = await lambda_cache.get_seller_stats_bulk(user_ids)
+        return {uid: s.conversion_rate for uid, s in stats.items()}
+    except Exception as exc:
+        logger.warning("[SellerMeta] lambda:seller conv_rate fetch başarısız: %s", exc)
+        return {}
+
+
 def _parse_image_urls(image_urls_raw) -> list:
     """image_urls DB'de JSONB (list) olarak saklanır; geriye dönük TEXT uyumluluğu için str de kabul eder."""
     if image_urls_raw is None:
