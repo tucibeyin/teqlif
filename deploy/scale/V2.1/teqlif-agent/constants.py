@@ -16,6 +16,7 @@ RESTARTABLE_SVCS: frozenset[str] = frozenset({
     "teqlif-worker",
     "teqlif-worker-critical",
     "teqlif-worker-video",
+    "teqlif-tracking",
     "teqlif-ai-proxy",
     "teqlif-livekit",
     "teqlif-agent",

@@ -55,8 +55,12 @@ class AgentConfig:
     cycle_interval: int   # saniye — ana döngü aralığı
     gossip_timeout: int   # saniye — peer HTTP timeout
 
-    # Port izleme: bu node'da hangi servisler çalışıyor (boş = hepsini kontrol et)
+    # Port izleme (certs.py): bu node'da hangi TCP port anahtarları kontrol edilecek (boş = hepsi)
     monitor_services: list[str] = field(default_factory=list)
+
+    # Systemd servis izleme (health.py — SSOT): bu node'da çalışması gereken systemd birimleri.
+    # Boşsa geriye dönük uyumluluk için maskelenmemiş kurulu servisler taranır.
+    watched_services: list[str] = field(default_factory=list)
 
     # Donanım eşik override'ları — belirtilmeyenler health.py default'larını kullanır
     hw_thresholds: dict[str, float] = field(default_factory=dict)
@@ -126,6 +130,7 @@ def load_config(path: str | None = None) -> AgentConfig:
         cycle_interval  = raw.get("cycle_interval", 60),
         gossip_timeout  = raw.get("gossip_timeout", 5),
         monitor_services = raw.get("monitor_services", []),
+        watched_services = raw.get("watched_services", []),
         hw_thresholds    = raw.get("hw_thresholds", {}),
         staging_redis_url           = raw.get("staging_redis_url", "") or os.getenv("STAGING_REDIS_URL", ""),
         staging_telegram_bot_token  = raw.get("staging_telegram_bot_token", "") or os.getenv("STAGING_TELEGRAM_BOT_TOKEN", ""),

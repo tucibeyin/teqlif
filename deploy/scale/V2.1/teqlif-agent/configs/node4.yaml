@@ -15,6 +15,7 @@ cycle_interval: 60
 gossip_timeout: 5
 
 monitor_services: ["livekit", "gossip-agent"]
+watched_services: ["teqlif-agent", "teqlif-livekit", "haproxy"]
 
 # ~1.95 Gbps NIC (YABS ölçümü 2026-12-06) — %90 = 1755 → 1800 alert
 hw_thresholds:

@@ -15,6 +15,7 @@ cycle_interval: 60
 gossip_timeout: 5
 
 monitor_services: ["gossip-agent"]
+watched_services: ["teqlif-agent", "postgresql"]
 
 peers:
   - {id: node2,   priority: 2,  wg_ip: "10.10.0.2"}

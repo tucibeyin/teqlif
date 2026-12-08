@@ -909,6 +909,7 @@ Detaylı ADR belgesi: `deploy/scale/V2.1/documents/teqlif_architectural_decision
 | ADR-12 | **HAProxy + Redis replica HA** | Tek Redis, Sentinel (V2.2 planı) | Sentinel karmaşıklığı olmadan < 30 sn otomatik failover |
 | ADR-13 | **Multi-proje izolasyon modeli** | Tek tenant node | Bare metal çok projeli kullanım; çakışma sıfır |
 | ADR-14 | **`sudo teqlif-restart` (tek komut)** | Servis adıyla doğrudan restart | Tüm node'larda standart; sıralama garantisi; worker yeniden bağlanma |
+| ADR-15 | **Deklaratif `watched_services` (SSOT)** | `/etc/systemd/system` dosya taraması | Maskelenmiş/DR-standby servislerde sahte alarmı ve silinen unit'te kör noktayı önler |
 
 ---
 

@@ -1357,9 +1357,15 @@ node3/4 (6 core / 11GB / SSD)
 
 | Modül | Katkı |
 |-------|-------|
+| `health.py` | Node donanım metriklerini ve `configs/<node>.yaml` içindeki deklaratif `watched_services` (SSOT) systemd birimlerini izler. (`monitor_services` yalnızca `certs.py` TCP port kontrolüne aittir.) |
 | `watchdog.py` | ARQ cron job'larının `teqlif:agent:job_ok` sinyallerini okur; beklenen interval'den %50 geç gelirse Telegram uyarısı. `schedule.yaml`'daki `watchdog_m` değerleri kullanılır. |
 | `janitor.py` | Her 60 saniyede lider tarafından çalışır. TTL politikalarını değerlendirir. Kayıt pipeline encode + transfer trigger mekanizması mevcut. |
 | `healer.py` | Servis `failed` durumuna düşerse otomatik `reset-failed` + `start`. Batch penceresi boyunca servisleri çalışır halde tutar. |
+
+**ADR-15 — Deklaratif `watched_services` (SSOT) İzleme Modeli (2026-12-08):**
+* **Bağlam:** Önceki `health.py` yaklaşımı `/etc/systemd/system/<svc>.service` dosya varlığını taradığı için, `systemctl mask` ile `/dev/null`'a yönlendirilmiş kaldırılmış/DR-standby servislerde yanlış pozitif (`node2 — ClickHouse çöktü`), eksik unit dosyasında ise yanlış negatif (sessiz atlama) üretiyordu.
+* **Karar:** Her node'un izlenecek systemd servisleri `configs/<node>.yaml` içinde `watched_services` listesiyle deklaratif olarak tanımlanır (`certs.py` port haritası olan `monitor_services`'ten ayrı). Rolling deploy sırasında `watched_services` boş kalan eski config'ler için yalnızca maskelenmemiş (`resolve() != /dev/null`) kurulu servisleri tarayan güvenli fallback korunur.
+* **Sonuç:** `teqlif-restart.sh` her deploy'da `configs/$NODE.yaml` → `/etc/teqlif-agent/config.yaml` senkronizasyonunu otomatik yaptığı için sıfır kesintiyle tek doğruluk kaynağı (SSOT) sağlanır; `nodeData`'daki `teqlif-tracking` izleme kör noktası da kapatılır.
 
 **Backup script'leri job_ok entegrasyonu:** `pg_dump`, `clickhouse_backup`, `redis_backup`, `mail_backup`, `minio_backup` script'leri tamamlanınca `teqlif:agent:job_ok` Redis hash'ine UTC timestamp yazar. `schedule.yaml`'da `watchdog_m: 1500` ile izlenir — 25 saati aşan gecikme Telegram uyarısı tetikler.
 

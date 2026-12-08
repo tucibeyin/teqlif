@@ -89,7 +89,8 @@ nodeData tüm V2.1 node'larıyla peer: node1–6, nodeMonitor (10.10.0.99), node
 ## teqlif-agent
 
 - gossip_port: 19100 (WireGuard)
-- monitor_services: `teqlif-tracking`, `teqlif-worker`, `clickhouse-server`, `gossip-agent`
+- monitor_services (TCP port kontrolü): `teqlif-tracking`, `clickhouse-server`
+- watched_services (systemd sağlık izleme — SSOT): `teqlif-agent`, `clickhouse-server`, `teqlif-tracking`, `teqlif-worker`
 - Peers: nodeMonitor (prio 1), node2 (prio 2), node1 (prio 3), node5–6–3–4 (prio 4–7), node101 (prio 10)
 - `/etc/teqlif-agent/env` → `REDIS_URL` buradan okunur
 

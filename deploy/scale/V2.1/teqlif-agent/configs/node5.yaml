@@ -19,6 +19,7 @@ staging_redis_url:        ""
 staging_telegram_chat_id: ""
 
 monitor_services: ["ai-proxy", "ai-proxy-staging", "redis", "postgresql", "minio", "gossip-agent", "staging", "worker-staging", "worker-critical-staging", "livekit-staging"]
+watched_services: ["teqlif-ai-proxy", "teqlif-ai-proxy-staging", "teqlif-agent", "postgresql", "teqlif-redis-staging", "teqlif-staging", "teqlif-worker-staging", "teqlif-worker-critical-staging", "teqlif-worker-video-staging", "clickhouse-server"]
 
 peers:
   - {id: nodeMonitor, priority: 1, wg_ip: "10.10.0.99"}

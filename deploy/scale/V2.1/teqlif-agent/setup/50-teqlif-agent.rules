@@ -16,6 +16,7 @@ polkit.addRule(function(action, subject) {
         "teqlif-worker.service",
         "teqlif-worker-critical.service",
         "teqlif-worker-video.service",
+        "teqlif-tracking.service",
         "teqlif-ai-proxy.service",
         "teqlif-livekit.service",
         "teqlif-agent.service",

@@ -66,6 +66,7 @@ _ALL_SERVICES = [
     "teqlif-worker",
     "teqlif-worker-critical",
     "teqlif-worker-video",             # node1 — CPU-yoğun concat bulkhead
+    "teqlif-tracking",                 # nodeData — event ingestion API
     "teqlif-ai-proxy",
     "teqlif-ai-proxy-staging",           # node5 — staging izole
     "teqlif-agent",
@@ -107,7 +108,7 @@ class HealthMonitor:
 
     async def run(self, is_leader: bool) -> None:
         metrics  = await _collect_hw_metrics()
-        services = await _collect_services()
+        services = await _collect_services(self._cfg.watched_services)
 
         # Recording disk guard: /var/recordings/ varsa kontrol et
         rec_disk = _recording_disk_status()
@@ -218,6 +219,7 @@ class HealthMonitor:
             "teqlif-worker":          "ARQ Worker (default)",
             "teqlif-worker-critical": "ARQ Worker (critical)",
             "teqlif-worker-video":    "ARQ Worker (video)",
+            "teqlif-tracking":        "teqlif Tracking API",
             "teqlif-ai-proxy":         "AI Proxy",
             "teqlif-ai-proxy-staging": "AI Proxy Staging",
             "teqlif-agent":           "teqlif Agent",
@@ -427,19 +429,52 @@ def _net_mbps() -> dict:
     return {"net_rx_mbps": rx_mbps, "net_tx_mbps": tx_mbps}
 
 
-async def _collect_services() -> dict:
-    """Sistemde mevcut olan servislerin durumunu denetler."""
+def _is_unit_installed_and_unmasked(
+    svc: str,
+    etc_dir: Path = Path("/etc/systemd/system"),
+    lib_dir: Path = Path("/lib/systemd/system"),
+) -> bool:
+    """Fallback keşfi için: servisin kurulu ve maskelenmemiş (→ /dev/null değil) olduğunu doğrular."""
+    unit_name = f"{svc}.service"
+    etc_path = etc_dir / unit_name
+    if etc_path.is_symlink():
+        try:
+            if etc_path.resolve() == Path("/dev/null"):
+                return False
+        except OSError:
+            return False
+    if etc_path.exists():
+        return True
+    lib_path = lib_dir / unit_name
+    if lib_path.is_symlink():
+        try:
+            if lib_path.resolve() == Path("/dev/null"):
+                return False
+        except OSError:
+            return False
+    return lib_path.exists()
+
+
+async def _collect_services(watched_services: list[str] | None = None) -> dict:
+    """Bu node'un systemd servislerinin durumunu denetler.
+
+    Deklaratif mod (SSOT): config.yaml'da `watched_services` tanımlıysa yalnızca
+    o liste denetlenir (eksik unit dosyası da hata olarak yakalanır, maskelenmiş
+    veya DR-standby servisler sahte alarm üretmez).
+    Fallback mod (rolling deploy uyumluluğu): `watched_services` boşsa
+    `_ALL_SERVICES` içinden kurulu ve maskelenmemiş servisler taranır.
+    """
     result: dict = {}
 
-    for svc in _ALL_SERVICES:
-        # Servis sisteme kurulu mu?
-        unit_path = Path(f"/etc/systemd/system/{svc}.service")
-        if not unit_path.exists():
-            # Bazı servisler /lib/systemd içinde
-            lib_path = Path(f"/lib/systemd/system/{svc}.service")
-            if not lib_path.exists():
-                continue
+    if watched_services:
+        target_services = list(dict.fromkeys(watched_services))
+    else:
+        target_services = [
+            svc for svc in _ALL_SERVICES
+            if _is_unit_installed_and_unmasked(svc)
+        ]
 
+    for svc in target_services:
         try:
             proc = await asyncio.create_subprocess_exec(
                 "systemctl", "is-active", "--quiet", svc,

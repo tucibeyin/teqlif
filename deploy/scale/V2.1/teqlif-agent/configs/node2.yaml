@@ -15,6 +15,7 @@ cycle_interval: 60
 gossip_timeout: 5
 
 monitor_services: ["redis", "gossip-agent"]
+watched_services: ["teqlif-agent", "postgresql", "teqlif-redis-replica", "haproxy", "stalwart-mail"]
 
 peers:
   - {id: nodeMonitor, priority: 1,  wg_ip: "10.10.0.99"}
