@@ -30,7 +30,9 @@ if settings.database_url:
 else:
     # nodeData gibi PG'siz node'larda DATABASE_URL boş — engine başlatılmaz
     engine = None
-    AsyncSessionLocal = None
+
+    def AsyncSessionLocal(*_a, **_kw):  # type: ignore[misc]
+        raise RuntimeError("Bu node'da PostgreSQL yapılandırılmamış (DATABASE_URL boş)")
 
 
 class Base(DeclarativeBase):

@@ -6041,3 +6041,62 @@ class WorkerSettingsVideo:
         from app.database import engine
 
         await engine.dispose()
+
+
+class WorkerSettingsNodeData:
+    """
+    nodeData Lambda Architecture worker — sadece CH→Redis ön-hesaplama.
+
+    PostgreSQL bağlantısı yoktur; ClickHouse (127.0.0.1) + Redis (10.10.0.1) kullanır.
+    PG gerektiren tüm görevler ve sürekli cron'lar bu worker'a dahil edilmez.
+
+    Başlatmak için:
+        arq app.worker.WorkerSettingsNodeData
+
+    Systemd: deploy/scale/V2.1/nodeData/systemd/teqlif-worker.service
+    """
+
+    _LAMBDA_FUNCTIONS: ClassVar[dict] = {
+        "precompute_lambda_hesitations_task":    precompute_lambda_hesitations_task,
+        "precompute_lambda_engagement_task":     precompute_lambda_engagement_task,
+        "precompute_lambda_audience_task":       precompute_lambda_audience_task,
+        "precompute_lambda_seller_stats_task":   precompute_lambda_seller_stats_task,
+        "precompute_lambda_hot_leads_task":      precompute_lambda_hot_leads_task,
+        "precompute_lambda_ds_suggestions_task": precompute_lambda_ds_suggestions_task,
+    }
+
+    functions: ClassVar[list] = [
+        *_LAMBDA_FUNCTIONS.values(),
+        flush_clickhouse_buffers_task,
+        refresh_i18n_cache_task,
+    ]
+
+    cron_jobs: ClassVar[list] = [
+        cron(flush_clickhouse_buffers_task, second={0, 30}),
+        cron(refresh_i18n_cache_task, minute=set(range(0, 60, 4))),
+        *build_cron_jobs(_LAMBDA_FUNCTIONS),
+    ]
+
+    redis_settings = RedisSettings.from_dsn(settings.redis_url)
+    queue_name = "default"
+
+    max_jobs = 4
+    job_timeout = 600
+    keep_result = 3600
+    max_tries = 2
+
+    @staticmethod
+    async def on_startup(ctx: dict) -> None:
+        from app.core.task_queue import set_pool
+        from app.logging_config import setup_logging
+        from app.utils.i18n import preload_i18n_cache
+
+        setup_logging()
+        set_pool(ctx["redis"])
+        await preload_i18n_cache()
+
+    @staticmethod
+    async def on_shutdown(_ctx: dict) -> None:
+        from app.database_clickhouse import close_clickhouse
+
+        await close_clickhouse()
