@@ -181,9 +181,17 @@ setup_crowdsec_nodedata() {
         install -d /etc/apt/keyrings
         curl -fsSL https://packagecloud.io/crowdsec/crowdsec/gpgkey \
             | gpg --dearmor -o /etc/apt/keyrings/crowdsec.gpg
+        # Debian 13 (trixie) için packagecloud'da henüz repo yok; bookworm fallback
+        local codename
+        codename="$(. /etc/os-release; echo "${VERSION_CODENAME}")"
+        if ! curl -fsSI \
+            "https://packagecloud.io/crowdsec/crowdsec/debian/dists/${codename}/Release" \
+            &>/dev/null; then
+            log_warn "${codename} CrowdSec repo yok — bookworm fallback kullanılıyor"
+            codename="bookworm"
+        fi
         echo "deb [signed-by=/etc/apt/keyrings/crowdsec.gpg] \
-https://packagecloud.io/crowdsec/crowdsec/debian/ \
-$(. /etc/os-release; echo "$VERSION_CODENAME") main" \
+https://packagecloud.io/crowdsec/crowdsec/debian/ ${codename} main" \
             > /etc/apt/sources.list.d/crowdsec.list
         apt-get update -qq
         apt-get install -y -qq crowdsec crowdsec-firewall-bouncer-iptables
