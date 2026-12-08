@@ -328,9 +328,11 @@ class AnalyticsService {
         // JWT expire olsa bile user_id kaybolmasın diye body'ye de yaz
         'user_id': ?myUserId,
       };
+      final encodedBody = jsonEncode(body);
       http
-          .post(Uri.parse('${_api.config.baseUrl}/analytics/interaction'),
-              headers: headers, body: jsonEncode(body))
+          .post(Uri.parse('${_api.config.trackingUrl}/analytics/interaction'),
+              headers: headers, body: encodedBody)
+          .timeout(const Duration(seconds: 5))
           .catchError((_) => http.Response('', 500));
     } catch (_) {}
   }
@@ -357,9 +359,11 @@ class AnalyticsService {
         'metadata': {'section': section},
         'user_id': ?myUserId,
       }).toList();
+      final encodedBody = jsonEncode({'events': events});
       http
-          .post(Uri.parse('${_api.config.baseUrl}/analytics/interactions/batch'),
-              headers: headers, body: jsonEncode({'events': events}))
+          .post(Uri.parse('${_api.config.trackingUrl}/analytics/interactions/batch'),
+              headers: headers, body: encodedBody)
+          .timeout(const Duration(seconds: 5))
           .catchError((_) => http.Response('', 500));
     } catch (_) {}
   }
@@ -377,17 +381,16 @@ class AnalyticsService {
         'Content-Type': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
       };
+      final encodedBody = jsonEncode({
+        'query': query,
+        'category': category,
+        'subcategory': subcategory,
+        'result_count': resultCount,
+      });
       http
-          .post(
-            Uri.parse('${_api.config.baseUrl}/analytics/track-search'),
-            headers: headers,
-            body: jsonEncode({
-              'query': query,
-              'category': category,
-              'subcategory': subcategory,
-              'result_count': resultCount,
-            }),
-          )
+          .post(Uri.parse('${_api.config.trackingUrl}/analytics/track-search'),
+              headers: headers, body: encodedBody)
+          .timeout(const Duration(seconds: 5))
           .catchError((_) => http.Response('', 500));
     } catch (_) {}
   }
@@ -525,10 +528,12 @@ class AnalyticsService {
         'event_metadata': metadata ?? {},
       };
 
-      final uri = Uri.parse('${_api.config.baseUrl}/analytics/track');
-
-      // Fire and forget
-      http.post(uri, headers: headers, body: jsonEncode(payload)).catchError((_) => http.Response('', 500));
+      final encodedPayload = jsonEncode(payload);
+      http
+          .post(Uri.parse('${_api.config.trackingUrl}/analytics/track'),
+              headers: headers, body: encodedPayload)
+          .timeout(const Duration(seconds: 5))
+          .catchError((_) => http.Response('', 500));
     } catch (_) {
       debugPrint('[ANALYTICS] Error tracking event: $eventType');
     }

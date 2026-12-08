@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:cached_network_image/cached_network_image.dart';
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter/material.dart";
 import "../services/localization_service.dart";
-import 'package:http/http.dart' as http;
 import 'package:teqlif/core/network/api_client.dart';
 import '../config/app_colors.dart';
 import '../config/theme.dart';
@@ -13,7 +11,6 @@ import '../services/analytics_service.dart';
 import '../services/category_service.dart';
 import '../services/feed_telemetry_service.dart';
 import '../services/image_cache_manager.dart';
-import '../services/storage_service.dart';
 import '../ui_library/components/buttons/teq_button.dart';
 import '../ui_library/components/buttons/teq_view_toggle.dart';
 import '../ui_library/components/cards/listing_list_row.dart';
@@ -189,27 +186,12 @@ class SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _trackInteraction(int itemId, int? ownerId) {
-    StorageService.getToken().then((token) async {
-      if (token == null) return;
-      if (ownerId != null) {
-        final myUserId = await StorageService.getCurrentUserId();
-        if (myUserId == ownerId) return;
-      }
-      http
-          .post(
-            Uri.parse('${ref.read(apiClientProvider).config.baseUrl}/analytics/interaction'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode({
-              'item_id': itemId,
-              'item_type': 'listing',
-              'interaction_type': 'click',
-            }),
-          )
-          .catchError((_) => http.Response('', 200));
-    });
+    ref.read(analyticsServiceProvider).logInteraction(
+      itemId: itemId,
+      itemType: 'listing',
+      interactionType: 'click',
+      ownerId: ownerId,
+    );
   }
 
   @override

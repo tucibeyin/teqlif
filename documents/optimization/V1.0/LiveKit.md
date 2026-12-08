@@ -221,7 +221,7 @@ Recording node'un hangi node olduğu `edge_orchestrator._pick_media()` tarafınd
 2. Acil önlem: `max_concurrent_recordings` limiti ekle — 15 yayında sınır koy (örn. 8)
 
 **Öncelik:** Orta (büyük etkinlikte aktive olur)  
-**Durum:** ⬜ İzlenmeli
+**Durum:** ✅ Uygulandı — `max_concurrent_recordings: 5` (cluster.yaml) + `recorder.py:_start_recording` guard
 
 ---
 
