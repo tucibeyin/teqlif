@@ -2374,6 +2374,7 @@ async def train_kmeans_cold_start_task(ctx: dict) -> None:
 
         logger.info("[Worker] train_kmeans_cold_start tamamlandı | ilan=%d", n)
         await _agent_ok(ctx, "train_kmeans_cold_start_task")
+        await _sync_models_to_target()
     except Exception as exc:
         logger.error("[Worker] train_kmeans_cold_start başarısız | %s", str(exc), exc_info=True)
         capture_exception(exc)
@@ -2395,6 +2396,7 @@ async def train_bpr_task(ctx: dict) -> None:
 
         logger.info("[Worker] train_bpr tamamlandı | önbelleklenen_kullanıcı=%d", cached)
         await _agent_ok(ctx, "train_bpr_task")
+        await _sync_models_to_target()
     except Exception as exc:
         logger.error("[Worker] train_bpr başarısız | %s", str(exc), exc_info=True)
         capture_exception(exc)
@@ -3870,6 +3872,42 @@ async def _catchup_ml_pipeline_if_missed(ctx: dict) -> None:
         logger.warning("[Catchup] ML pipeline catch-up kontrolü başarısız: %s", exc)
 
 
+async def _sync_models_to_target() -> None:
+    """
+    ML eğitim sonrası model dosyalarını MODEL_SYNC_TARGET'a rsync eder.
+
+    Hedef settings.model_sync_target (env: MODEL_SYNC_TARGET) boşsa no-op.
+    Her node kendi env'inde hangi hedefe sync edeceğini tanımlar — node-bağımlı
+    kod yoktur; nodeData için 10.10.0.1, farklı topolojilerde farklı değer.
+    Script: deploy/scale/V2.1/nodeData/resources/scripts/model_sync.sh
+    """
+    import asyncio
+    import os
+
+    target = settings.model_sync_target
+    if not target:
+        return
+
+    script = "/var/www/teqlif.com/deploy/scale/V2.1/nodeData/resources/scripts/model_sync.sh"
+    env = {**os.environ, "MODEL_SYNC_TARGET": target}
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            script,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            env=env,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=300)
+        if proc.returncode != 0:
+            logger.error("[ModelSync] rsync başarısız | target=%s rc=%d | %s", target, proc.returncode, stdout.decode())
+        else:
+            logger.info("[ModelSync] Model dosyaları %s'a aktarıldı", target)
+    except asyncio.TimeoutError:
+        logger.error("[ModelSync] rsync 5 dakikada tamamlanamadı (target=%s)", target)
+    except Exception as exc:
+        logger.error("[ModelSync] model_sync.sh çalıştırılamadı (target=%s): %s", target, exc)
+
+
 async def run_ml_training_pipeline_task(ctx: dict) -> None:
     """
     Her Pazar 05:00 UTC — Haftalık ML eğitim pipeline'ı (ardışık adımlar).
@@ -3989,6 +4027,7 @@ async def _do_ml_training_pipeline(ctx: dict) -> None:
         steps_fail,
     )
     await _agent_ok(ctx, "run_ml_training_pipeline_task")
+    await _sync_models_to_target()
 
 
 # ── Task: Bildirim Zaman Optimizasyonu ────────────────────────────────────────
@@ -4467,6 +4506,7 @@ async def train_churn_model_task(ctx: dict) -> None:
         trained = await train_churn_model()
         if trained:
             logger.info("[ChurnML] Model başarıyla eğitildi")
+            await _sync_models_to_target()
         else:
             logger.info("[ChurnML] Yetersiz veri, model eğitilmedi")
         await _agent_ok(ctx, "train_churn_model_task")
@@ -5649,15 +5689,7 @@ _SCHEDULE_FUNCTIONS = {
     "cleanup_old_listing_offers_task": cleanup_old_listing_offers_task,
     "cleanup_empty_message_threads_task": cleanup_empty_message_threads_task,
     "cleanup_inactive_search_alerts_task": cleanup_inactive_search_alerts_task,
-    "train_bpr_task": train_bpr_task,
-    "train_swipe_live_als_task": train_swipe_live_als_task,
-    "train_item2vec_task": train_item2vec_task,
-    "train_kmeans_cold_start_task": train_kmeans_cold_start_task,
-    "train_churn_model_task": train_churn_model_task,
-    "train_feed_als_task": train_feed_als_task,
-    "train_listing_quality_model_task": train_listing_quality_model_task,
     "compute_influence_scores_task": compute_influence_scores_task,
-    "run_ml_training_pipeline_task": run_ml_training_pipeline_task,
     "update_tcmb_rates_task": update_tcmb_rates_task,
     "cleanup_old_exchange_rates_task": cleanup_old_exchange_rates_task,
     "cleanup_old_streams_task": cleanup_old_streams_task,
@@ -5670,13 +5702,8 @@ _SCHEDULE_FUNCTIONS = {
     "notify_subscription_expiry_task": notify_subscription_expiry_task,
     "notify_pending_referral_bonuses_task": notify_pending_referral_bonuses_task,
     "cleanup_old_stream_chat_messages_task": cleanup_old_stream_chat_messages_task,
-    # ── nodeData Lambda Architecture ─────────────────────────────────────────
-    "precompute_lambda_hesitations_task": precompute_lambda_hesitations_task,
-    "precompute_lambda_engagement_task": precompute_lambda_engagement_task,
-    "precompute_lambda_audience_task": precompute_lambda_audience_task,
-    "precompute_lambda_seller_stats_task": precompute_lambda_seller_stats_task,
-    "precompute_lambda_hot_leads_task": precompute_lambda_hot_leads_task,
-    "precompute_lambda_ds_suggestions_task": precompute_lambda_ds_suggestions_task,
+    # NOT: ML eğitim, lambda precompute ve compute batch görevleri nodeData
+    # WorkerSettingsNodeData'da tanımlıdır — bu worker'dan kaldırıldı.
 }
 
 
@@ -5809,18 +5836,11 @@ class WorkerSettings:
         compute_trending_categories_task,
         send_budget_match_notifications_task,
         invalidate_swipe_live_configs_task,
-        train_swipe_live_als_task,
-        train_feed_als_task,
-        run_ml_training_pipeline_task,
         sync_swipelive_interests_task,
         backfill_listing_embeddings_task,
         reembed_condition_listings_task,
-        train_kmeans_cold_start_task,
-        train_item2vec_task,
-        train_bpr_task,
         compute_listing_quality_score_task,
         backfill_listing_quality_scores_task,
-        train_listing_quality_model_task,
         optimize_notification_timing_task,
         nsfw_check_task,
         nsfw_backfill_task,
@@ -5836,7 +5856,6 @@ class WorkerSettings:
         hesitation_retarget_task,
         notify_hot_listing_task,
         compute_trust_scores_task,
-        train_churn_model_task,
         compute_influence_scores_task,
         notify_outbid_task,
         notify_auction_losers_task,
@@ -5863,14 +5882,8 @@ class WorkerSettings:
         # ── Toplu bildirim (critical değil — SRE-93) ─────────────────────────
         send_stream_started_notifications,
         admin_broadcast_push_task,
-        # ── nodeData Lambda Architecture ──────────────────────────────────────
-        precompute_lambda_hesitations_task,
-        precompute_lambda_engagement_task,
-        precompute_lambda_audience_task,
-        precompute_lambda_seller_stats_task,
-        precompute_lambda_hot_leads_task,
-        precompute_lambda_ds_suggestions_task,
     ]
+    # NOT: Lambda precompute, ML eğitim görevleri WorkerSettingsNodeData'dadır.
 
     cron_jobs: ClassVar[list] = [
         # ── Sürekli görevler (schedule.yaml dışında, sabit) ──────────────────
@@ -6045,10 +6058,18 @@ class WorkerSettingsVideo:
 
 class WorkerSettingsNodeData:
     """
-    nodeData Lambda Architecture worker — sadece CH→Redis ön-hesaplama.
+    nodeData — Data Plane worker.
 
-    PostgreSQL bağlantısı yoktur; ClickHouse (127.0.0.1) + Redis (10.10.0.1) kullanır.
-    PG gerektiren tüm görevler ve sürekli cron'lar bu worker'a dahil edilmez.
+    Maintenance window sırası (UTC):
+      PHASE 0  00:05-00:50  Lambda precompute × 6      (CH → Redis)
+      PHASE 1  02:30-02:45  Analytics CH cache × 2     (CH+PG → Redis)
+      PHASE 2  03:20-04:20  PG compute batch × 9       (PG → Redis)
+      PHASE 3  05:00-06:30  ML eğitim × 4              (CH+PG → model → rsync → node1)
+
+    Bağlantılar:
+      ClickHouse : 127.0.0.1:8123 (lokal)
+      Redis      : 10.10.0.1:6379 (node1 WireGuard)
+      PostgreSQL : 10.10.0.1:5432 (node1 WireGuard, DATABASE_URL env'den)
 
     Başlatmak için:
         arq app.worker.WorkerSettingsNodeData
@@ -6056,6 +6077,7 @@ class WorkerSettingsNodeData:
     Systemd: deploy/scale/V2.1/nodeData/systemd/teqlif-worker.service
     """
 
+    # ── PHASE 0: Lambda precompute (CH → Redis) ──────────────────────────────
     _LAMBDA_FUNCTIONS: ClassVar[dict] = {
         "precompute_lambda_hesitations_task":    precompute_lambda_hesitations_task,
         "precompute_lambda_engagement_task":     precompute_lambda_engagement_task,
@@ -6065,8 +6087,36 @@ class WorkerSettingsNodeData:
         "precompute_lambda_ds_suggestions_task": precompute_lambda_ds_suggestions_task,
     }
 
+    # ── PHASE 1-2: Analytics + PG compute batch (CH+PG → Redis) ─────────────
+    _COMPUTE_FUNCTIONS: ClassVar[dict] = {
+        "compute_analytics_cache_task":              compute_analytics_cache_task,
+        "precompute_premium_user_analytics_task":    precompute_premium_user_analytics_task,
+        "compute_seller_badges_task":                compute_seller_badges_task,
+        "calculate_user_budgets_task":               calculate_user_budgets_task,
+        "compute_trust_scores_task":                 compute_trust_scores_task,
+        "compute_user_interests_task":               compute_user_interests_task,
+        "compute_trending_categories_task":          compute_trending_categories_task,
+        "compute_user_condition_preferences_task":   compute_user_condition_preferences_task,
+        "compute_trending_listings_task":            compute_trending_listings_task,
+        "optimize_notification_timing_task":         optimize_notification_timing_task,
+    }
+
+    # ── PHASE 3: ML eğitim (CH+PG → model → rsync → node1) ──────────────────
+    _ML_FUNCTIONS: ClassVar[dict] = {
+        "run_ml_training_pipeline_task":    run_ml_training_pipeline_task,
+        "train_bpr_task":                   train_bpr_task,
+        "train_item2vec_task":              train_item2vec_task,
+        "train_feed_als_task":              train_feed_als_task,
+        "train_swipe_live_als_task":        train_swipe_live_als_task,
+        "train_kmeans_cold_start_task":     train_kmeans_cold_start_task,
+        "train_churn_model_task":           train_churn_model_task,
+        "train_listing_quality_model_task": train_listing_quality_model_task,
+    }
+
     functions: ClassVar[list] = [
         *_LAMBDA_FUNCTIONS.values(),
+        *_COMPUTE_FUNCTIONS.values(),
+        *_ML_FUNCTIONS.values(),
         flush_clickhouse_buffers_task,
         refresh_i18n_cache_task,
     ]
@@ -6075,13 +6125,14 @@ class WorkerSettingsNodeData:
         cron(flush_clickhouse_buffers_task, second={0, 30}),
         cron(refresh_i18n_cache_task, minute=set(range(0, 60, 4))),
         *build_cron_jobs(_LAMBDA_FUNCTIONS),
+        *build_cron_jobs({**_COMPUTE_FUNCTIONS, **_ML_FUNCTIONS}),
     ]
 
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     queue_name = "nodedata"
 
-    max_jobs = 4
-    job_timeout = 600
+    max_jobs = 6        # I/O-bound compute batch'ler için 4'ten 6'ya çıkarıldı;
+    job_timeout = 7200  # ML pipeline ~6 saat — 2 saat yeterli değil
     keep_result = 3600
     max_tries = 2
 

@@ -2,12 +2,14 @@
 # /usr/local/sbin/teqlif-restart
 #
 # Her node'da ne yapılır:
-#   node1  — git pull → pip sync → servis güncelle → alembic + sync → teqlif + workers restart
-#   node2  — git pull (backup node, uygulama yok)
-#   node3  — git pull; --livekit ile LiveKit restart (aktif yayınları keser)
-#   node4  — git pull; --livekit ile LiveKit restart (aktif yayınları keser)
-#   node5  — git pull → pip sync → servis güncelle → alembic + sync → teqlif-staging + workers restart
-#   node6  — git pull → teqlif-ai-proxy restart
+#   node1    — git pull → pip sync → servis güncelle → alembic + sync → teqlif + workers restart
+#   node2    — git pull (backup node, uygulama yok)
+#   node3    — git pull; --livekit ile LiveKit restart (aktif yayınları keser)
+#   node4    — git pull; --livekit ile LiveKit restart (aktif yayınları keser)
+#   node5    — git pull → pip sync → servis güncelle → alembic + sync → teqlif-staging + workers restart
+#   node6    — git pull → teqlif-ai-proxy restart
+#   nodeData — git pull → pip sync → servis güncelle → tracking + worker restart
+#              Data plane: CH (lokal) + PG (node1 WireGuard) + ML eğitim + lambda precompute
 #
 # Kullanım:
 #   sudo teqlif-restart              # normal restart
@@ -587,6 +589,8 @@ case "$NODE" in
     ;;
 
   nodeData)
+    # DATA PLANE NODE — CH (lokal) + PG (node1 WireGuard) + ML eğitim + lambda precompute
+    # DATABASE_URL /project/teqlif/config/.env.production'da tanımlı olmalı (node1 PG, WireGuard)
     pip_sync
     agent_sync
     sync_promtail "$REPO/deploy/scale/V2.1/nodeData"
@@ -601,13 +605,13 @@ case "$NODE" in
     fi
     log "teqlif-tracking.service yeniden başlatılıyor..."
     systemctl restart teqlif-tracking.service
-    log "teqlif-tracking.service aktif — worker yeniden başlatılıyor..."
+    log "teqlif-tracking.service aktif — worker (data plane) yeniden başlatılıyor..."
     systemctl restart teqlif-worker.service
     log "Tüm servisler hazır"
     echo ""
     log "Son loglar:"
     journalctl -u teqlif-tracking.service -n 10 --no-pager
-    journalctl -u teqlif-worker.service -n 10 --no-pager
+    journalctl -u teqlif-worker.service -n 15 --no-pager
     ;;
 
   *)

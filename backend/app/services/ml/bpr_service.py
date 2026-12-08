@@ -34,6 +34,7 @@ _MODEL_DIR = Path(__file__).resolve().parents[3] / ".model_cache"
 _MODEL_PATH = _MODEL_DIR / "bpr_model.pkl"
 
 _model_data: dict | None = None
+_model_mtime: float = 0.0
 _model_lock = threading.Lock()
 
 _REDIS_PREFIX = "bpr:rec:"
@@ -54,23 +55,27 @@ _WEIGHTS: dict[str, float] = {
 
 
 def _load_model() -> dict | None:
-    global _model_data
-    if _model_data is not None:
+    global _model_data, _model_mtime
+    if not _MODEL_PATH.exists():
+        return _model_data
+    mtime = _MODEL_PATH.stat().st_mtime
+    if _model_data is not None and _model_mtime >= mtime:
         return _model_data
     with _model_lock:
-        if _model_data is not None:
+        if _model_data is not None and _model_mtime >= mtime:
             return _model_data
-        if _MODEL_PATH.exists():
-            try:
-                with open(_MODEL_PATH, "rb") as f:
-                    _model_data = pickle.load(f)
-                logger.info(
-                    "[BPR] Model yüklendi | users=%d items=%d",
-                    _model_data["n_users"],
-                    _model_data["n_items"],
-                )
-            except Exception as exc:
-                logger.warning("[BPR] Model yüklenemedi: %s", exc)
+        try:
+            with open(_MODEL_PATH, "rb") as f:
+                loaded = pickle.load(f)
+            _model_data = loaded
+            _model_mtime = mtime
+            logger.info(
+                "[BPR] Model yüklendi | users=%d items=%d",
+                loaded["n_users"],
+                loaded["n_items"],
+            )
+        except Exception as exc:
+            logger.warning("[BPR] Model yüklenemedi: %s", exc)
     return _model_data
 
 

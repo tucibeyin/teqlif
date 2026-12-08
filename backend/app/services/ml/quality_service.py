@@ -28,6 +28,7 @@ _SCALER_PATH = _MODEL_DIR / "quality_scaler.pkl"
 
 _model: Any = None
 _scaler: Any = None
+_model_mtime: float = 0.0
 _model_lock = threading.Lock()
 
 FEATURE_COUNT = 18
@@ -170,23 +171,29 @@ def _rule_based_score(listing) -> float:
 
 
 def _load_model() -> tuple[Any, Any]:
-    global _model, _scaler
-    if _model is not None:
+    global _model, _scaler, _model_mtime
+    if not (_MODEL_PATH.exists() and _SCALER_PATH.exists()):
+        return _model, _scaler
+    # Her iki dosyadan en yeni mtime'ı kullan — biri değişti mi kontrol et
+    mtime = max(_MODEL_PATH.stat().st_mtime, _SCALER_PATH.stat().st_mtime)
+    if _model is not None and _model_mtime >= mtime:
         return _model, _scaler
     with _model_lock:
-        if _model is not None:
+        if _model is not None and _model_mtime >= mtime:
             return _model, _scaler
-        if _MODEL_PATH.exists() and _SCALER_PATH.exists():
-            try:
-                with open(_MODEL_PATH, "rb") as f:
-                    _model = pickle.load(f)
-                with open(_SCALER_PATH, "rb") as f:
-                    _scaler = pickle.load(f)
-                logger.info("[Quality] ML modeli yüklendi: %s", _MODEL_PATH)
-            except Exception as exc:
-                logger.warning("[Quality] ML modeli yüklenemedi: %s", exc)
-                _model = None
-                _scaler = None
+        try:
+            with open(_MODEL_PATH, "rb") as f:
+                loaded_model = pickle.load(f)
+            with open(_SCALER_PATH, "rb") as f:
+                loaded_scaler = pickle.load(f)
+            _model = loaded_model
+            _scaler = loaded_scaler
+            _model_mtime = mtime
+            logger.info("[Quality] ML modeli yüklendi: %s", _MODEL_PATH)
+        except Exception as exc:
+            logger.warning("[Quality] ML modeli yüklenemedi: %s", exc)
+            _model = None
+            _scaler = None
     return _model, _scaler
 
 

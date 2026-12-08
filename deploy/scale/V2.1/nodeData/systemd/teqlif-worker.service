@@ -1,7 +1,10 @@
 [Unit]
-Description=teqlif ARQ Worker (nodeData — batch queue)
+Description=teqlif ARQ Worker (nodeData — data plane)
+Documentation=deploy/scale/V2.1/nodeData/00_README.md
 After=network.target clickhouse-server.service
 Requires=network.target
+
+# PG: node1 (10.10.0.1:5432) üzerinden WireGuard — lokal systemd dep yok
 
 [Service]
 Type=simple
@@ -14,13 +17,14 @@ Restart=always
 RestartSec=30
 LimitNOFILE=1048576
 
-# RAM: 10GB max (CH 18GB + tracking 3GB + OS 2GB = 31GB; swap 8GB tampon)
-MemoryHigh=8G
-MemoryMax=10G
+# RAM: ML eğitim (BPR 50it + item2vec + GBR) + CH (18GB) + tracking (3GB) + OS (2GB)
+# 31GB toplam — ML pipeline için 16GB max, normal compute için 12GB high
+MemoryHigh=12G
+MemoryMax=16G
 OOMPolicy=kill
 
-# CPU: ML training sırasında OS starvation'ı önle (CH'a öncelik bırak)
-CPUWeight=512
+# CPU: ML eğitim penceresi (05:00–06:30) CH neredeyse boşta — yüksek öncelik
+CPUWeight=768
 
 StandardOutput=journal
 StandardError=journal

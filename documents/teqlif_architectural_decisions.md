@@ -1187,11 +1187,9 @@ Servis dosyasında (`teqlif.service`, `teqlif-staging.service`) `ExecStartPre=al
 ### Tüm Node'larda Toplu Güncelleme
 
 ```bash
-for node in node1 node3 node4 node5 node6 node101 nodeMonitor; do
+for node in node1 node3 node4 node5 node6 node101 nodeMonitor nodeData; do
   ssh $node "sudo -n teqlif-restart 2>&1 | tail -5" &
 done
-# nodeData teqlif-restart desteklemez — git pull + manuel worker restart:
-ssh nodeData "cd /var/www/teqlif.com && git pull && sudo systemctl restart teqlif-worker teqlif-tracking"
 wait
 ```
 
@@ -1205,7 +1203,7 @@ wait
 | node6 | 10.10.0.6 | AI Primary | `teqlif-ai-proxy.service` |
 | nodeMonitor | 10.10.0.99 | Merkezi İzleme | `teqlif-agent` |
 | node101 | 10.10.0.101 | Offsite Felaket Kurtarma | `teqlif-agent` (restic-rest-server izler) |
-| **nodeData** | **10.10.0.10** | **ClickHouse (NVMe), teqlif-tracking, Lambda ARQ** | **`teqlif-worker` (WorkerSettingsNodeData), `teqlif-tracking`, `teqlif-agent`** |
+| **nodeData** | **10.10.0.10** | **Data Plane — CH (NVMe), teqlif-tracking, Lambda, ML eğitim, batch compute** | **`teqlif-worker` (WorkerSettingsNodeData), `teqlif-tracking`, `teqlif-agent`** |
 
 ### Staging vs Prod
 
@@ -4156,12 +4154,17 @@ SQLAlchemy varsayılanı `lazy="select"` — ilişkiye erişildiğinde otomatik 
 
 ### Karar
 
-**nodeData** (OVH Gravelines FR, bare metal, NVMe RAID-0) tüm analytics workload'ını taşıdı.
+**nodeData** (OVH Gravelines FR, bare metal, NVMe RAID-0) tüm analytics + batch compute + ML workload'ını taşıdı. node1 saf serving plane olarak kaldı.
 
-1. **ClickHouse nodeData'ya taşındı** — 265k IOPS 4k, AVX-512 SIMD; node2 CH kaldırıldı, sadece backup hedefi olarak kullanılır.
+1. **ClickHouse nodeData'ya taşındı** — 265k IOPS 4k, AVX-512 SIMD; node2 CH kaldırıldı, sadece backup hedefi.
 2. **teqlif-tracking servisi** nodeData'da çalışır, `tracking.teqlif.com` DNS Only → nodeData:443.
-3. **WorkerSettingsNodeData** sınıfı: PG'siz, sadece lambda pre-compute + CH buffer flush + i18n yenileme (16 fonksiyon).
-4. **Lambda pre-compute** gece 00:05–00:50 UTC arası 6 task → Redis `lambda:*` keys (TTL 25h/5h).
+3. **WorkerSettingsNodeData** sınıfı: 4 faz, 24 fonksiyon (lambda × 6, compute × 10, ML × 8).
+4. **Lambda pre-compute** gece 00:05–00:50 UTC: 6 task → Redis `lambda:*` keys (TTL 25h/5h).
+5. **Compute batch** 02:30–04:20 UTC: analytics CH cache (PHASE 1) + 9 PG compute task (PHASE 2).
+   PostgreSQL → node1 (10.10.0.1:5432) üzerinden WireGuard.
+6. **ML eğitim** 05:00–06:30 UTC (PHASE 3): BPR, item2vec, KMeans, GBR, churn; model dosyaları
+   `model_sync.sh` ile rsync → node1 (`MODEL_SYNC_TARGET` env'inden okunur, hardcode değil).
+7. **Mtime-based hot-reload**: node1'deki ML service'ler yeni model dosyasını process restart gerektirmeden yükler.
 
 ### Lambda Task Tablosu
 
@@ -4176,23 +4179,33 @@ SQLAlchemy varsayılanı `lazy="select"` — ilişkiye erişildiğinde otomatik 
 
 ### Kural
 
-- nodeData'da `DATABASE_URL` boş — PG-bağımlı hiçbir kod çalıştırılamaz.
 - nodeData worker `WorkerSettingsNodeData` kullanır, asla `WorkerSettings` değil.
-- `preload_i18n_cache` ve benzeri DB'den okuyabilen utility'ler `settings.database_url` guard ile Redis-only moda geçer.
-- `teqlif-restart` nodeData'da çalışmaz — `git pull + systemctl restart teqlif-worker teqlif-tracking` kullanılır.
+- `WorkerSettings` (node1) ML eğitim + lambda task'larını içermez — bunlar `WorkerSettingsNodeData`'ya özgüdür.
+- nodeData `DATABASE_URL` = `postgresql+asyncpg://<user>:<pass>@10.10.0.1:5432/<db>` (WireGuard). `.env.production`'da tanımlı.
+- `MODEL_SYNC_TARGET` env'i boş olan node'larda `_sync_models_to_target()` no-op — node-bağımlı kod yok.
+- `preload_i18n_cache` ve benzeri utility'ler `settings.database_url` guard ile Redis-only moda geçer.
+- `teqlif-restart` nodeData'da çalışır (pip_sync + sync_services + tracking + worker restart).
 - ClickHouse backup: node2'deki `clickhouse_backup.sh` WG:9000 üzerinden nodeData'ya bağlanır (UFW: `allow proto tcp from 10.10.0.0/24 to any port 9000`).
+- `populate_foryou_feed_task` ve `rebuild_faiss_index_task` node1'de kalır — pgvector + FAISS index node1 RAM'inde.
 
 ### Dosyalar
 
 | Dosya | Değişiklik |
 |-------|-----------|
-| `backend/app/worker.py` | 6 lambda task + `WorkerSettingsNodeData` sınıfı |
-| `backend/app/schedule_loader.py` | `EDGE_NODE_ID` filtresi — node: field ile nodeData'ya özel cron |
+| `backend/app/worker.py` | `WorkerSettingsNodeData` genişletildi: lambda×6, compute×10, ML×8; `_sync_models_to_target()` configurable rsync |
+| `backend/app/config.py` | `model_sync_target: str = ""` eklendi |
+| `backend/app/schedule_loader.py` | `EDGE_NODE_ID` filtresi — `node:` field ile nodeData'ya özel cron |
 | `backend/app/database.py` | `DATABASE_URL` boşsa `engine=None`, `AsyncSessionLocal` → RuntimeError stub |
 | `backend/app/utils/i18n.py` | `preload_i18n_cache` Redis-only mod (`DATABASE_URL` yoksa) |
-| `deploy/scale/V2.1/nodeData/systemd/teqlif-worker.service` | `WorkerSettingsNodeData` |
+| `backend/app/services/ml/item2vec_service.py` | mtime-based hot-reload |
+| `backend/app/services/ml/bpr_service.py` | mtime-based hot-reload |
+| `backend/app/services/ml/kmeans_service.py` | mtime-based hot-reload |
+| `backend/app/services/ml/quality_service.py` | mtime-based hot-reload (model + scaler) |
+| `backend/app/services/ml/churn_ml_service.py` | singleton cache + mtime-based hot-reload |
+| `deploy/scale/V2.1/nodeData/systemd/teqlif-worker.service` | MemoryHigh=12G / Max=16G, CPUWeight=768 |
+| `deploy/scale/V2.1/nodeData/resources/.env.production.template` | `DATABASE_URL`, `MODEL_SYNC_TARGET`, `MODEL_SYNC_USER` |
+| `deploy/scale/V2.1/nodeData/resources/scripts/model_sync.sh` | `MODEL_SYNC_TARGET` env'inden hedef okur |
+| `deploy/scale/V2.1/scripts/teqlif-restart.sh` | nodeData açıklaması eklendi, nodeData case güncellendi |
+| `deploy/scale/V2.1/schedule.yaml` | 14 task `node: nodeData` + faz yorum başlıkları |
 | `deploy/scale/V2.1/node2/resources/scripts/cluster_secrets_backup.sh` | nodeData eklendi |
 | `deploy/scale/V2.1/teqlif-agent/configs/nodeData.yaml` | monitor_services: tracking + clickhouse-server |
-| `backend/app/use_cases/streams/commands/failover_stream.py` | ✅ `selectinload(LiveStream.host)` eklendi |
-| `backend/app/use_cases/streams/commands/join_stream.py` | ✅ `selectinload(LiveStream.host)` eklendi |
-| `backend/app/use_cases/feed/queries/feed_queries.py` | ✅ per-item Redis → `mget` toplu çekiş |

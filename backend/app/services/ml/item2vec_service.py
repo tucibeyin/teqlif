@@ -29,6 +29,7 @@ _MODEL_DIR = Path(__file__).resolve().parents[3] / ".model_cache"
 _MODEL_PATH = _MODEL_DIR / "item2vec.model"
 
 _model = None
+_model_mtime: float = 0.0
 _model_lock = threading.Lock()
 
 REDIS_SIM_TTL = 7 * 86400  # 7 gün
@@ -42,21 +43,24 @@ VECTOR_SIZE = 64
 
 
 def _load_model():
-    global _model
-    if _model is not None:
+    global _model, _model_mtime
+    if not _MODEL_PATH.exists():
+        return _model
+    mtime = _MODEL_PATH.stat().st_mtime
+    if _model is not None and _model_mtime >= mtime:
         return _model
     with _model_lock:
-        if _model is not None:
+        if _model is not None and _model_mtime >= mtime:
             return _model
-        if _MODEL_PATH.exists():
-            try:
-                from gensim.models import Word2Vec
+        try:
+            from gensim.models import Word2Vec
 
-                _model = Word2Vec.load(str(_MODEL_PATH))
-                logger.info("[Item2Vec] Model yüklendi: %s", _MODEL_PATH)
-            except Exception as exc:
-                logger.warning("[Item2Vec] Model yüklenemedi: %s", exc)
-                _model = None
+            _model = Word2Vec.load(str(_MODEL_PATH))
+            _model_mtime = mtime
+            logger.info("[Item2Vec] Model yüklendi: %s", _MODEL_PATH)
+        except Exception as exc:
+            logger.warning("[Item2Vec] Model yüklenemedi: %s", exc)
+            _model = None
     return _model
 
 

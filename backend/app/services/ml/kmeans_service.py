@@ -29,6 +29,7 @@ _MODEL_DIR = Path(__file__).resolve().parents[3] / ".model_cache"
 _MODEL_PATH = _MODEL_DIR / "kmeans_cold_start.pkl"
 
 _model: dict | None = None  # {"centroids": np.array, "cat_profiles": list[dict]}
+_model_mtime: float = 0.0
 _model_lock = threading.Lock()
 
 N_CLUSTERS = 50
@@ -41,23 +42,27 @@ _LOCK_TTL = 3_600  # 1 saat — KMeans hızlı
 
 
 def _load_model() -> dict | None:
-    global _model
-    if _model is not None:
+    global _model, _model_mtime
+    if not _MODEL_PATH.exists():
+        return _model
+    mtime = _MODEL_PATH.stat().st_mtime
+    if _model is not None and _model_mtime >= mtime:
         return _model
     with _model_lock:
-        if _model is not None:
+        if _model is not None and _model_mtime >= mtime:
             return _model
-        if _MODEL_PATH.exists():
-            try:
-                with open(_MODEL_PATH, "rb") as f:
-                    _model = pickle.load(f)
-                logger.info(
-                    "[KMeans] Model yüklendi | clusters=%d",
-                    len(_model["centroids"]),
-                )
-            except Exception as exc:
-                logger.warning("[KMeans] Model yüklenemedi: %s", exc)
-                _model = None
+        try:
+            with open(_MODEL_PATH, "rb") as f:
+                loaded = pickle.load(f)
+            _model = loaded
+            _model_mtime = mtime
+            logger.info(
+                "[KMeans] Model yüklendi | clusters=%d",
+                len(loaded["centroids"]),
+            )
+        except Exception as exc:
+            logger.warning("[KMeans] Model yüklenemedi: %s", exc)
+            _model = None
     return _model
 
 

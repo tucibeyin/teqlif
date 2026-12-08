@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     # FAISS vektör arama index dizini
     faiss_index_dir: str = "/var/www/teqlif.com/faiss"
 
+    # ML model sync — nodeData → serving node
+    # Boş bırakılırsa sync devre dışı (no-op). nodeData .env'inde hedef IP/hostname set edilir.
+    # Örnek: MODEL_SYNC_TARGET=10.10.0.1
+    model_sync_target: str = ""
+
     # ClickHouse analytics
     clickhouse_host: str = "localhost"
     clickhouse_port: int = 8123

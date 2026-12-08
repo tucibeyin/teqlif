@@ -25,17 +25,21 @@ batch:
     minute: 50
     watchdog_m: 1440
 
-  # ── 02:30-02:55 — Analitik cache ön-hesaplama (sync bittikten sonra, taze CH verisi) ─
+  # ── PHASE 1: 02:30-02:45 — Analytics CH cache (nodeData) ──────────────────────
+  # sync_pg_to_clickhouse (01:50) bittikten sonra; CH taze veri içeriyor.
+  # nodeData'da çalışır: CH lokal I/O + PG WG üzerinden.
 
   - name: compute_analytics_cache_task
     hour: 2
     minute: 30
     watchdog_m: 1440
+    node: nodeData
 
   - name: precompute_premium_user_analytics_task
     hour: 2
     minute: 45
     watchdog_m: 1440
+    node: nodeData
 
   # ── nodeData Lambda Architecture — CH → Redis ön-hesaplama ─────────────────
   # nodeData'da çalışır (teqlif-worker, EDGE_NODE_ID=nodeData)
@@ -137,62 +141,65 @@ batch:
     minute: 0
     watchdog_m: 1440
 
-  # ── 03:20 — Hafif hesaplama ─────────────────────────────────────────────────
+  # ── PHASE 2: 03:20-04:20 — PG compute batch (nodeData) ────────────────────────
+  # nodeData'da çalışır: PG WG üzerinden okur, sonuçları Redis'e yazar.
+  # pg_dump (03:00, node2) paralel çalışabilir — SELECT lock çakışmaz.
 
   - name: compute_seller_badges_task
     hour: 3
     minute: 20
     watchdog_m: 1440
+    node: nodeData
 
   - name: calculate_user_budgets_task
     hour: 3
     minute: 20
     watchdog_m: 1440
+    node: nodeData
 
   - name: compute_trust_scores_task
     hour: 3
     minute: 20
     watchdog_m: 1440
-
-  # ── 03:40 — Kullanıcı ilgi + trend (CH okuma) ───────────────────────────────
+    node: nodeData
 
   - name: compute_user_interests_task
     hour: 3
     minute: 40
     watchdog_m: 1440
+    node: nodeData
 
   - name: compute_trending_categories_task
     hour: 3
     minute: 40
     watchdog_m: 1440
-
-  # ── 03:50 ───────────────────────────────────────────────────────────────────
+    node: nodeData
 
   - name: compute_user_condition_preferences_task
     hour: 3
     minute: 50
     watchdog_m: 1440
+    node: nodeData
 
-  # ── 03:55 — ForYou 1. çalışma (sabah) ──────────────────────────────────────
-  # 2. çalışma 15:55 UTC = 18:55 TR = akşam prime time hazırlığı
+  # ── 03:55 — ForYou 1. çalışma (node1 — pgvector lokal) ─────────────────────
+  # pgvector ANN sorgusu node1 PG üzerinde çalışır → node1'de kalır.
+  # 2. çalışma 15:55 UTC = 18:55 TR = akşam prime time hazırlığı.
   - name: populate_foryou_feed_task
     hour: [3, 15]
     minute: 55
     watchdog_m: 720           # 2× günlük, max boşluk ~12 saat
 
-  # ── 04:00 — Trend ilanlar ───────────────────────────────────────────────────
-
   - name: compute_trending_listings_task
     hour: 4
     minute: 0
     watchdog_m: 1440
-
-  # ── 04:10-04:30 — Listeleme yönetimi + FAISS ────────────────────────────────
+    node: nodeData
 
   - name: optimize_notification_timing_task
     hour: 4
     minute: 10
     watchdog_m: 1440
+    node: nodeData
 
   - name: cleanup_old_impressions_task
     hour: 4
@@ -306,38 +313,41 @@ batch:
     minute: 15
     watchdog_m: 10080
 
-  # ── ML Eğitim — 05:15+ ──────────────────────────────────────────────────────
-  # Bu blok 06:30 UTC = 09:30 TR'de biter — sabah commute başlamadan önce.
+  # ── PHASE 3: 05:00-06:30 — ML Eğitim (nodeData) ───────────────────────────────
+  # nodeData'da çalışır: CH lokal I/O + PG WG üzerinden.
+  # Phase 2 compute batch'leri ~04:30'da biter; CH+PG verisi tam hazır.
+  # Eğitim bitti → model_sync.sh → rsync → node1 (mtime hot-reload ile canlı modele geçer).
   #
-  # ⚠️  ÖLÇEK RİSKİ (>50K kullanıcı): Pazar ML bloku uzarsa pg_basebackup (02:00 UTC, Pazar)
-  # ile çakışabilir; canlı Pazar trafiği (en yoğun gün) CPU/RAM rekabetine girer.
-  # Eylem: task_start / task_end Redis key'leri eklenerek süre izlenmeli;
-  # max_duration_m alanı ile agent alarm verebilmeli. Şimdilik watchdog_m yalnızca
-  # "hiç çalışmadı mı?" sorusunu yanıtlar, süre aşımını yakalamaz.
-
-  - name: train_bpr_task
-    weekday: [0, 2, 4]        # Pazartesi, Çarşamba, Cuma
-    hour: 5
-    minute: 15
-    watchdog_m: 4320          # 3 gün (Cum→Pzt maks boşluk)
+  # ⚠️  ÖLÇEK RİSKİ (>100K kullanıcı): Pazar pipeline uzarsa nodeData CPU doyar.
+  # max_duration_m izleme için task_start/end Redis key'leri eklenebilir.
 
   - name: run_ml_training_pipeline_task  # SRE-09: Pazar ML DAG (ardışık)
     weekday: 6                # Pazar
     hour: 5
     minute: 0
     watchdog_m: 10080
+    node: nodeData
+
+  - name: train_bpr_task
+    weekday: [0, 2, 4]        # Pazartesi, Çarşamba, Cuma
+    hour: 5
+    minute: 15
+    watchdog_m: 4320          # 3 gün (Cum→Pzt maks boşluk)
+    node: nodeData
 
   - name: train_kmeans_cold_start_task
     weekday: 2                # Çarşamba (Pazar → pipeline üstlendi)
     hour: 5
     minute: 45
     watchdog_m: 4320
+    node: nodeData
 
   - name: train_churn_model_task
     weekday: 0                # Pazartesi — cleanup_old_analytics (CH delete) sonrası
     hour: 5
     minute: 45
     watchdog_m: 10080
+    node: nodeData
 
   # ── TCMB Döviz Kuru (günlük 2 kez) ─────────────────────────────────────────
   # TCMB kurları iş günlerinde ~12:30 UTC'de yayınlanır.

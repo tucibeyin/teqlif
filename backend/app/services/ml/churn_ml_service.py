@@ -29,6 +29,7 @@ import asyncio
 import logging
 import os
 import pickle
+import threading
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,10 @@ _MODEL_DIR = Path("/var/www/teqlif.com/models")
 _MODEL_PATH = _MODEL_DIR / "churn_model.pkl"
 _MIN_SAMPLES = 200  # Bu kadar örnek yoksa eğitimi atla
 
+_bundle: dict | None = None
+_bundle_mtime: float = 0.0
+_bundle_lock = threading.Lock()
+
 
 def _model_path() -> Path:
     """VPS ortamında gerçek path; geliştirmede /tmp'ye düşer."""
@@ -44,6 +49,29 @@ def _model_path() -> Path:
         return _MODEL_PATH
     fallback = Path("/tmp/teqlif_churn_model.pkl")
     return fallback
+
+
+def _load_bundle() -> dict | None:
+    """Model bundle'ı mtime-based lazy reload ile döndürür."""
+    global _bundle, _bundle_mtime
+    path = _model_path()
+    if not path.exists():
+        return None
+    mtime = path.stat().st_mtime
+    if _bundle is not None and _bundle_mtime >= mtime:
+        return _bundle
+    with _bundle_lock:
+        if _bundle is not None and _bundle_mtime >= mtime:
+            return _bundle
+        try:
+            with open(path, "rb") as f:
+                loaded = pickle.load(f)
+            _bundle = loaded
+            _bundle_mtime = mtime
+            logger.info("[ChurnML] Model yüklendi: %s", path)
+        except Exception as exc:
+            logger.warning("[ChurnML] Model yüklenemedi: %s", exc)
+    return _bundle
 
 
 async def _fetch_features() -> tuple[list[list[float]], list[int]]:
@@ -221,15 +249,12 @@ def predict_churn_risk(user_features: list[list[float]]) -> list[float]:
     Kayıtlı modelden churn olasılığı tahmin eder (0.0–1.0).
     Model yoksa boş liste döner → çağıran heuristiğe düşer.
     """
-    path = _model_path()
-    if not path.exists():
+    bundle = _load_bundle()
+    if bundle is None:
         return []
 
     try:
         import numpy as np
-
-        with open(path, "rb") as f:
-            bundle = pickle.load(f)
 
         scaler = bundle["scaler"]
         clf = bundle["clf"]
