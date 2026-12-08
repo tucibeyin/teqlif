@@ -37,6 +37,9 @@ main() {
     setup_auditd
     setup_thp_disable
     setup_crowdsec_nodedata
+    # Repo önce klonlanmalı — aşağıdaki adımlar NODE_DIR içindeki dosyalara ihtiyaç duyar
+    setup_github_deploy_key
+    clone_repo         "${REPO_DIR}"
     setup_node_conf    "${NODE_DIR}"
     setup_wg_keygen
     setup_wg_config    "${NODE_DIR}"
@@ -47,8 +50,6 @@ main() {
     ufw_nodedata
     install_clickhouse_nodedata
     setup_clickhouse   "${NODE_DIR}"
-    setup_github_deploy_key
-    clone_repo         "${REPO_DIR}"
     setup_venv         "${REPO_DIR}"
     setup_env_template \
         "${NODE_DIR}/resources/.env.production.template" \
