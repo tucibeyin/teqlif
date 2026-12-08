@@ -1,6 +1,5 @@
 [Unit]
 Description=teqlif ClickHouse Backup
-After=clickhouse-server.service
 OnFailure=teqlif-backup-failed@%n.service
 
 [Service]
