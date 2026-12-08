@@ -1,0 +1,10 @@
+[Unit]
+Description=NVMe SMART koleksiyonu — 15 dakikada bir
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+AccuracySec=60s
+
+[Install]
+WantedBy=timers.target

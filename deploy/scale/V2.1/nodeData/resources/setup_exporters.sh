@@ -34,9 +34,13 @@ else
     echo "[INFO] ClickHouse çalışmıyor — başlatıldığında prometheus.xml otomatik yüklenir"
 fi
 
-# ── 2. node_exporter systemd service ───────────────────────────────────────
-if ! [ -f /etc/systemd/system/node_exporter.service ]; then
-    cat > /etc/systemd/system/node_exporter.service <<'UNIT'
+# ── 2. node_exporter systemd service (textfile_collector dahil) ────────────
+TEXTFILE_DIR="/var/lib/node_exporter/textfile_collector"
+mkdir -p "${TEXTFILE_DIR}"
+chown tucibeyin:tucibeyin "${TEXTFILE_DIR}"
+
+# Her zaman yaz — textfile_collector flag'i sonradan eklendi
+cat > /etc/systemd/system/node_exporter.service <<'UNIT'
 [Unit]
 Description=Prometheus node_exporter
 After=network.target
@@ -47,29 +51,53 @@ User=tucibeyin
 ExecStart=/usr/local/bin/node_exporter \
   --web.listen-address=10.10.0.10:9100 \
   --collector.filesystem.mount-points-exclude='^/(sys|proc|dev|host|etc)($$|/)' \
-  --collector.diskstats
+  --collector.diskstats \
+  --collector.textfile.directory=/var/lib/node_exporter/textfile_collector
 Restart=always
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 UNIT
-    echo "[OK] node_exporter.service yazıldı"
-else
-    echo "[SKIP] node_exporter.service zaten mevcut"
-fi
+echo "[OK] node_exporter.service yazıldı (textfile_collector aktif)"
 
 if ! command -v node_exporter >/dev/null 2>&1; then
     echo "[WARN] node_exporter binary bulunamadı — 01_planning.md §7.13 adımlarını takip et"
 else
     systemctl daemon-reload
-    systemctl enable --now node_exporter
-    echo "[OK] node_exporter aktif (10.10.0.10:9100)"
+    systemctl enable node_exporter
+    systemctl restart node_exporter
+    echo "[OK] node_exporter yeniden başlatıldı (10.10.0.10:9100)"
 fi
+
+# ── 3. NVMe SMART koleksiyon timer ─────────────────────────────────────────
+REPO="/var/www/teqlif.com"
+SMART_SVC="${REPO}/deploy/scale/V2.1/nodeData/systemd/teqlif-smart-collect.service"
+SMART_TMR="${REPO}/deploy/scale/V2.1/nodeData/systemd/teqlif-smart-collect.timer"
+
+if ! command -v smartctl >/dev/null 2>&1; then
+    echo "[INFO] smartmontools kurulmadı — kuruluyor..."
+    apt-get install -y smartmontools
+fi
+
+if ! command -v jq >/dev/null 2>&1; then
+    echo "[INFO] jq kurulmadı — kuruluyor..."
+    apt-get install -y jq
+fi
+
+cp "${SMART_SVC}" /etc/systemd/system/teqlif-smart-collect.service
+cp "${SMART_TMR}" /etc/systemd/system/teqlif-smart-collect.timer
+chmod +x "${REPO}/deploy/scale/V2.1/nodeData/resources/scripts/smart_collect.sh"
+systemctl daemon-reload
+systemctl enable --now teqlif-smart-collect.timer
+
+# İlk çalıştırma — Prometheus'a hemen metrik gönder
+systemctl start teqlif-smart-collect.service
+echo "[OK] teqlif-smart-collect.timer aktif — SMART metrikler 15 dakikada bir güncellenir"
 
 echo ""
 echo "=== Doğrulama ==="
-for svc in clickhouse-server node_exporter; do
+for svc in clickhouse-server node_exporter teqlif-smart-collect.timer; do
     status=$(systemctl is-active "${svc}" 2>/dev/null || echo "UNKNOWN")
     echo "  ${svc}: ${status}"
 done
@@ -84,6 +112,14 @@ if ss -tlnp | grep -q ":9363"; then
     echo "  :9363 (clickhouse prometheus) — AÇIK"
 else
     echo "  :9363 (clickhouse prometheus) — KAPALI"
+fi
+
+PROM_FILE="/var/lib/node_exporter/textfile_collector/smartmon.prom"
+if [ -f "${PROM_FILE}" ]; then
+    disk_count=$(grep -c "^smartmon_smart_passed" "${PROM_FILE}" 2>/dev/null || echo "0")
+    echo "  SMART textfile: ${PROM_FILE} — ${disk_count} disk"
+else
+    echo "  SMART textfile: henüz oluşturulmadı (ilk timer tetiklemesi bekleniyor)"
 fi
 
 echo ""

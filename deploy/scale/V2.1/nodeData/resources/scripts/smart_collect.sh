@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# NVMe SMART metriklerini Prometheus textfile_collector formatında üretir.
+# Her 15 dakikada teqlif-smart-collect.timer tarafından çalıştırılır.
+# Gerektirir: smartctl (smartmontools), jq
+# Çalıştırma: sudo (smartctl root gerektirir)
+set -euo pipefail
+
+OUTDIR="/var/lib/node_exporter/textfile_collector"
+TMPFILE="${OUTDIR}/smartmon.prom.tmp"
+OUTFILE="${OUTDIR}/smartmon.prom"
+
+mkdir -p "${OUTDIR}"
+
+{
+  cat <<'HEADER'
+# HELP smartmon_smart_passed NVMe SMART genel durum (1=ok, 0=fail)
+# TYPE smartmon_smart_passed gauge
+# HELP smartmon_available_spare NVMe kullanılabilir yedek yüzdesi
+# TYPE smartmon_available_spare gauge
+# HELP smartmon_available_spare_threshold NVMe yedek alarm eşiği
+# TYPE smartmon_available_spare_threshold gauge
+# HELP smartmon_percentage_used NVMe ömür tüketimi yüzdesi
+# TYPE smartmon_percentage_used gauge
+# HELP smartmon_media_errors_total NVMe medya hata sayısı (toplam)
+# TYPE smartmon_media_errors_total counter
+# HELP smartmon_temperature_celsius NVMe sensör sıcaklığı (Celsius)
+# TYPE smartmon_temperature_celsius gauge
+# HELP smartmon_power_on_hours_total NVMe toplam güç açık saat
+# TYPE smartmon_power_on_hours_total counter
+HEADER
+
+  for dev in /dev/nvme[0-9]; do
+    [ -b "${dev}" ] || continue
+
+    json=$(smartctl --all --json "${dev}" 2>/dev/null) || continue
+    [ -z "${json}" ] && continue
+
+    disk="${dev}"
+    passed=$(echo "${json}" | jq -r '.smart_status.passed // false | if . then "1" else "0" end')
+    avail_spare=$(echo "${json}" | jq -r '.nvme_smart_health_information_log.available_spare // "NaN"')
+    avail_spare_thresh=$(echo "${json}" | jq -r '.nvme_smart_health_information_log.available_spare_threshold // "NaN"')
+    pct_used=$(echo "${json}" | jq -r '.nvme_smart_health_information_log.percentage_used // "NaN"')
+    media_errors=$(echo "${json}" | jq -r '.nvme_smart_health_information_log.media_errors // "NaN"')
+    temp=$(echo "${json}" | jq -r '.temperature.current // "NaN"')
+    power_on=$(echo "${json}" | jq -r '.power_on_time.hours // "NaN"')
+
+    printf 'smartmon_smart_passed{disk="%s"} %s\n'              "${disk}" "${passed}"
+    printf 'smartmon_available_spare{disk="%s"} %s\n'           "${disk}" "${avail_spare}"
+    printf 'smartmon_available_spare_threshold{disk="%s"} %s\n' "${disk}" "${avail_spare_thresh}"
+    printf 'smartmon_percentage_used{disk="%s"} %s\n'           "${disk}" "${pct_used}"
+    printf 'smartmon_media_errors_total{disk="%s"} %s\n'        "${disk}" "${media_errors}"
+    printf 'smartmon_temperature_celsius{disk="%s"} %s\n'       "${disk}" "${temp}"
+    printf 'smartmon_power_on_hours_total{disk="%s"} %s\n'      "${disk}" "${power_on}"
+  done
+} > "${TMPFILE}"
+
+mv "${TMPFILE}" "${OUTFILE}"

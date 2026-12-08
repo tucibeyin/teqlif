@@ -223,6 +223,78 @@ groups:
           summary: "ARQ video kuyruğu yüksek"
           description: "ARQ video kuyruğunda {{ $value }} bekleyen iş var — video işleme gecikebilir."
 
+  # ── RAID array sağlığı (node1 NVMe RAID-1, node2 HDD RAID-1, nodeData RAID) ──
+  - name: raid_health
+    interval: 60s
+    rules:
+      - alert: RAIDDiskFailed
+        expr: node_md_disks{state="failed"} > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }} RAID arızalı disk: {{ $labels.device }}"
+          description: "{{ $labels.node }} {{ $labels.device }} array'inde {{ $value }} arızalı disk — acil değiştirme gerekiyor."
+
+      - alert: RAIDDegraded
+        # active disk sayısı required'dan az → array degraded (veri koruması yok)
+        expr: node_md_disks{state="active"} < on(device, node) node_md_disks_required
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }} RAID degraded: {{ $labels.device }}"
+          description: "{{ $labels.node }} {{ $labels.device }} RAID array'i degraded — aktif disk sayısı gerekenden az. Yeni disk arızasında veri kaybı riski."
+
+  # ── NVMe SMART sağlık metrikleri (nodeData textfile_collector) ────────────────
+  - name: smart_health
+    interval: 60s
+    rules:
+      - alert: NVMeSmartFailed
+        expr: smartmon_smart_passed{node="nodeData"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "nodeData NVMe SMART arızası: {{ $labels.disk }}"
+          description: "nodeData {{ $labels.disk }} SMART genel durum FAIL — disk arızalanıyor olabilir."
+
+      - alert: NVMeAvailableSpare Low
+        expr: smartmon_available_spare{node="nodeData"} < 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "nodeData NVMe yedek kapasitesi düşük: {{ $labels.disk }}"
+          description: "nodeData {{ $labels.disk }} kullanılabilir yedek %{{ $value }} — eşik altına düşme riski."
+
+      - alert: NVMeMediaErrors
+        expr: increase(smartmon_media_errors_total{node="nodeData"}[1h]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "nodeData NVMe medya hatası: {{ $labels.disk }}"
+          description: "nodeData {{ $labels.disk }} son 1 saatte {{ $value }} yeni medya hatası — disk degradasyonu başlıyor olabilir."
+
+      - alert: NVMeTemperatureHigh
+        expr: smartmon_temperature_celsius{node="nodeData"} > 70
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "nodeData NVMe sıcaklık yüksek: {{ $labels.disk }}"
+          description: "nodeData {{ $labels.disk }} sıcaklığı {{ $value }}°C — throttling veya arıza riski."
+
+      - alert: NVMePercentageUsedHigh
+        expr: smartmon_percentage_used{node="nodeData"} > 80
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "nodeData NVMe ömür tüketimi yüksek: {{ $labels.disk }}"
+          description: "nodeData {{ $labels.disk }} ömür tüketimi %{{ $value }} — disk değiştirme planlanmalı."
+
   # ── nodeData: ClickHouse + tracking servis izleme ────────────────────────────
   - name: nodedata_health
     interval: 60s
