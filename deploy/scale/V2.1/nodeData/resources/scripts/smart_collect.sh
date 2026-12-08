@@ -30,7 +30,8 @@ mkdir -p "${OUTDIR}"
 HEADER
 
   for dev in /dev/nvme[0-9]; do
-    [ -b "${dev}" ] || continue
+    # nvme controller'lar karakter cihazıdır (crw) — -b değil -c
+    [ -c "${dev}" ] || continue
 
     json=$(smartctl --all --json "${dev}" 2>/dev/null) || continue
     [ -z "${json}" ] && continue
