@@ -114,9 +114,9 @@ DROPIN
     cp "${REPO_DIR}/deploy/scale/V2.1/node2/systemd/node-exporter-override.conf" \
         /etc/systemd/system/node-exporter.service.d/override.conf
 
-    # DMS systemd dosyaları
-    cp "${node_dir}/resources/systemd/teqlif-dms.service" /etc/systemd/system/
-    cp "${node_dir}/resources/systemd/teqlif-dms.timer"   /etc/systemd/system/
+    # DMS systemd dosyaları (node2/systemd/ — teqlif-restart.sh sync_services ile güncellenir)
+    cp "${node_dir}/systemd/teqlif-dms.service" /etc/systemd/system/
+    cp "${node_dir}/systemd/teqlif-dms.timer"   /etc/systemd/system/
 
     systemctl daemon-reload
     systemctl enable --now prometheus-redis-exporter

@@ -12,7 +12,7 @@ Group=tucibeyin
 EnvironmentFile=/project/mail/config/.env.mail
 ExecStart=/usr/local/bin/stalwart-mail --config /project/mail/config/config.toml
 
-# Port 25/443/465/993 bağlama yetkisi (root gerektirmez); 587 kapalı
+# Port 25/443/465/587/993 bağlama yetkisi (root gerektirmez)
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
