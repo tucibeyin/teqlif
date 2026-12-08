@@ -8,6 +8,7 @@ teqlif-agent/watchdog.py: load_watchdog_registry() ile interval'ları okur.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -29,11 +30,23 @@ def build_cron_jobs(task_functions: dict) -> list:
 
     task_functions: {job_name: callable} — worker.py'deki tüm batch fonksiyonları.
     Bilinmeyen isimler (task_functions'da yoksa) sessizce atlanır.
+
+    EDGE_NODE_ID env varı:
+      - Boş/yok: node: alanı olan (node-spesifik) task'lar atlanır — genel node davranışı.
+      - Dolu (ör. "nodeData"): sadece o node'a atanmış task'lar çalıştırılır.
     """
+    edge_node_id = os.environ.get("EDGE_NODE_ID", "")
     cfg = _load()
     jobs = []
     for entry in cfg.get("batch", []):
         name = entry["name"]
+        task_node = entry.get("node", "")
+        if edge_node_id:
+            if task_node != edge_node_id:
+                continue
+        else:
+            if task_node:
+                continue
         fn = task_functions.get(name)
         if fn is None:
             continue

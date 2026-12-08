@@ -6,27 +6,31 @@ from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
-if settings.use_pgbouncer:
-    # CACHE-22: PgBouncer 1.21+ `max_prepared_statements` ile prepared statement
-    # desteği sunduğundan asyncpg statement cache'i yeniden etkinleştirildi.
-    # Eski `prepared_statement_cache_size: 0` workaround'u kaldırıldı.
-    engine = create_async_engine(
-        settings.database_url,
-        echo=False,
-        poolclass=NullPool,
-    )
+if settings.database_url:
+    if settings.use_pgbouncer:
+        # CACHE-22: PgBouncer 1.21+ `max_prepared_statements` ile prepared statement
+        # desteği sunduğundan asyncpg statement cache'i yeniden etkinleştirildi.
+        # Eski `prepared_statement_cache_size: 0` workaround'u kaldırıldı.
+        engine = create_async_engine(
+            settings.database_url,
+            echo=False,
+            poolclass=NullPool,
+        )
+    else:
+        engine = create_async_engine(
+            settings.database_url,
+            echo=False,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_timeout=settings.db_pool_timeout,
+            pool_recycle=settings.db_pool_recycle,
+            pool_pre_ping=True,
+        )
+    AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 else:
-    engine = create_async_engine(
-        settings.database_url,
-        echo=False,
-        pool_size=settings.db_pool_size,
-        max_overflow=settings.db_max_overflow,
-        pool_timeout=settings.db_pool_timeout,
-        pool_recycle=settings.db_pool_recycle,
-        pool_pre_ping=True,
-    )
-
-AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    # nodeData gibi PG'siz node'larda DATABASE_URL boş — engine başlatılmaz
+    engine = None
+    AsyncSessionLocal = None
 
 
 class Base(DeclarativeBase):
@@ -38,6 +42,8 @@ async def init_extensions() -> None:
     import logging
 
     _log = logging.getLogger(__name__)
+    if engine is None:
+        return
     try:
         async with engine.begin() as conn:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
@@ -58,6 +64,8 @@ async def init_extensions() -> None:
 
 
 async def get_db():
+    if AsyncSessionLocal is None:
+        raise RuntimeError("Bu node'da PostgreSQL yapılandırılmamış (DATABASE_URL boş)")
     async with AsyncSessionLocal() as session:
         try:
             yield session

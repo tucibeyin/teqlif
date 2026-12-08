@@ -5285,6 +5285,334 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
         raise
 
 
+# ── nodeData Lambda Architecture ─────────────────────────────────────────────
+# Aşağıdaki 6 task yalnızca nodeData'da çalışır (EDGE_NODE_ID=nodeData).
+# Her gece 00:05–00:50 UTC: CH → Redis ön-hesaplama.
+# node1 API'si bu key'leri okur; CH'a canlı sorgu gitmez.
+
+
+async def precompute_lambda_hesitations_task(ctx: dict) -> None:
+    """00:05 — Son 24s hesitation sayılarını listing başına Redis'e yazar."""
+    import json as _json
+
+    from app.database_clickhouse import get_clickhouse_client
+    from app.utils.redis_client import get_redis
+
+    TTL = 90000  # 25 saat
+    try:
+        ch = await get_clickhouse_client()
+        redis = await get_redis()
+        if ch is None:
+            logger.warning("[Lambda] hesitations: CH circuit open, atlanıyor")
+            return
+
+        result = await ch.query("""
+            SELECT item_id, countIf(event_type = 'bid_hesitation') AS cnt
+            FROM user_events
+            WHERE timestamp >= now() - INTERVAL 1 DAY
+              AND item_type = 'listing'
+            GROUP BY item_id
+            HAVING cnt > 0
+        """)
+        pipe = redis.pipeline()
+        for row in result.result_rows:
+            item_id, cnt = int(row[0]), int(row[1])
+            pipe.setex(
+                f"lambda:hesitations:{item_id}",
+                TTL,
+                _json.dumps({"count": cnt, "ts": __import__("time").time()}),
+            )
+        await pipe.execute()
+        logger.info("[Lambda] hesitations: %d listing yazıldı", len(result.result_rows))
+        await _agent_ok(ctx, "precompute_lambda_hesitations_task")
+    except Exception as exc:
+        logger.error("[Lambda] hesitations başarısız | %s", exc, exc_info=True)
+        capture_exception(exc)
+        raise
+
+
+async def precompute_lambda_engagement_task(ctx: dict) -> None:
+    """00:10 — Son 24s engagement (view/like/bid/share) listing başına Redis'e yazar."""
+    import json as _json
+    import time as _time
+
+    from app.database_clickhouse import get_clickhouse_client
+    from app.utils.redis_client import get_redis
+
+    TTL = 90000
+    try:
+        ch = await get_clickhouse_client()
+        redis = await get_redis()
+        if ch is None:
+            logger.warning("[Lambda] engagement: CH circuit open, atlanıyor")
+            return
+
+        result = await ch.query("""
+            SELECT
+                item_id,
+                countIf(event_type = 'view')           AS views,
+                countIf(event_type = 'like')           AS likes,
+                countIf(event_type = 'listing_bid')    AS bids,
+                countIf(event_type = 'share')          AS shares
+            FROM user_events
+            WHERE timestamp >= now() - INTERVAL 1 DAY
+              AND item_type = 'listing'
+            GROUP BY item_id
+        """)
+        pipe = redis.pipeline()
+        for row in result.result_rows:
+            item_id = int(row[0])
+            views, likes, bids, shares = int(row[1]), int(row[2]), int(row[3]), int(row[4])
+            score = views + likes * 3 + bids * 5 + shares * 2
+            pipe.setex(
+                f"lambda:engagement:{item_id}",
+                TTL,
+                _json.dumps({
+                    "views": views, "likes": likes, "bids": bids,
+                    "shares": shares, "score": score,
+                    "ts": _time.time(),
+                }),
+            )
+        await pipe.execute()
+        logger.info("[Lambda] engagement: %d listing yazıldı", len(result.result_rows))
+        await _agent_ok(ctx, "precompute_lambda_engagement_task")
+    except Exception as exc:
+        logger.error("[Lambda] engagement başarısız | %s", exc, exc_info=True)
+        capture_exception(exc)
+        raise
+
+
+async def precompute_lambda_audience_task(ctx: dict) -> None:
+    """00:20 — Son 24s kategori affinite skorlarını user başına Redis'e yazar."""
+    import json as _json
+    import time as _time
+
+    from app.database_clickhouse import get_clickhouse_client
+    from app.utils.redis_client import get_redis
+
+    TTL = 90000
+    try:
+        ch = await get_clickhouse_client()
+        redis = await get_redis()
+        if ch is None:
+            logger.warning("[Lambda] audience: CH circuit open, atlanıyor")
+            return
+
+        result = await ch.query("""
+            SELECT user_id, category, count() AS cnt
+            FROM search_events
+            WHERE timestamp >= now() - INTERVAL 1 DAY
+              AND category != ''
+            GROUP BY user_id, category
+            ORDER BY user_id, cnt DESC
+        """)
+
+        # Kullanıcı başına max 10 kategori
+        from collections import defaultdict
+        user_cats: dict[int, list[dict]] = defaultdict(list)
+        for row in result.result_rows:
+            uid, cat, cnt = int(row[0]), str(row[1]), int(row[2])
+            if len(user_cats[uid]) < 10:
+                user_cats[uid].append({"id": cat, "score": cnt})
+
+        pipe = redis.pipeline()
+        ts = _time.time()
+        for uid, cats in user_cats.items():
+            pipe.setex(
+                f"lambda:audience:{uid}",
+                TTL,
+                _json.dumps({"categories": cats, "ts": ts}),
+            )
+        await pipe.execute()
+        logger.info("[Lambda] audience: %d user yazıldı", len(user_cats))
+        await _agent_ok(ctx, "precompute_lambda_audience_task")
+    except Exception as exc:
+        logger.error("[Lambda] audience başarısız | %s", exc, exc_info=True)
+        capture_exception(exc)
+        raise
+
+
+async def precompute_lambda_seller_stats_task(ctx: dict) -> None:
+    """00:30 — Son 7 günlük seller etkileşim istatistiklerini Redis'e yazar."""
+    import json as _json
+    import time as _time
+
+    from app.database_clickhouse import get_clickhouse_client
+    from app.utils.redis_client import get_redis
+
+    TTL = 90000
+    try:
+        ch = await get_clickhouse_client()
+        redis = await get_redis()
+        if ch is None:
+            logger.warning("[Lambda] seller_stats: CH circuit open, atlanıyor")
+            return
+
+        # feed_analytics'te seller olarak listing sahibini user_id'den proxy yapamayız,
+        # bu nedenle direct_sale_events'teki user_id'yi satıcı proxy olarak kullanıyoruz.
+        result = await ch.query("""
+            SELECT
+                user_id,
+                countIf(event_type = 'view')        AS views,
+                countIf(event_type IN ('like','listing_bid','share')) AS engagements,
+                countDistinctIf(item_id, event_type = 'listing_bid') AS active_listings
+            FROM user_events
+            WHERE timestamp >= now() - INTERVAL 7 DAY
+              AND item_type = 'listing'
+            GROUP BY user_id
+        """)
+
+        ds_result = await ch.query("""
+            SELECT user_id,
+                   countIf(event_type = 'completed') AS sales,
+                   count() AS total_bids
+            FROM direct_sale_events
+            WHERE created_at >= now() - INTERVAL 7 DAY
+            GROUP BY user_id
+        """)
+        ds_map: dict[int, dict] = {}
+        for row in ds_result.result_rows:
+            uid = int(row[0])
+            ds_map[uid] = {"sales": int(row[1]), "total_bids": int(row[2])}
+
+        pipe = redis.pipeline()
+        ts = _time.time()
+        for row in result.result_rows:
+            uid = int(row[0])
+            views, engagements, active = int(row[1]), int(row[2]), int(row[3])
+            ds = ds_map.get(uid, {"sales": 0, "total_bids": 0})
+            conversion = round(ds["sales"] / ds["total_bids"], 3) if ds["total_bids"] > 0 else 0.0
+            pipe.setex(
+                f"lambda:seller:{uid}",
+                TTL,
+                _json.dumps({
+                    "views": views, "engagements": engagements,
+                    "listings_active": active,
+                    "conversion_rate": conversion,
+                    "ts": ts,
+                }),
+            )
+        await pipe.execute()
+        logger.info("[Lambda] seller_stats: %d user yazıldı", len(result.result_rows))
+        await _agent_ok(ctx, "precompute_lambda_seller_stats_task")
+    except Exception as exc:
+        logger.error("[Lambda] seller_stats başarısız | %s", exc, exc_info=True)
+        capture_exception(exc)
+        raise
+
+
+async def precompute_lambda_hot_leads_task(ctx: dict) -> None:
+    """00:40 — Son 4 saatte yüksek hesitation+view gösteren listing'leri Redis'e yazar."""
+    import json as _json
+    import time as _time
+
+    from app.database_clickhouse import get_clickhouse_client
+    from app.utils.redis_client import get_redis
+
+    TTL = 18000  # 5 saat — kısa pencere, daha hızlı bayat olur
+    MAX_RESULTS = 500
+    try:
+        ch = await get_clickhouse_client()
+        redis = await get_redis()
+        if ch is None:
+            logger.warning("[Lambda] hot_leads: CH circuit open, atlanıyor")
+            return
+
+        result = await ch.query(f"""
+            SELECT
+                item_id,
+                countIf(event_type = 'bid_hesitation') AS hesitations,
+                countIf(event_type = 'view')           AS views,
+                (hesitations * 3 + views)              AS score
+            FROM user_events
+            WHERE timestamp >= now() - INTERVAL 4 HOUR
+              AND item_type = 'listing'
+            GROUP BY item_id
+            HAVING hesitations >= 1
+            ORDER BY score DESC
+            LIMIT {MAX_RESULTS}
+        """)
+
+        hot_list = [
+            {"listing_id": int(row[0]), "score": int(row[3])}
+            for row in result.result_rows
+        ]
+        await redis.setex(
+            "lambda:hot_leads",
+            TTL,
+            _json.dumps({"items": hot_list, "ts": _time.time()}),
+        )
+        logger.info("[Lambda] hot_leads: %d listing yazıldı", len(hot_list))
+        await _agent_ok(ctx, "precompute_lambda_hot_leads_task")
+    except Exception as exc:
+        logger.error("[Lambda] hot_leads başarısız | %s", exc, exc_info=True)
+        capture_exception(exc)
+        raise
+
+
+async def precompute_lambda_ds_suggestions_task(ctx: dict) -> None:
+    """00:50 — Son 7 günlük co-view pattern'ından benzer listing öneri listesi yazar."""
+    import json as _json
+    import time as _time
+
+    from app.database_clickhouse import get_clickhouse_client
+    from app.utils.redis_client import get_redis
+
+    TTL = 90000
+    MAX_SIMILAR = 20
+    try:
+        ch = await get_clickhouse_client()
+        redis = await get_redis()
+        if ch is None:
+            logger.warning("[Lambda] ds_suggestions: CH circuit open, atlanıyor")
+            return
+
+        # Aynı kullanıcının 7 günde görüntülediği listing çiftleri → co-view skoru
+        result = await ch.query(f"""
+            SELECT
+                a.item_id  AS item_a,
+                b.item_id  AS item_b,
+                count()    AS co_views
+            FROM user_events AS a
+            JOIN user_events AS b
+              ON a.user_id = b.user_id
+             AND a.item_id != b.item_id
+             AND a.event_type = 'view'
+             AND b.event_type = 'view'
+             AND abs(dateDiff('minute', a.timestamp, b.timestamp)) <= 60
+            WHERE a.timestamp >= now() - INTERVAL 7 DAY
+              AND a.item_type = 'listing'
+              AND b.item_type = 'listing'
+            GROUP BY item_a, item_b
+            HAVING co_views >= 2
+            ORDER BY item_a, co_views DESC
+            LIMIT 100000
+        """)
+
+        from collections import defaultdict
+        similar: dict[int, list[int]] = defaultdict(list)
+        for row in result.result_rows:
+            item_a, item_b = int(row[0]), int(row[1])
+            if len(similar[item_a]) < MAX_SIMILAR:
+                similar[item_a].append(item_b)
+
+        pipe = redis.pipeline()
+        ts = _time.time()
+        for item_id, sim_list in similar.items():
+            pipe.setex(
+                f"lambda:similar:{item_id}",
+                TTL,
+                _json.dumps({"similar": sim_list, "ts": ts}),
+            )
+        await pipe.execute()
+        logger.info("[Lambda] ds_suggestions: %d listing yazıldı", len(similar))
+        await _agent_ok(ctx, "precompute_lambda_ds_suggestions_task")
+    except Exception as exc:
+        logger.error("[Lambda] ds_suggestions başarısız | %s", exc, exc_info=True)
+        capture_exception(exc)
+        raise
+
+
 # ── Worker Ayarları ──────────────────────────────────────────────────────────
 
 # schedule.yaml'daki batch job isimleri → fonksiyon eşlemesi
@@ -5342,6 +5670,13 @@ _SCHEDULE_FUNCTIONS = {
     "notify_subscription_expiry_task": notify_subscription_expiry_task,
     "notify_pending_referral_bonuses_task": notify_pending_referral_bonuses_task,
     "cleanup_old_stream_chat_messages_task": cleanup_old_stream_chat_messages_task,
+    # ── nodeData Lambda Architecture ─────────────────────────────────────────
+    "precompute_lambda_hesitations_task": precompute_lambda_hesitations_task,
+    "precompute_lambda_engagement_task": precompute_lambda_engagement_task,
+    "precompute_lambda_audience_task": precompute_lambda_audience_task,
+    "precompute_lambda_seller_stats_task": precompute_lambda_seller_stats_task,
+    "precompute_lambda_hot_leads_task": precompute_lambda_hot_leads_task,
+    "precompute_lambda_ds_suggestions_task": precompute_lambda_ds_suggestions_task,
 }
 
 
@@ -5528,6 +5863,13 @@ class WorkerSettings:
         # ── Toplu bildirim (critical değil — SRE-93) ─────────────────────────
         send_stream_started_notifications,
         admin_broadcast_push_task,
+        # ── nodeData Lambda Architecture ──────────────────────────────────────
+        precompute_lambda_hesitations_task,
+        precompute_lambda_engagement_task,
+        precompute_lambda_audience_task,
+        precompute_lambda_seller_stats_task,
+        precompute_lambda_hot_leads_task,
+        precompute_lambda_ds_suggestions_task,
     ]
 
     cron_jobs: ClassVar[list] = [
@@ -5594,7 +5936,8 @@ class WorkerSettings:
         from app.database_clickhouse import close_clickhouse
 
         await close_clickhouse()
-        await engine.dispose()
+        if engine is not None:
+            await engine.dispose()
 
 
 class WorkerSettingsCritical:

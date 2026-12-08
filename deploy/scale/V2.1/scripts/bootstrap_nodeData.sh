@@ -228,6 +228,7 @@ ufw_nodedata() {
     ufw allow 80/tcp                        # Certbot ACME + HTTP→HTTPS
     ufw allow from 10.10.0.0/24 to any port 8123 proto tcp  # ClickHouse HTTP - WG mesh
     ufw allow from 10.10.0.0/24 to any port 9100 proto tcp  # node_exporter - WG mesh
+    ufw allow from 10.10.0.0/24 to any port 9000 proto tcp  # ClickHouse native - WG mesh (backup)
     ufw allow from 10.10.0.0/24 to any port 9363 proto tcp  # ClickHouse Prometheus metrics - WG mesh
     ufw_enable
 }
@@ -338,10 +339,11 @@ setup_nodedata_services() {
 
     # Backup timer enable — start Faz 2 sonrası manual
     systemctl enable teqlif-clickhouse-backup.timer
-    # nodeData analytics node — worker PostgreSQL gerektirir, burada yok
     systemctl enable teqlif-tracking.service
+    # teqlif-worker: DATABASE_URL boş → PG-free guard aktif, sadece CH lambda task'ları çalışır
+    systemctl enable teqlif-worker.service
 
-    log_ok "Servisler enable edildi (teqlif-tracking: CH hazır olunca başlatılacak)"
+    log_ok "Servisler enable edildi (teqlif-tracking + teqlif-worker: CH hazır olunca başlatılacak)"
 }
 
 install_nginx_nodedata() {

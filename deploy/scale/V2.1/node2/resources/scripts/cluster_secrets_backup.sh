@@ -1,5 +1,5 @@
 #!/bin/bash
-# cluster_secrets_backup.sh — node1..6 + nodeMonitor + node101 TLS/WG/env sırları
+# cluster_secrets_backup.sh — node1..6 + nodeMonitor + node101 + nodeData TLS/WG/env sırları
 # Zamanlama: her gün 06:20 UTC (teqlif-cluster-secrets-backup.timer)
 #
 # Kapsam (her node):
@@ -36,6 +36,7 @@ declare -A NODES=(
     [node6]="10.10.0.6"
     [nodeMonitor]="10.10.0.99"
     [node101]="10.10.0.101"
+    [nodeData]="10.10.0.10"
 )
 
 install -d "$(dirname "${LOGFILE}")"

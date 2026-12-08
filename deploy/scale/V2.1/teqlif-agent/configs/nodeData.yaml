@@ -14,7 +14,7 @@ redis_url:      ""   # REDIS_URL env değişkeninden gelir (/etc/teqlif-agent/en
 cycle_interval: 60
 gossip_timeout: 5
 
-monitor_services: ["teqlif-tracking", "teqlif-worker", "clickhouse-server", "gossip-agent"]
+monitor_services: ["teqlif-tracking", "clickhouse-server"]
 
 peers:
   - {id: nodeMonitor, priority: 1,  wg_ip: "10.10.0.99"}
