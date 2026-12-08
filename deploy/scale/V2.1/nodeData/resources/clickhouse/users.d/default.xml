@@ -1,0 +1,34 @@
+<clickhouse>
+    <users>
+        <default replace="true">
+            <!-- SHA256 hash of nodedata_ch_default_password from secrets.env -->
+            <password_sha256_hex><nodedata_ch_default_password_sha256></password_sha256_hex>
+            <networks>
+                <ip>127.0.0.1</ip>
+            </networks>
+            <profile>default</profile>
+            <quota>default</quota>
+            <!-- CH v26: kullanıcı yönetimi SQL üzerinden — access_management zorunlu -->
+            <access_management>1</access_management>
+            <named_collection_control>1</named_collection_control>
+        </default>
+    </users>
+    <!-- teqlif user is created via SQL after bootstrap:
+         clickhouse-client -h 127.0.0.1 --password "<nodedata_ch_default_password>" <<'SQL'
+         CREATE DATABASE IF NOT EXISTS teqlif_prod_analytics;
+         CREATE USER IF NOT EXISTS teqlif
+           IDENTIFIED WITH sha256_hash BY '<nodedata_ch_teqlif_password_sha256>'
+           HOST IP '127.0.0.1', IP '10.10.0.0/24';
+         ALTER USER teqlif SETTINGS
+           max_memory_usage = 12884901888,
+           max_memory_usage_for_all_queries = 17179869184,
+           max_threads = 8,
+           max_execution_time = 3600,
+           log_queries = 1;
+         GRANT SELECT, INSERT, CREATE TABLE, DROP TABLE, ALTER TABLE,
+               CREATE VIEW, DROP VIEW, TRUNCATE
+           ON teqlif_prod_analytics.* TO teqlif;
+         GRANT BACKUP ON *.* TO teqlif;
+         SQL
+    -->
+</clickhouse>

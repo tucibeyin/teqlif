@@ -1,0 +1,29 @@
+[Unit]
+Description=teqlif ARQ Worker (nodeData — batch queue)
+After=network.target clickhouse-server.service
+Requires=network.target
+
+[Service]
+Type=simple
+User=tucibeyin
+Group=tucibeyin
+WorkingDirectory=/var/www/teqlif.com/backend
+EnvironmentFile=/project/teqlif/config/.env.production
+ExecStart=/var/www/teqlif.com/.venv/bin/python -m arq app.worker.WorkerSettings
+Restart=always
+RestartSec=30
+LimitNOFILE=1048576
+
+# RAM: 10GB max (CH 18GB + tracking 3GB + OS 2GB = 31GB; swap 8GB tampon)
+MemoryHigh=8G
+MemoryMax=10G
+OOMPolicy=kill
+
+# CPU: ML training sırasında OS starvation'ı önle (CH'a öncelik bırak)
+CPUWeight=512
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

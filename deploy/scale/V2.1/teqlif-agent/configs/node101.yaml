@@ -16,3 +16,4 @@ monitor_services: ["restic-rest-server"]
 peers:
   - {id: nodeMonitor, priority: 1, wg_ip: "10.10.0.99"}
   - {id: node2,       priority: 2, wg_ip: "10.10.0.2"}
+  - {id: nodeData,    priority: 8, wg_ip: "10.10.0.10"}

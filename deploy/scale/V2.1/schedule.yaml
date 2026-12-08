@@ -37,6 +37,47 @@ batch:
     minute: 45
     watchdog_m: 1440
 
+  # ── nodeData Lambda Architecture — CH → Redis ön-hesaplama ─────────────────
+  # nodeData'da çalışır (teqlif-worker, EDGE_NODE_ID=nodeData)
+  # 24 saatlik CH verisi → Redis keys → node1 API cache
+  # Zamanlama: 00:05-00:50 UTC (pg_to_CH sync 01:50 başlamadan 1 saat önce biter)
+
+  - name: precompute_lambda_hesitations_task
+    hour: 0
+    minute: 5
+    watchdog_m: 1440
+    node: nodeData
+
+  - name: precompute_lambda_engagement_task
+    hour: 0
+    minute: 10
+    watchdog_m: 1440
+    node: nodeData
+
+  - name: precompute_lambda_audience_task
+    hour: 0
+    minute: 20
+    watchdog_m: 1440
+    node: nodeData
+
+  - name: precompute_lambda_seller_stats_task
+    hour: 0
+    minute: 30
+    watchdog_m: 1440
+    node: nodeData
+
+  - name: precompute_lambda_hot_leads_task
+    hour: 0
+    minute: 40
+    watchdog_m: 1440
+    node: nodeData
+
+  - name: precompute_lambda_ds_suggestions_task
+    hour: 0
+    minute: 50
+    watchdog_m: 1440
+    node: nodeData
+
   # ── 00:00 — Finansal mutabakat (wallet) ────────────────────────────────────
   # Gece yarısı UTC; tüm tz'lerde önceki günün kapanışı.
   # Yük: aggregation + reconciliation SQL; pg_dump (03:00) başlamadan biter.

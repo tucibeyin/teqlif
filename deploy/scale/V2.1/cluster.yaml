@@ -50,3 +50,14 @@ recording:
   # MinIO bucket lifecycle (gün) — 24h kullanıcı + 1 gün backup toleransı
   # Prod node1 MinIO ILM bu değere göre ayarlanmıştır (setup_minio_ilm.sh)
   minio_expiry_days: 2
+
+nodes:
+  nodeData:
+    wg_ip: 10.10.0.10
+    public_ip: 51.91.14.87
+    role: data-analytics
+    provider: ovh-gravelines-fr
+    services: [clickhouse, teqlif-tracking, teqlif-worker]
+    clickhouse_host: 10.10.0.10
+    clickhouse_port: 8123
+    clickhouse_db: teqlif_prod_analytics

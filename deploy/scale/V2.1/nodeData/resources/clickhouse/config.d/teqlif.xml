@@ -1,0 +1,50 @@
+<clickhouse>
+    <listen_host>127.0.0.1</listen_host>
+    <listen_host>10.10.0.10</listen_host>
+
+    <http_port>8123</http_port>
+    <tcp_port>9000</tcp_port>
+
+    <!-- RAM: 18GB server sınırı (ARQ+tracking için 13GB bırak) -->
+    <max_server_memory_usage>19327352832</max_server_memory_usage>
+
+    <!-- Mark + uncompressed cache: NVMe hızlı ama cache büyük sorgular için kritik -->
+    <mark_cache_size>5368709120</mark_cache_size>
+    <uncompressed_cache_size>8589934592</uncompressed_cache_size>
+
+    <!-- NVMe RAID 0: agresif background merge (HDD node2'de 4'tü) -->
+    <background_pool_size>8</background_pool_size>
+    <background_merges_mutations_concurrency_ratio>2</background_merges_mutations_concurrency_ratio>
+
+    <merge_tree>
+        <!-- NVMe: küçük part eşiğini düşür, daha hızlı merge -->
+        <min_bytes_for_wide_part>10485760</min_bytes_for_wide_part>
+        <min_rows_for_wide_part>512000</min_rows_for_wide_part>
+        <number_of_free_entries_in_pool_to_execute_mutation>7</number_of_free_entries_in_pool_to_execute_mutation>
+        <number_of_free_entries_in_pool_to_execute_optimize_entire_partition>14</number_of_free_entries_in_pool_to_execute_optimize_entire_partition>
+    </merge_tree>
+
+    <!-- tracking + node1 + node2 backup eş zamanlı bağlantılar -->
+    <max_connections>256</max_connections>
+
+    <logger>
+        <level>warning</level>
+        <log>/var/log/clickhouse-server/clickhouse-server.log</log>
+        <errorlog>/var/log/clickhouse-server/clickhouse-server.err.log</errorlog>
+        <size>1000M</size>
+        <count>7</count>
+    </logger>
+
+    <storage_configuration>
+        <disks>
+            <backups>
+                <type>local</type>
+                <path>/project/teqlif/backups/clickhouse/</path>
+            </backups>
+        </disks>
+    </storage_configuration>
+    <backups>
+        <allowed_disk>backups</allowed_disk>
+        <allowed_path>/project/teqlif/backups/clickhouse/</allowed_path>
+    </backups>
+</clickhouse>

@@ -1,0 +1,29 @@
+[Unit]
+Description=teqlif Tracking Service (nodeData)
+After=network.target clickhouse-server.service
+Requires=network.target
+
+[Service]
+Type=simple
+User=tucibeyin
+Group=tucibeyin
+WorkingDirectory=/var/www/teqlif.com/backend
+EnvironmentFile=/project/teqlif/config/.env.production
+ExecStart=/var/www/teqlif.com/.venv/bin/uvicorn app.tracking.main:app \
+    --host 127.0.0.1 \
+    --port 8300 \
+    --workers 2 \
+    --log-level warning
+Restart=always
+RestartSec=10
+LimitNOFILE=1048576
+
+MemoryHigh=2G
+MemoryMax=3G
+OOMPolicy=kill
+
+StandardOutput=append:/project/teqlif/logs/tracking/access.log
+StandardError=append:/project/teqlif/logs/tracking/error.log
+
+[Install]
+WantedBy=multi-user.target

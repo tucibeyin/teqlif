@@ -477,6 +477,11 @@ case "$NODE" in
     if ! systemctl is-enabled teqlif-financial-worm.timer >/dev/null 2>&1; then
         systemctl enable --now teqlif-financial-worm.timer
     fi
+    # CH backup timer node2'den nodeData'ya taşındı — node2'de aktifse devre dışı bırak
+    if systemctl is-enabled teqlif-clickhouse-backup.timer >/dev/null 2>&1; then
+        systemctl disable --now teqlif-clickhouse-backup.timer
+        log "teqlif-clickhouse-backup.timer devre dışı bırakıldı (nodeData'ya taşındı)"
+    fi
     log "node2 — backup node, uygulama servisi yok. git pull tamamlandı."
     ;;
 
@@ -579,6 +584,30 @@ case "$NODE" in
     sync_services "$REPO/deploy/scale/V2.1/node101"
     sync_scripts  "$REPO/deploy/scale/V2.1/node101"
     log "node101 — offsite-backup node, restic-rest-server ve teqlif-agent güncellendi."
+    ;;
+
+  nodeData)
+    pip_sync
+    agent_sync
+    sync_promtail "$REPO/deploy/scale/V2.1/nodeData"
+    sync_services "$REPO/deploy/scale/V2.1/nodeData"
+    sync_timer_overrides "$REPO/deploy/scale/V2.1/nodeData"
+    sync_nginx "$REPO/deploy/scale/V2.1/nodeData"
+    sync_scripts "$REPO/deploy/scale/V2.1/nodeData"
+    # CH backup timer — ilk defa yükleniyorsa etkinleştir
+    if ! systemctl is-enabled teqlif-clickhouse-backup.timer >/dev/null 2>&1; then
+        systemctl enable --now teqlif-clickhouse-backup.timer
+        log "teqlif-clickhouse-backup.timer etkinleştirildi"
+    fi
+    log "teqlif-tracking.service yeniden başlatılıyor..."
+    systemctl restart teqlif-tracking.service
+    log "teqlif-tracking.service aktif — worker yeniden başlatılıyor..."
+    systemctl restart teqlif-worker.service
+    log "Tüm servisler hazır"
+    echo ""
+    log "Son loglar:"
+    journalctl -u teqlif-tracking.service -n 10 --no-pager
+    journalctl -u teqlif-worker.service -n 10 --no-pager
     ;;
 
   *)

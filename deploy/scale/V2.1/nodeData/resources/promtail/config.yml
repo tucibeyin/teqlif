@@ -1,0 +1,67 @@
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 9080
+  grpc_listen_address: 127.0.0.1
+  grpc_listen_port: 0
+
+positions:
+  filename: /var/lib/promtail/positions.yaml
+
+clients:
+  - url: http://10.10.0.99:3100/loki/api/v1/push
+    tenant_id: teqlif
+
+scrape_configs:
+  # Systemd journal — teqlif-tracking, teqlif-worker, teqlif-agent, clickhouse-server
+  - job_name: journal
+    journal:
+      labels:
+        job: systemd-journal
+        node: nodeData
+    relabel_configs:
+      - source_labels: [__journal__systemd_unit]
+        target_label: unit
+
+  # ClickHouse server logları
+  - job_name: clickhouse-server
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: clickhouse-server
+          node: nodeData
+          __path__: /var/log/clickhouse-server/clickhouse-server.log
+
+  - job_name: clickhouse-error
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: clickhouse-error
+          node: nodeData
+          __path__: /var/log/clickhouse-server/clickhouse-server.err.log
+
+  # Nginx tracking logları
+  - job_name: nginx-tracking
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: nginx-tracking
+          node: nodeData
+          __path__: /var/log/nginx/*.log
+
+  # Tracking servis logları
+  - job_name: teqlif-tracking
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: teqlif-tracking
+          node: nodeData
+          __path__: /project/teqlif/logs/tracking/*.log
+
+  # ARQ worker logları
+  - job_name: teqlif-worker
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: teqlif-worker
+          node: nodeData
+          __path__: /project/teqlif/logs/worker/*.log

@@ -222,3 +222,45 @@ groups:
         annotations:
           summary: "ARQ video kuyruğu yüksek"
           description: "ARQ video kuyruğunda {{ $value }} bekleyen iş var — video işleme gecikebilir."
+
+  # ── nodeData: ClickHouse + tracking servis izleme ────────────────────────────
+  - name: nodedata_health
+    interval: 60s
+    rules:
+      - alert: NodeDataClickHouseDown
+        expr: up{node="nodeData", component="clickhouse"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "nodeData ClickHouse erişilemiyor"
+          description: "nodeData ClickHouse (port 9363) 3 dakikadır scrape edilemiyor — Lambda batch ve backend CH sorguları durmuş olabilir."
+
+      - alert: NodeDataClickHouseMemoryHigh
+        # ClickHouseMetrics_MemoryTracking: CH'nin aktif bellek kullanımı (bytes)
+        # max_server_memory_usage = 18 GB = 19327352832; eşik %90 = 17394617549
+        expr: ClickHouseMetrics_MemoryTracking{node="nodeData"} > 17394617549
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "nodeData ClickHouse bellek yüksek"
+          description: "nodeData CH bellek kullanımı {{ $value | humanize1024 }}B — 18 GB limitinin %90'ına ulaşıldı. OOM kill riski."
+
+      - alert: NodeDataTrackingDown
+        expr: node_systemd_unit_state{node="nodeData", name="teqlif-tracking.service", state="active"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "nodeData teqlif-tracking servisi çalışmıyor"
+          description: "nodeData'da teqlif-tracking.service 3 dakikadır active değil — izlenim/etkileşim kaydı durmuş olabilir."
+
+      - alert: NodeDataWorkerDown
+        expr: node_systemd_unit_state{node="nodeData", name="teqlif-worker.service", state="active"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "nodeData teqlif-worker servisi çalışmıyor"
+          description: "nodeData'da teqlif-worker.service 5 dakikadır active değil — Lambda batch işleri çalışmıyor."

@@ -18,6 +18,13 @@ AllowedIPs = 10.10.0.99/32
 Endpoint = <nodemonitor_public_ip>:51820
 PersistentKeepalive = 25
 
+# nodeData (Data Analytics, Gravelines FR)
+[Peer]
+PublicKey = <nodedata_pubkey>
+AllowedIPs = 10.10.0.10/32
+Endpoint = 51.91.14.87:51820
+PersistentKeepalive = 25
+
 # Mac (tucibeyin — admin)
 [Peer]
 PublicKey = wEWDahzdObSI6p8DNthHSdBn6tlJDo+j96lBCeUi1To=

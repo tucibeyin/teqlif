@@ -32,6 +32,7 @@ declare -A NODE_IPS=(
     [node4]="135.125.175.223"
     [node5]="45.146.252.165"
     [node6]="5.249.165.10"
+    [nodeData]="51.91.14.87"
     [node101]="195.206.234.142"
     [nodeMonitor]="10.10.0.99"  # WG IP — apply_wg_node101() sırasında admin WG tüneli açık olmalı
 )
@@ -42,6 +43,7 @@ declare -A NODE_WG_IPS=(
     [node4]="10.10.0.4"
     [node5]="10.10.0.5"
     [node6]="10.10.0.6"
+    [nodeData]="10.10.0.10"
     [node101]="10.10.0.101"
     [nodeMonitor]="10.10.0.99"
 )
@@ -55,13 +57,15 @@ for node in node1 node2 node3 node4 node5 node6; do
         exit 1
     fi
 done
-# node101 pubkey opsiyonel (bootstrap tamamlanmışsa)
+# nodeData ve node101 pubkey opsiyonel (bootstrap tamamlanmışsa)
+PUBKEYS[nodeData]="$(get_secret "nodedata_pubkey" 2>/dev/null || true)"
 PUBKEYS[node101]="$(get_secret "node101_pubkey" 2>/dev/null || true)"
 
 log_step "WireGuard mesh pubkey'leri doğrulandı"
 for node in node1 node2 node3 node4 node5 node6; do
     log_info "${node}: ${PUBKEYS[${node}]}"
 done
+[ -n "${PUBKEYS[nodeData]:-}" ] && log_info "nodeData: ${PUBKEYS[nodeData]}" || log_info "nodeData: (henüz yok — atlanacak)"
 [ -n "${PUBKEYS[node101]:-}" ] && log_info "node101: ${PUBKEYS[node101]}" || log_info "node101: (henüz yok — atlanacak)"
 
 # wg0.conf'u doldur ve WG başlat
@@ -74,9 +78,10 @@ apply_wg_to_node() {
     log_step "wg_mesh → ${target_node} (${target_ip})"
 
     local cmd=""
-    for peer_node in node1 node2 node3 node4 node5 node6; do
+    for peer_node in node1 node2 node3 node4 node5 node6 nodeData; do
         [ "${peer_node}" = "${target_node}" ] && continue
-        local pubkey="${PUBKEYS[${peer_node}]}"
+        local pubkey="${PUBKEYS[${peer_node}]:-}"
+        [ -z "${pubkey}" ] && continue
         cmd+="sed -i 's|<${peer_node}_pubkey>|${pubkey}|g' /etc/wireguard/wg0.conf; "
     done
 
@@ -172,8 +177,8 @@ test_wg_mesh() {
 }
 
 # Ana akış
-log_step "WireGuard mesh uygulanıyor (6 node + node101)"
-for node in node1 node2 node3 node4 node5 node6; do
+log_step "WireGuard mesh uygulanıyor (node1-6 + nodeData + node101)"
+for node in node1 node2 node3 node4 node5 node6 nodeData; do
     apply_wg_to_node "${node}"
 done
 apply_wg_node101

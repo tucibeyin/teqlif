@@ -1,0 +1,16 @@
+[Unit]
+Description=teqlif ClickHouse Backup (nodeData — lokal)
+After=clickhouse-server.service
+Requires=clickhouse-server.service
+OnFailure=teqlif-backup-failed@%n.service
+
+[Service]
+Type=oneshot
+User=tucibeyin
+EnvironmentFile=/project/teqlif/config/.env.backup
+ExecStart=/var/www/teqlif.com/deploy/scale/V2.1/nodeData/resources/scripts/clickhouse_backup.sh
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=3600
+IOSchedulingClass=idle
+Nice=19

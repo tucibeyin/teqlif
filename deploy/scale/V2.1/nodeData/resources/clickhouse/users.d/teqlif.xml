@@ -1,0 +1,21 @@
+<clickhouse>
+    <!-- teqlif user is managed via SQL (not XML) in CH v26.
+         This file defines query profiles only. -->
+    <profiles>
+        <default>
+            <max_memory_usage>4294967296</max_memory_usage>
+            <max_threads>8</max_threads>
+            <max_execution_time>60</max_execution_time>
+            <log_queries>1</log_queries>
+        </default>
+        <teqlif>
+            <!-- Pre-compute queries: 12GB / all queries: 16GB -->
+            <max_memory_usage>12884901888</max_memory_usage>
+            <max_memory_usage_for_all_queries>17179869184</max_memory_usage_for_all_queries>
+            <max_threads>8</max_threads>
+            <!-- 2 hours — ML training job timeout -->
+            <max_execution_time>3600</max_execution_time>
+            <log_queries>1</log_queries>
+        </teqlif>
+    </profiles>
+</clickhouse>

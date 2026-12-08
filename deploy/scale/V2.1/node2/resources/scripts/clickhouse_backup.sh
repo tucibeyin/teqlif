@@ -17,6 +17,7 @@ set -euo pipefail
 
 source /project/teqlif/config/.env.backup
 
+CH_HOST="${CLICKHOUSE_HOST:-10.10.0.10}"
 CH_DB="${CLICKHOUSE_DB:-teqlif_prod_analytics}"
 CH_USER="${CLICKHOUSE_USER:-teqlif}"
 CH_PASS="${CLICKHOUSE_PASSWORD:-}"
@@ -47,7 +48,7 @@ if command -v clickhouse-backup &>/dev/null && \
 # Gereksinim: GRANT BACKUP ON *.* TO teqlif + GRANT WRITE ON DISK TO teqlif
 # Hata logu exec redirect sayesinde LOGFILE'a gider (2>/dev/null yok)
 elif clickhouse-client \
-        --host 127.0.0.1 --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
+        --host "${CH_HOST}" --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
         --query "BACKUP DATABASE \`${CH_DB}\` TO Disk('backups', '${BACKUP_NAME}.zip')"; then
     BACKUP_METHOD="sql"
 
@@ -57,7 +58,7 @@ else
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) clickhouse_backup: WARN — Yöntem 1/2 başarısız, fallback başlatıldı"
 
     # CH bağlantı kontrolü — kapalıysa boş arşiv üretilmez, fail early
-    if ! clickhouse-client --host 127.0.0.1 --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
+    if ! clickhouse-client --host "${CH_HOST}" --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
             --query "SELECT 1" > /dev/null 2>&1; then
         echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) clickhouse_backup: FAIL — ClickHouse erişilemiyor (fallback iptal)"
         logger -p user.err "teqlif clickhouse_backup: ClickHouse erişilemiyor"
@@ -68,20 +69,20 @@ else
     # DDL schema dump — tüm tablolar + view'lar (MV iç tabloları hariç)
     while IFS= read -r tname; do
         echo "-- ${tname}" >> "${DEST}/schema.sql"
-        clickhouse-client --host 127.0.0.1 --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
+        clickhouse-client --host "${CH_HOST}" --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
             --query "SELECT create_table_query FROM system.tables WHERE database='${CH_DB}' AND name='${tname}' FORMAT TabSeparated" \
             2>/dev/null >> "${DEST}/schema.sql" || true
         echo "" >> "${DEST}/schema.sql"
-    done < <(clickhouse-client --host 127.0.0.1 --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
+    done < <(clickhouse-client --host "${CH_HOST}" --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
         --query "SELECT name FROM system.tables WHERE database='${CH_DB}' AND name NOT LIKE '.inner%' ORDER BY name" \
         2>/dev/null || true)
 
     # Veri export — sadece MergeTree tabloları (View/MV export edilmez)
     while IFS= read -r tname; do
-        clickhouse-client --host 127.0.0.1 --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
+        clickhouse-client --host "${CH_HOST}" --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
             --query "SELECT * FROM \`${CH_DB}\`.\`${tname}\` FORMAT Native" \
             > "${DEST}/${tname}.native" || true
-    done < <(clickhouse-client --host 127.0.0.1 --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
+    done < <(clickhouse-client --host "${CH_HOST}" --port 9000 --user "${CH_USER}" "${CH_PASS_ARG[@]}" \
         --query "SELECT name FROM system.tables WHERE database='${CH_DB}' AND engine NOT IN ('MaterializedView','View') AND name NOT LIKE '.inner%' ORDER BY name" \
         2>/dev/null || true)
 
