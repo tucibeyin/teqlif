@@ -28,6 +28,8 @@ turn:
   cert_file: /project/teqlif/config/ssl/live-staging.teqlif.com-fullchain.pem
   key_file:  /project/teqlif/config/ssl/live-staging.teqlif.com-privkey.pem
 
+prometheus_port: 6789
+
 logging:
   level: info
   json: true

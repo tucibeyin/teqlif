@@ -43,7 +43,7 @@ After=network.target
 
 [Service]
 Type=simple
-User=nobody
+User=tucibeyin
 ExecStart=/usr/local/bin/node_exporter \
   --web.listen-address=10.10.0.10:9100 \
   --collector.filesystem.mount-points-exclude='^/(sys|proc|dev|host|etc)($$|/)' \

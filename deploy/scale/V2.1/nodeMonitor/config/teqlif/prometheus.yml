@@ -143,6 +143,29 @@ scrape_configs:
       - targets: ['10.10.0.4:6789']
         labels: { node: node4, component: livekit, env: prod }
 
+  - job_name: 'livekit-staging'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['10.10.0.5:6789']
+        labels: { node: node5, component: livekit, env: staging }
+
+  - job_name: 'staging-clickhouse'
+    # node5 lokal CH — staging analytics; WireGuard üzerinden erişim
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['10.10.0.5:9363']
+        labels: { node: node5, component: clickhouse, env: staging }
+
+  - job_name: 'minio-staging'
+    # node5 lokal MinIO staging — bearer token: /project/teqlif/config/minio_staging_metrics_token
+    # Token oluşturma: mc admin prometheus generate staging-local cluster (node5'te çalıştır)
+    metrics_path: /minio/v2/metrics/cluster
+    authorization:
+      credentials_file: /project/teqlif/config/minio_staging_metrics_token
+    static_configs:
+      - targets: ['10.10.0.5:9000']
+        labels: { node: node5, component: minio, env: staging }
+
   # stalwart: /api/telemetry/metrics Enterprise özelliği — ücretsiz sürümde desteklenmiyor.
   # node2 liveness izlemesi node2 node_exporter (10.10.0.2:9100) üzerinden yapılıyor.
   # Stalwart servis sağlığı için: systemd unit durumu Loki/journal log akışından izleniyor.
