@@ -734,7 +734,7 @@ Script otomatik:
 | Node | İzin verilen portlar |
 |------|---------------------|
 | node1 | 22/tcp, 51820/udp, 80/tcp, 443/tcp, WG-only: 5432/6432/6379/9000/8000/9100 |
-| node2 | 22/tcp, 51820/udp, 25/tcp, 443/tcp+udp, 465/tcp, 587/tcp, 993/tcp, WG-only: 8123/9100 |
+| node2 | 22/tcp, 51820/udp, 25/tcp, 443/tcp+udp, 465/tcp, 587/tcp, 993/tcp, WG-only: 9100 |
 | node3/4 | 22/tcp, 51820/udp, 443/tcp+udp, WG-only: 7880/7881/9100, 50000-60000/udp |
 | node5 | 22/tcp, 80/tcp, 443/tcp (nginx), 443/udp (WireGuard), WG-only: 8001/9100 |
 | node6 | 22/tcp, 51820/udp, WG-only: 8001/9100 |
@@ -748,7 +748,7 @@ Script otomatik:
 3. **UFW** — port bazlı erişim kontrolü
 4. **WireGuard** — iç servis trafiği şifreli
 5. **SSH** — sadece key-based, root girişi kapalı, şifre sadece yerel ağdan
-6. **Fail2ban** — brute force koruması
+6. **CrowdSec** — brute force koruması (tüm node'larda)
 7. **Veri sınırı** — kullanıcı datası sadece EU node'larında (node1-5)
 
 ---
@@ -946,7 +946,7 @@ Config:
 | Katman | Mekanizma |
 |--------|-----------|
 | Ağ | UFW: sadece 25/443/465/587/993 açık |
-| Brute force | Fail2ban (SMTP + IMAP) — 5 denemede 1 saat ban |
+| Brute force | Stalwart dahili brute-force koruması + CrowdSec (linux+sshd) |
 | Kimlik doğrulama | SMTP AUTH zorunlu (open relay yok) |
 | Şifreleme (transit) | TLS 1.2+ zorunlu, STARTTLS enforce |
 | MTA bütünlüğü | SPF + DKIM + DMARC (her domain için) |
@@ -990,7 +990,7 @@ PTR   135.125.223.43      →  mail.teqlif.com     (OVH panelinden)
 
 | Timer | Saat (UTC) | İçerik |
 |-------|-----------|--------|
-| `teqlif-mail-backup.timer` | **03:45** | RocksDB + blobs + DKIM anahtarları, 7 gün saklanır |
+| `teqlif-mail-backup.timer` | **03:50** | RocksDB + blobs + DKIM anahtarları, 7 gün saklanır |
 
 ---
 
@@ -1133,30 +1133,35 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 
 | Saat | Timer | İçerik | I/O |
 |------|-------|--------|-----|
+| **02:00** (Pazar) | `teqlif-pg-basebackup.timer` | node1 PG fiziksel kopya → node2 HDD; `pg_receivewal` WAL ile birlikte PITR (RPO ~1 dk) sağlar | Seri yazma |
 | **03:00** | `teqlif-pg-dump.timer` | node1 PG → WireGuard → node2 HDD | Seri yazma |
-| **03:20** | `teqlif-clickhouse-backup.timer` | nodeData CH → WireGuard → node2 HDD | Seri yazma |
+| **03:20** | `teqlif-clickhouse-backup.timer` | **nodeData'da** çalışır: CH yerel backup → rsync WG → node2 HDD | Seri yazma |
 | **03:40** | `teqlif-redis-backup.timer` | node2 Redis replica BGSAVE → node2 HDD | Seri yazma |
-| **04:00** | `teqlif-offsite-sync.timer` | **DISABLED** — ofsite hedef yapılandırılmamış | — |
+| **03:50** | `teqlif-mail-backup.timer` | Stalwart RocksDB + DKIM → node2 HDD; trap ile stalwart-mail restart garantili | Seri yazma |
 | **05:30** | `teqlif-minio-backup.timer` | node1 MinIO → WireGuard → node2 HDD (3x retry); tamamlanınca PG `stream_recordings.node2_confirmed_at` setler | Seri yazma |
-| **05:30** | `teqlif-pg-wal-cleanup.timer` | `/project/teqlif/backups/pg_wal/` 7 günden eski WAL segmentleri siler | Disk silme |
 | **06:00** | `teqlif-loki-backup.timer` | nodeMonitor Loki chunks → node2 HDD | Seri yazma |
 | **06:05** | `teqlif-uptime-kuma-backup.timer` | nodeMonitor Uptime Kuma MariaDB → node2 HDD | Seri yazma |
 | **06:10** | `teqlif-nodemonitor-config-backup.timer` | nodeMonitor config dosyaları → node2 HDD | Seri yazma |
-| **06:15** | `teqlif-mail-backup.timer` | Stalwart RocksDB + DKIM → node2 HDD; trap ile stalwart-mail restart garantili | Seri yazma |
-| **08:30** (Pazar) | `teqlif-pg-basebackup.timer` | node1 PG fiziksel kopya → node2 HDD; `pg_receivewal` WAL ile birlikte PITR (RPO ~1 dk) sağlar | Seri yazma |
+| **06:20** | `teqlif-cluster-secrets-backup.timer` | Cluster secrets şifreli arşiv → node2 HDD | Seri yazma |
+| **06:30** | `teqlif-offsite-sync.timer` | Tüm backup dizinleri → restic → node101 (ofsite WireGuard) | Ağ yazma |
+| **06:30** | `teqlif-pg-wal-cleanup.timer` | `/project/teqlif/backups/pg_wal/` 7 günden eski WAL segmentleri siler | Disk silme |
+| **Her 2 dk** | `teqlif-redis-failover.timer` | Redis sentinel failover kontrolü | Ağ I/O |
+| **Her 2 dk** | `teqlif-dms.timer` | nodeMonitor dead man's switch kontrol | Ağ I/O |
+| **Her saat :45** | `teqlif-offsite-wal.timer` | WAL segmentleri → node101 (sürekli ofsite WAL akışı) | Ağ yazma |
+| **07:30** (Ayın 1'i) | `teqlif-financial-worm.timer` | Finansal kayıt WORM dondurma | Disk işlem |
 
-**Toplam: 9 backup servisi** — hepsinde `OnFailure=teqlif-backup-failed@%n.service` (Telegram anlık bildirim).
+**Toplam: 12 backup + 4 periyodik servis** — backup servislerinde `OnFailure=teqlif-backup-failed@%n.service` (Telegram anlık bildirim).
 
 **Not — Backup penceresi tasarım ilkeleri:**
-- 03:00–03:40: Ağır PG/Redis yazmaları + nodeData CH WireGuard backup — node2 HDD sequential write pik penceresi.
-- 05:30–06:15: nodeMonitor + mail backup — ağ bağlantılı ve hafif yerel işlemler.
+- 03:00–03:50: Ağır PG/Redis/mail yazmaları + nodeData CH WireGuard rsync — node2 HDD sequential write pik penceresi.
+- 05:30–06:30: nodeMonitor + ofsite backup — ağ bağlantılı ve hafif yerel işlemler.
 - CH backup (03:20) ile sync_pg_to_clickhouse (01:50): **çakışma yok**.
 - minio backup (05:30) ile compute_trending_listings (04:00): **çakışma yok** — minio artık 05:30'a alındı.
 - node2 HDD kafası iki eşzamanlı yazma isteği alırsa random I/O = hız 10-20 MB/s'ye düşer. Timer'ların sıralı dizilimi HDD'nin sequential write kapasitesini (~150 MB/s) tam kullanır.
 
-**pg_receivewal durumu:** `teqlif-pg-receivewal.service` node2'de **AKTİF**. RPO = ~1 dakika. Replication slot `node2_receivewal` node1'de aktif. WAL segmentleri `/project/teqlif/backups/pg_wal/`'a akar; `teqlif-pg-wal-cleanup.timer` günlük 05:30 UTC'de 7 günden eskilerini siler. node2 HDD etkisi: aktif saatlerde ~0.5–2 MB/s seri yazma (kapasitenin %1–3'ü).
+**pg_receivewal durumu:** `teqlif-pg-receivewal.service` node2'de **AKTİF**. RPO = ~1 dakika. Replication slot `node2_receivewal` node1'de aktif. WAL segmentleri `/project/teqlif/backups/pg_wal/`'a akar; `teqlif-pg-wal-cleanup.timer` günlük 06:30 UTC'de 7 günden eskilerini siler. node2 HDD etkisi: aktif saatlerde ~0.5–2 MB/s seri yazma (kapasitenin %1–3'ü).
 
-**Not — offsite sync:** `rclone config` boş, hedef yapılandırılmamış. Timer disable + inactive. Ofsite hedef belirlendikten sonra `offsite_sync.sh` güncellenerek devreye alınır.
+**offsite sync durumu:** `teqlif-offsite-sync.timer` **AKTİF** — her gün 06:30 UTC. Tüm backup dizinlerini restic üzerinden WireGuard ile node101'e gönderir.
 
 ### 12.3 node1 — ARQ Günlük Batch İşler (UTC, schedule.yaml)
 
@@ -1261,19 +1266,20 @@ SAAT    NODE     İŞ / OLAY                          KAYNAK
 01:50   node1    sync_pg_to_clickhouse_task          PG → CH write (nodeData NVMe)
 02:30   node1    compute_analytics_cache_task        CH read (nodeData) → Redis
 02:45   node1    precompute_premium_user_analytics   CH read (nodeData) → Redis
-── Backup penceresi I — node2 HDD seri yazma (03:00-03:45) ─────────
+── Backup penceresi I — node2 HDD seri yazma (03:00-03:50) ─────────
 03:00   node2    pg_dump BAŞLAR                      node1 PG → node2 HDD write
 03:00   node1    cleanup_old_notifications           PG (hafif)
 03:00   node1    cleanup_old_stream_likes            PG (hafif)
-03:20   node2    clickhouse_backup BAŞLAR            nodeData CH (WG:9000) → node2 HDD write
+03:20   nodeData clickhouse_backup BAŞLAR            CH yerel backup → rsync WG → node2 HDD
 03:20   node1    compute_seller_badges               PG
 03:20   node1    calculate_user_budgets              PG
 03:20   node1    compute_trust_scores                PG
-03:40   node2    clickhouse_backup BİTER (tahmini)
+03:40   nodeData clickhouse_backup BİTER (rsync dahil)
 03:40   node2    redis_backup BAŞLAR                 BGSAVE → node2 HDD write (~60s polling)
 03:40   node1    compute_user_interests              CH read (nodeData NVMe)
 03:40   node1    compute_trending_categories         CH read (nodeData) + PG
 03:45   node2    redis_backup BİTER
+03:50   node2    mail_backup BAŞLAR                  Stalwart → node2 HDD (~10dk)
 03:50   node1    compute_user_condition_preferences  PG + Redis
 03:55   node1    populate_foryou_feed (1. tur)       Redis only
 04:00   node1    compute_trending_listings           CH read (nodeData NVMe)
@@ -1295,13 +1301,14 @@ SAAT    NODE     İŞ / OLAY                          KAYNAK
 05:00   node1    [Paz] cleanup_empty_message_threads PG
 05:10   node1    cleanup_old_media_messages          PG
 05:10   node1    cleanup_hidden_messages             PG
-── Backup penceresi II — nodeMonitor + mail (05:30-06:20) ───────────
+── Backup penceresi II — nodeMonitor + ofsite (05:30-06:30) ─────────
 05:30   node2    minio_backup BAŞLAR                 node1 MinIO → node2 HDD (3x retry)
-05:30   node2    pg_wal_cleanup                      7g+ WAL sil
 06:00   node2    loki_backup                         nodeMonitor → node2 rsync
 06:05   node2    uptime_kuma_backup                  nodeMonitor → node2
 06:10   node2    nodemonitor_config_backup           nodeMonitor → node2
-06:15   node2    mail_backup BAŞLAR                  Stalwart → node2 HDD (~10dk)
+06:20   node2    cluster_secrets_backup              şifreli arşiv → node2 HDD
+06:30   node2    offsite_sync BAŞLAR                 restic → node101 (WireGuard)
+06:30   node2    pg_wal_cleanup                      7g+ WAL sil
 ──────────────────────────────────────────────────────────────────────
 05:15   node1    [Pzt/Çar/Cum] train_bpr             PG + bellek (çok ağır, ~45 dk)
 05:15   node1    [Paz] cleanup_inactive_search_alerts PG
@@ -1335,9 +1342,9 @@ nodeData (8 thread / 31GB ECC / NVMe RAID-0)
   └── CH   : 7/24 teqlif-tracking event buffer flush (her 30s)
 
 node2 (8 core / 32GB / HDD RAID-1)
-  ├── HDD  : seri yazma backup penceresi (03:00–04:00) → sequential write
-  ├── CH   : nodeData'dan WG:9000 backup alıcısı (03:20 UTC)
-  └── Ağ   : node1'den WireGuard backup trafiği
+  ├── HDD  : seri yazma backup penceresi (03:00–03:50) → sequential write
+  ├── HDD  : nodeData CH rsync alıcısı (03:20 UTC, WireGuard)
+  └── Ağ   : node1 + nodeData + nodeMonitor WireGuard backup trafiği
 
 node3/4 (6 core / 11GB / SSD)
   ├── Ağ   : LiveKit SFU — gün boyunca yayın trafiği
@@ -1361,7 +1368,7 @@ node3/4 (6 core / 11GB / SSD)
 | # | Durum | Önem |
 |---|-------|------|
 | 1 | `teqlif-pg-receivewal.service` node2'de **AKTİF** ✓ | RPO ~1 dakika. Slot: `node2_receivewal`. WAL cleanup günlük 05:30 UTC. |
-| 2 | `teqlif-offsite-sync.timer` **disabled** | rclone hedef yapılandırılmamış. Timer ve script mevcut; hedef belirlendikten sonra aktive edilir. |
+| 2 | `teqlif-offsite-sync.timer` **AKTİF** ✓ | Restic → node101 (ofsite). Her gün 06:30 UTC. Tüm backup dizinleri WireGuard üzerinden node101'e gönderilir. |
 | 3 | minio_backup 05:30 — örtüşme yok | minio_backup (05:30+) sequential write, network-bound; compute_trending_listings (04:00) CH read — aralarında 90 dk boşluk. Kritik çakışmalar (CH backup+sync, mail+analytics) çözüldü. |
 | 4 | Pazar training CPU spike | 06:00–07:00 UTC = 09:00–10:00 TR; Pazar sabahı commute başlamadan biter; Prom p99 izlenir |
 
