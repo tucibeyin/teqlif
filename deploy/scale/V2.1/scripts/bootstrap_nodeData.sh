@@ -179,8 +179,9 @@ setup_crowdsec_nodedata() {
     log_step "CrowdSec (nodeData — linux + sshd collections)"
     if ! command -v cscli &>/dev/null; then
         install -d /etc/apt/keyrings
+        rm -f /etc/apt/keyrings/crowdsec.gpg
         curl -fsSL https://packagecloud.io/crowdsec/crowdsec/gpgkey \
-            | gpg --batch --no-tty --dearmor -o /etc/apt/keyrings/crowdsec.gpg
+            | gpg --batch --yes --no-tty --dearmor -o /etc/apt/keyrings/crowdsec.gpg
         # Debian 13 (trixie) için packagecloud'da henüz repo yok; bookworm fallback
         local codename
         codename="$(. /etc/os-release; echo "${VERSION_CODENAME}")"
