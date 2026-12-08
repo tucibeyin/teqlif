@@ -1126,6 +1126,7 @@ Kullanıcı → Cloudflare Edge → node1 (prod) veya node5 (staging)
 | `live-staging.teqlif.com` | A | 45.146.252.165 | DNS only | node5 (LiveKit + TURN staging) |
 | `live1.teqlif.com` | A | 135.125.175.223 | DNS only | node4 (LiveKit) |
 | `live2.teqlif.com` | A | 51.75.74.124 | DNS only | node3 (LiveKit) |
+| `tracking.teqlif.com` | A | 51.91.14.87 | DNS only | nodeData (teqlif-tracking ingestion) |
 | `stream3.teqlif.com` | A | 51.75.74.124 | DNS only | node3 (TURN/STUN) |
 | `stream4.teqlif.com` | A | 135.125.175.223 | DNS only | node4 (TURN/STUN) |
 
@@ -1189,19 +1190,22 @@ Servis dosyasında (`teqlif.service`, `teqlif-staging.service`) `ExecStartPre=al
 for node in node1 node3 node4 node5 node6 node101 nodeMonitor; do
   ssh $node "sudo -n teqlif-restart 2>&1 | tail -5" &
 done
+# nodeData teqlif-restart desteklemez — git pull + manuel worker restart:
+ssh nodeData "cd /var/www/teqlif.com && git pull && sudo systemctl restart teqlif-worker teqlif-tracking"
 wait
 ```
 
 | Node | WG IP | Rol | Servis |
 |------|-------|-----|--------|
 | node1 | 10.10.0.1 | Core — PG, Redis, MinIO, App | `teqlif.service` |
-| node2 | 10.10.0.2 | Backup + ClickHouse + Mail | `teqlif-agent` |
+| node2 | 10.10.0.2 | Backup + ClickHouse (Cold) + Mail | `teqlif-agent` |
 | node3 | 10.10.0.3 | LiveKit Streaming #1 | `teqlif-agent`, `livekit` |
 | node4 | 10.10.0.4 | LiveKit Streaming #2 | `teqlif-agent`, `livekit` |
 | node5 | 10.10.0.5 | Staging + AI Secondary | `teqlif-staging.service`, `teqlif-ai-proxy.service` |
 | node6 | 10.10.0.6 | AI Primary | `teqlif-ai-proxy.service` |
 | nodeMonitor | 10.10.0.99 | Merkezi İzleme | `teqlif-agent` |
 | node101 | 10.10.0.101 | Offsite Felaket Kurtarma | `teqlif-agent` (restic-rest-server izler) |
+| **nodeData** | **10.10.0.10** | **ClickHouse (NVMe), teqlif-tracking, Lambda ARQ** | **`teqlif-worker` (WorkerSettingsNodeData), `teqlif-tracking`, `teqlif-agent`** |
 
 ### Staging vs Prod
 
@@ -4136,6 +4140,59 @@ SQLAlchemy varsayılanı `lazy="select"` — ilişkiye erişildiğinde otomatik 
 | `backend/app/use_cases/streams/queries/misc_queries.py` | ✅ `selectinload(LiveStream.host)` eklendi |
 | `backend/app/use_cases/search/queries/search_all_query.py` | ✅ `selectinload(LiveStream.host)` eklendi |
 | `backend/app/use_cases/search/queries/explore_query.py` | ✅ `selectinload(LiveStream.host)` eklendi (2 sorgu) |
+
+---
+
+## 60. nodeData Entegrasyonu + Lambda Architecture (commit 149989f6)
+
+**Tarih:** 2026-12-08
+
+### Problem
+
+1. **ClickHouse performansı:** node2 HDD (~440 IOPS 4k) üzerinde CH, tüm analytics sorgularını yavaşlatıyordu. ML training + pre-compute sırasında tahmin edilemeyen gecikme.
+2. **Tracking bypass yok:** Mobil analytics eventleri node1 üzerinden geçiyor, gereksiz yük yaratıyordu.
+3. **Lambda verisi yok:** `hesitations`, `engagement`, `hot_leads`, `similar` gibi algoritmik veriler sadece istek anında CH'dan hesaplanıyor (pahalı), pre-compute edilmiyordu.
+4. **PG'siz node worker sorunsalı:** `WorkerSettings` tüm 108+ ARQ fonksiyonunu yüklüyor, `DATABASE_URL` boş node'da PG-bağımlı cron job'lar crash veriyordu.
+
+### Karar
+
+**nodeData** (OVH Gravelines FR, bare metal, NVMe RAID-0) tüm analytics workload'ını taşıdı.
+
+1. **ClickHouse nodeData'ya taşındı** — 265k IOPS 4k, AVX-512 SIMD; node2 HDD (~440 IOPS) cold backup olarak kalır.
+2. **teqlif-tracking servisi** nodeData'da çalışır, `tracking.teqlif.com` DNS Only → nodeData:443.
+3. **WorkerSettingsNodeData** sınıfı: PG'siz, sadece lambda pre-compute + CH buffer flush + i18n yenileme (16 fonksiyon).
+4. **Lambda pre-compute** gece 00:05–00:50 UTC arası 6 task → Redis `lambda:*` keys (TTL 25h/5h).
+
+### Lambda Task Tablosu
+
+| Task | UTC | Redis Key Pattern | TTL |
+|------|-----|------------------|-----|
+| `precompute_lambda_hesitations_task` | 00:05 | `lambda:hesitations:{listing_id}` | 25h |
+| `precompute_lambda_engagement_task` | 00:10 | `lambda:engagement:{listing_id}` | 25h |
+| `precompute_lambda_audience_task` | 00:20 | `lambda:audience:{user_id}` | 25h |
+| `precompute_lambda_seller_stats_task` | 00:30 | `lambda:seller:{user_id}` | 25h |
+| `precompute_lambda_hot_leads_task` | 00:40 | `lambda:hot_leads` (max 500) | 5h |
+| `precompute_lambda_ds_suggestions_task` | 00:50 | `lambda:similar:{listing_id}` (max 20) | 25h |
+
+### Kural
+
+- nodeData'da `DATABASE_URL` boş — PG-bağımlı hiçbir kod çalıştırılamaz.
+- nodeData worker `WorkerSettingsNodeData` kullanır, asla `WorkerSettings` değil.
+- `preload_i18n_cache` ve benzeri DB'den okuyabilen utility'ler `settings.database_url` guard ile Redis-only moda geçer.
+- `teqlif-restart` nodeData'da çalışmaz — `git pull + systemctl restart teqlif-worker teqlif-tracking` kullanılır.
+- ClickHouse backup: node2'deki `clickhouse_backup.sh` WG:9000 üzerinden nodeData'ya bağlanır (UFW: `allow proto tcp from 10.10.0.0/24 to any port 9000`).
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/worker.py` | 6 lambda task + `WorkerSettingsNodeData` sınıfı |
+| `backend/app/schedule_loader.py` | `EDGE_NODE_ID` filtresi — node: field ile nodeData'ya özel cron |
+| `backend/app/database.py` | `DATABASE_URL` boşsa `engine=None`, `AsyncSessionLocal` → RuntimeError stub |
+| `backend/app/utils/i18n.py` | `preload_i18n_cache` Redis-only mod (`DATABASE_URL` yoksa) |
+| `deploy/scale/V2.1/nodeData/systemd/teqlif-worker.service` | `WorkerSettingsNodeData` |
+| `deploy/scale/V2.1/node2/resources/scripts/cluster_secrets_backup.sh` | nodeData eklendi |
+| `deploy/scale/V2.1/teqlif-agent/configs/nodeData.yaml` | monitor_services: tracking + clickhouse-server |
 | `backend/app/use_cases/streams/commands/failover_stream.py` | ✅ `selectinload(LiveStream.host)` eklendi |
 | `backend/app/use_cases/streams/commands/join_stream.py` | ✅ `selectinload(LiveStream.host)` eklendi |
 | `backend/app/use_cases/feed/queries/feed_queries.py` | ✅ per-item Redis → `mget` toplu çekiş |

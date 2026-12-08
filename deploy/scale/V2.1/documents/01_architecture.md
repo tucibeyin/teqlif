@@ -14,6 +14,7 @@
 | node6 | 10.10.0.6 | 5.249.165.10 | KVM VPS | ZAP Virginia US | AI Primary (Gemini) |
 | nodeMonitor | 10.10.0.99 | 94.16.105.135 | KVM VPS | Netcup Karlsruhe DE | Merkezi İzleme (Prometheus + Loki + Grafana + Uptime Kuma) |
 | node101 | 10.10.0.101 | 195.206.234.142 | KVM VPS | DELUXHOST Kerkrade NL | Offsite Felaket Kurtarma (Restic REST Server, 1 TB HDD) |
+| **nodeData** | **10.10.0.10** | **51.91.14.87** | **Bare metal** | **OVH Gravelines FR** | **ClickHouse (NVMe), teqlif-tracking ingestion, Lambda ARQ worker** |
 | streaming-N | 10.10.0.20+ | - | KVM VPS | herhangi | LiveKit Streaming #N (plug-and-play) |
 
 ---
@@ -33,6 +34,9 @@
   │     ├── live1.teqlif.com   → node3:443 (LiveKit WebRTC)
   │     └── live2.teqlif.com   → node4:443 (LiveKit WebRTC)
   │
+  ├── Cloudflare DNS Only (direkt)
+  │     └── tracking.teqlif.com → nodeData:443 (teqlif-tracking event ingestion)
+  │
   └── Direkt (dahili)
         └── WireGuard mesh 10.10.0.0/24
 ```
@@ -43,7 +47,7 @@
 - **Subnet:** 10.10.0.0/24
 - **Topoloji:** Full mesh — her node diğer tüm node'lara P2P tünel
 - **Şifreleme:** ChaCha20-Poly1305 (WireGuard yerleşik)
-- **Sabit node'lar:** 10.10.0.1–10.10.0.6 (node1–6), 10.10.0.99 (nodeMonitor)
+- **Sabit node'lar:** 10.10.0.1–10.10.0.6 (node1–6), 10.10.0.10 (nodeData), 10.10.0.99 (nodeMonitor)
 - **Streaming pool:** 10.10.0.20–10.10.0.50 (plug-and-play)
 
 ```
@@ -54,6 +58,7 @@ node1 ←───────────────────────�
   │    node4 ────────────────────────────────→ │
   │    node5 ────────────────────────────────→ │
   │    node6 ────────────────────────────────→ │
+  │    nodeData (10.10.0.10) ───────────────→ │
   └──→ streaming-N (10.10.0.20+) ───────────→ │
 ```
 
@@ -70,8 +75,10 @@ node1 ←───────────────────────�
 | LiveKit staging (node5) | 127.0.0.1 | 7890 | nginx proxy → live-staging.teqlif.com |
 | TURN staging (node5) | 0.0.0.0 | 5349/tcp, 3478/udp, relay 55000-60000/udp | İnternet — DNS only (live-staging.teqlif.com) |
 | AI Proxy (node5/6) | 0.0.0.0 | 8001 | WG mesh |
-| ClickHouse (node2) | 127.0.0.1 + 10.10.0.2 | 8123/9000 | WG mesh |
+| ClickHouse (nodeData) | 127.0.0.1 + 10.10.0.10 | 8123/9000/9363 | WG mesh — 8123 HTTP, 9000 native backup, 9363 Prometheus |
+| ClickHouse (node2) | 127.0.0.1 + 10.10.0.2 | 8123/9000 | WG mesh — cold storage, kademeli devre dışı |
 | ClickHouse (node5) | 127.0.0.1 | 8123/9000 | staging dahili — WG mesh'e kapalı |
+| teqlif-tracking (nodeData) | 0.0.0.0 | 443 | İnternet (nginx → tracking.teqlif.com, DNS Only) |
 | Prometheus (nodeMonitor) | 10.10.0.99 | 9090 | WG mesh |
 | Grafana (nodeMonitor) | 10.10.0.99 | 3000 | WG mesh |
 | Loki (nodeMonitor) | 10.10.0.99 | 3100 | WG mesh (Promtail) |
@@ -116,7 +123,10 @@ Mobil/Web İstemci (Staging — node5)
 | FastAPI | LiveKit | LiveKit SDK | Room token üretimi |
 | ARQ Worker | Redis core | aioredis | Job queue |
 | ARQ Worker | PostgreSQL | asyncpg | analytics_events buffer yazma (aktif saatlerde) |
-| ARQ Worker | ClickHouse | clickhouse-driver | Gece batch sync (01:50 UTC, `sync_pg_to_clickhouse_task`) |
+| ARQ Worker (node1) | ClickHouse (nodeData) | clickhouse-driver | Gece batch sync (01:50 UTC, `sync_pg_to_clickhouse_task`) |
+| ARQ Worker (nodeData) | ClickHouse (nodeData) | clickhouse-driver | Lambda pre-compute 00:05–00:50 UTC → Redis `lambda:*` |
+| teqlif-tracking (nodeData) | ClickHouse (nodeData) | clickhouse-driver | Tracking event buffer flush (her 30s) |
+| Mobile client | teqlif-tracking (nodeData) | HTTPS | Direct event ingestion (tracking.teqlif.com) |
 | LiveKit (node3/4) | Redis core (node1) | TCP 6379 | Node koordinasyonu |
 | AI Proxy (node5/6) | Groq/Gemini API | HTTPS | LLM çağrıları |
 | Promtail (tüm node'lar) | Loki (nodeMonitor 10.10.0.99:3100) | HTTP Push | Log iletimi |
@@ -175,7 +185,7 @@ Her node'da `teqlif-metrics-agent.service` olarak çalışır (`backend/scripts/
 node1 PostgreSQL ──WAL stream──→ node2 pg_receivewal → /project/teqlif/backups/pg_wal/  [AKTİF ✓ RPO ~1dk]
                                   slot: node2_receivewal | cleanup: günlük 05:30 UTC (7g retention)
 node1 PostgreSQL ──pg_dump─────→ node2 /project/teqlif/backups/pg_dump/        (günlük 03:00 UTC)
-node2 ClickHouse ──yerel dump──→ node2 /project/teqlif/backups/clickhouse/     (günlük 03:20 UTC)
+nodeData CH ──────WG:9000──────→ node2 clickhouse_backup.sh → /project/teqlif/backups/clickhouse/ (günlük 03:20 UTC)
 node2 Redis rep. ──BGSAVE──────→ node2 /project/teqlif/backups/redis/          (günlük 03:40 UTC)
 node1 MinIO      ──mc mirror───→ node2 /project/teqlif/backups/minio/          (günlük 05:30 UTC)
                                   └─ 3x retry; mirror sonrası PG node2_confirmed_at setler
@@ -369,7 +379,56 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 
 ---
 
-### 4.6 nodeMonitor — Merkezi İzleme
+### 4.6 nodeData — ClickHouse + Analytics + Tracking
+
+| Katman | Teknoloji | Versiyon |
+|--------|-----------|---------|
+| OS | Debian 13 Trixie | 6.12 kernel |
+| CPU | Intel Xeon D-2123IT | 4c/8t, 2.2/3.0GHz, **AVX-512** |
+| RAM | 31GB ECC DDR4 | 2400MHz |
+| Disk | 2×512GB NVMe RAID-0 | ~1.08 GB/s 4k mixed (265k IOPS) |
+| Public IP | 51.91.14.87 | OVH Gravelines FR |
+| WG IP | 10.10.0.10 | - |
+| Analitik DB | ClickHouse | 26.x (NVMe, AVX-512 SIMD) |
+| Event ingestion | teqlif-tracking (FastAPI) | port 443, tracking.teqlif.com |
+| Task queue | ARQ — `WorkerSettingsNodeData` | 16 fonksiyon (lambda + CH buffer + i18n) |
+| Gossip | teqlif-agent | priority=8, Redis→node1:6379 |
+
+**Rol:**
+- ClickHouse **birincil** analitik node — NVMe sayesinde node2 HDD'ye kıyasla ~30× daha hızlı 4k I/O
+- `teqlif-tracking` servisi: mobil client'ten direkt event ingestion (node1 bypass)
+- Lambda architecture worker: gece 00:05–00:50 UTC arası 6 pre-compute task → Redis `lambda:*` keys
+- CH buffer flush: her 30 saniyede `flush_clickhouse_buffers_task`
+- PG yok — `WorkerSettingsNodeData` PG bağımlı job'ları içermez
+
+**Disk layout:**
+```
+/var/lib/clickhouse/   ← NVMe RAID-0, tüm CH veri
+/var/www/teqlif.com/   ← monorepo (git)
+/project/teqlif/config/.env.production  ← DATABASE_URL boş, CH + Redis var
+```
+
+**Kritik OS ayarları:**
+- `io_scheduler=none` (NVMe)
+- `vm.swappiness=10`
+- `vm.dirty_ratio=15`
+- THP = `never`
+
+**UFW:**
+```
+22/tcp           SSH
+51820/udp        WireGuard
+80/tcp           HTTP (nginx → HTTPS redirect, Let's Encrypt certbot webroot)
+443/tcp          nginx (teqlif-tracking → 127.0.0.1:8001)
+8123/tcp         ClickHouse HTTP      (WG only: 10.10.0.0/24)
+9000/tcp         ClickHouse native    (WG only — backup protokolü)
+9100/tcp         node-exporter        (WG only: Prometheus scrape)
+9363/tcp         ClickHouse Prometheus (WG only)
+```
+
+---
+
+### 4.7 nodeMonitor — Merkezi İzleme
 
 | Katman | Teknoloji | Versiyon |
 |--------|-----------|---------|
@@ -432,7 +491,7 @@ WireGuard mesh (10.10.0.0/24)
 - Dinlediği adres: WireGuard IP:9100 (dinamik tespit: `ip -4 addr show wg0`)
 - UFW: `allow proto tcp from 10.10.0.0/24 to any port 9100`
 
-**Uptime Kuma Monitörler (13 adet):**
+**Uptime Kuma Monitörler (17 adet):**
 
 | Grup | Monitor | Tip |
 |------|---------|-----|
@@ -449,6 +508,10 @@ WireGuard mesh (10.10.0.0/24)
 | Internal | node1 nginx :80 | TCP |
 | Internal | node5 nginx :80 | TCP |
 | Internal | nodeMonitor Prometheus :9090 | TCP |
+| **nodeData** | **teqlif-tracking (tracking.teqlif.com/health)** | **HTTP** |
+| **nodeData** | **ClickHouse HTTP :8123** | **TCP** |
+| **nodeData** | **node-exporter :9100** | **TCP** |
+| **nodeData** | **crowdsec-cf-sync** | **Push** |
 
 **Grafana override.conf** (nodeMonitor'de, `/etc/systemd/system/grafana-server.service.d/override.conf`):
 - `User=tucibeyin`, `Group=tucibeyin`
@@ -539,17 +602,17 @@ WireGuard mesh (10.10.0.0/24)
 │  → AI Proxy (node6 → node5 fallback)                        │
 └──────────────────────┬──────────────────────────────────────┘
                        │ WireGuard
-        ┌──────────────┼──────────────────────┬──────────────────┐
-        │              │                      │                  │
-┌───────▼──────┐ ┌─────▼───────┐ ┌──────────▼──────┐ ┌────────▼────────┐
-│ LAYER 4a     │ │ LAYER 4b    │ │ LAYER 4c         │ │ LAYER 4d        │
-│ Streaming    │ │ AI Proxy    │ │ Backup + Mail    │ │ Monitoring      │
-│ node3, node4 │ │ node6, node5│ │ node2            │ │ nodeMonitor     │
-│ LiveKit SFU  │ │ Gemini/Groq │ │ ClickHouse +     │ │ Prometheus/Loki │
-│              │ │             │ │ Stalwart + PG/   │ │ Grafana +       │
-│              │ │             │ │ Redis/MinIO      │ │ Uptime Kuma     │
-│              │ │             │ │ Backup           │ │ Alertmanager    │
-└──────────────┘ └─────────────┘ └─────────────────┘ └─────────────────┘
+        ┌──────────────┼──────────────────────┬──────────┬──────────────────┐
+        │              │                      │          │                  │
+┌───────▼──────┐ ┌─────▼───────┐ ┌──────────▼──┐ ┌────▼──────────┐ ┌────▼────────────┐
+│ LAYER 4a     │ │ LAYER 4b    │ │ LAYER 4c     │ │ LAYER 4d      │ │ LAYER 4e        │
+│ Streaming    │ │ AI Proxy    │ │ Backup+Mail  │ │ Monitoring    │ │ Analytics       │
+│ node3, node4 │ │ node6, node5│ │ node2        │ │ nodeMonitor   │ │ nodeData        │
+│ LiveKit SFU  │ │ Gemini/Groq │ │ Stalwart +   │ │ Prometheus/   │ │ ClickHouse NVMe │
+│              │ │             │ │ PG/Redis/    │ │ Loki/Grafana/ │ │ teqlif-tracking │
+│              │ │             │ │ MinIO Backup │ │ Uptime Kuma/  │ │ Lambda ARQ      │
+│              │ │             │ │              │ │ Alertmanager  │ │                 │
+└──────────────┘ └─────────────┘ └─────────────┘ └───────────────┘ └─────────────────┘
 ```
 
 ### 6.2 Veri Akışı Topolojisi
@@ -678,6 +741,7 @@ Script otomatik:
 | node5 | 22/tcp, 80/tcp, 443/tcp (nginx), 443/udp (WireGuard), WG-only: 8001/9100 |
 | node6 | 22/tcp, 51820/udp, WG-only: 8001/9100 |
 | nodeMonitor | 22/tcp, 51820/udp — monitoring portları sadece WG-only (3000/3001/3100/9090) |
+| nodeData | 22/tcp, 51820/udp, 80/tcp, 443/tcp (nginx → tracking.teqlif.com), WG-only: 8123/9000/9100/9363 |
 
 ### 8.2 Güvenlik Katmanları
 
@@ -1188,28 +1252,35 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 ```
 SAAT    NODE     İŞ / OLAY                          KAYNAK
 ────────────────────────────────────────────────────────────────────
-── Analytics pre-compute — node2 HDD boş, CH writes/reads çakışmasız ──
-01:50   node1    sync_pg_to_clickhouse_task          PG → CH write (node2 HDD)
-02:30   node1    compute_analytics_cache_task        CH read → Redis
-02:45   node1    precompute_premium_user_analytics   CH read → Redis
+── Lambda pre-compute — nodeData CH, Redis'e hazır veri (00:05-00:50) ──────
+00:05   nodeData precompute_lambda_hesitations_task  CH → Redis lambda:hesitations:{id} TTL 25h
+00:10   nodeData precompute_lambda_engagement_task   CH → Redis lambda:engagement:{id} TTL 25h
+00:20   nodeData precompute_lambda_audience_task     CH → Redis lambda:audience:{uid} TTL 25h
+00:30   nodeData precompute_lambda_seller_stats_task CH → Redis lambda:seller:{uid} TTL 25h
+00:40   nodeData precompute_lambda_hot_leads_task    CH → Redis lambda:hot_leads TTL 5h
+00:50   nodeData precompute_lambda_ds_suggestions    CH → Redis lambda:similar:{id} TTL 25h
+── Analytics pre-compute — nodeData CH, Redis cache doldur (01:50-02:45) ──
+01:50   node1    sync_pg_to_clickhouse_task          PG → CH write (nodeData NVMe)
+02:30   node1    compute_analytics_cache_task        CH read (nodeData) → Redis
+02:45   node1    precompute_premium_user_analytics   CH read (nodeData) → Redis
 ── Backup penceresi I — node2 HDD seri yazma (03:00-03:45) ─────────
 03:00   node2    pg_dump BAŞLAR                      node1 PG → node2 HDD write
 03:00   node1    cleanup_old_notifications           PG (hafif)
 03:00   node1    cleanup_old_stream_likes            PG (hafif)
-03:20   node2    clickhouse_backup BAŞLAR            node2 CH → node2 HDD write
+03:20   node2    clickhouse_backup BAŞLAR            nodeData CH (WG:9000) → node2 HDD write
 03:20   node1    compute_seller_badges               PG
 03:20   node1    calculate_user_budgets              PG
 03:20   node1    compute_trust_scores                PG
 03:40   node2    clickhouse_backup BİTER (tahmini)
 03:40   node2    redis_backup BAŞLAR                 BGSAVE → node2 HDD write (~60s polling)
-03:40   node1    compute_user_interests              CH read (node2 HDD)
-03:40   node1    compute_trending_categories         CH read + PG
+03:40   node1    compute_user_interests              CH read (nodeData NVMe)
+03:40   node1    compute_trending_categories         CH read (nodeData) + PG
 03:45   node2    redis_backup BİTER
 03:50   node1    compute_user_condition_preferences  PG + Redis
 03:55   node1    populate_foryou_feed (1. tur)       Redis only
-04:00   node1    compute_trending_listings           CH read (node2 HDD)
-04:00   node1    process_churn_and_airdrop           CH read + PG + FCM
-04:10   node1    optimize_notification_timing        CH + Redis
+04:00   node1    compute_trending_listings           CH read (nodeData NVMe)
+04:00   node1    process_churn_and_airdrop           CH read (nodeData) + PG + FCM
+04:10   node1    optimize_notification_timing        CH (nodeData) + Redis
 04:15   node1    deactivate_expired_listings         PG
 04:20   node1    delete_expired_inactive_listings    PG + MinIO
 04:30   node1    cleanup_old_impressions             PG
@@ -1260,9 +1331,14 @@ node1 (12 core / 32GB / NVMe SSD)
   ├── PG   : pg_dump sırasında (01:00) hafif ek yük — PG eşzamanlılık sorun değil
   └── Ağ   : MinIO backup WireGuard trafiği (03:00–03:45)
 
+nodeData (8 thread / 31GB ECC / NVMe RAID-0)
+  ├── NVMe : 265k IOPS 4k — CH sorgu yanıtları ~30× node2 HDD'den hızlı
+  ├── CPU  : Lambda pre-compute 00:05–00:50 UTC (hafif, 6 CH sorgusu)
+  └── CH   : 7/24 teqlif-tracking event buffer flush (her 30s)
+
 node2 (8 core / 32GB / HDD RAID-1)
-  ├── HDD  : seri yazma (01:00→01:30→02:00→02:30→03:00) → sequential write
-  ├── CH   : sorgu yanıtları HDD nedeniyle SSD'den ~5× yavaş
+  ├── HDD  : seri yazma backup penceresi (03:00–04:00) → sequential write
+  ├── CH   : nodeData'dan WG:9000 backup alıcısı (03:20 UTC)
   └── Ağ   : node1'den WireGuard backup trafiği
 
 node3/4 (6 core / 11GB / SSD)
