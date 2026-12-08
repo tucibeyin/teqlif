@@ -196,9 +196,11 @@ if __name__ == '__main__':
     try:
         main()
     except RateLimitError as exc:
-        # 429: bu tur sessizce atla; timer 300s sonra tekrar dener.
-        # heartbeat atlanır — Uptime Kuma uzun süre 429 olursa alarm üretir.
+        # 429: geçici CF limiti — servis çalışıyor, heartbeat yine gönder
         print(f'SKIP: {exc}', file=sys.stderr)
+        url = os.environ.get('HEARTBEAT_URL', '')
+        if url:
+            _heartbeat(url.replace('msg=OK', 'msg=CF_RateLimit'))
         sys.exit(0)
     except Exception as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
