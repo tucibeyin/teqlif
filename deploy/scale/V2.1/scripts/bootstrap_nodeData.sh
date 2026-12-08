@@ -336,11 +336,10 @@ setup_nodedata_services() {
 
     # Backup timer enable — start Faz 2 sonrası manual
     systemctl enable teqlif-clickhouse-backup.timer
-    # Tracking + worker: apply_secrets + CH bootstrap sonrası başlatılacak
+    # nodeData analytics node — worker PostgreSQL gerektirir, burada yok
     systemctl enable teqlif-tracking.service
-    systemctl enable teqlif-worker.service
 
-    log_ok "Servisler enable edildi (teqlif-tracking + teqlif-worker: CH hazır olunca başlatılacak)"
+    log_ok "Servisler enable edildi (teqlif-tracking: CH hazır olunca başlatılacak)"
 }
 
 install_nginx_nodedata() {
