@@ -6078,7 +6078,7 @@ class WorkerSettingsNodeData:
     ]
 
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
-    queue_name = "default"
+    queue_name = "nodedata"
 
     max_jobs = 4
     job_timeout = 600
