@@ -1,4 +1,4 @@
 {
   "BASE_HOST": "https://api-staging.teqlif.com",
-  "TRACKING_HOST": "https://tracking.teqlif.com"
+  "TRACKING_HOST": "https://tracking-staging.teqlif.com"
 }
