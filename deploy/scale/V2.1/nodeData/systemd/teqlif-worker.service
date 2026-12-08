@@ -1,6 +1,6 @@
 [Unit]
 Description=teqlif ARQ Worker (nodeData — data plane)
-Documentation=deploy/scale/V2.1/nodeData/00_README.md
+Documentation=file:///var/www/teqlif.com/deploy/scale/V2.1/nodeData/00_README.md
 After=network.target clickhouse-server.service
 Requires=network.target
 
