@@ -7,7 +7,7 @@
 | Node | WG IP | Public IP | Tip | Sağlayıcı / Lokasyon | Rol |
 |------|-------|-----------|-----|----------------------|-----|
 | node1 | 10.10.0.1 | 193.70.46.74 | Bare metal | OVH Gravelines FR | Core — PG, Redis, MinIO, App |
-| node2 | 10.10.0.2 | 135.125.223.43 | Bare metal | OVH Saarbrücken DE | Backup + ClickHouse + Mail |
+| node2 | 10.10.0.2 | 135.125.223.43 | Bare metal | OVH Saarbrücken DE | Backup + Mail |
 | node3 | 10.10.0.3 | 51.75.74.124 | KVM VPS | OVH Frankfurt DE | LiveKit Streaming #1 |
 | node4 | 10.10.0.4 | 135.125.175.223 | KVM VPS | OVH Frankfurt DE | LiveKit Streaming #2 |
 | node5 | 10.10.0.5 | 45.146.252.165 | KVM VPS | ZAP Münster DE | Staging + AI Secondary |
@@ -76,7 +76,6 @@ node1 ←───────────────────────�
 | TURN staging (node5) | 0.0.0.0 | 5349/tcp, 3478/udp, relay 55000-60000/udp | İnternet — DNS only (live-staging.teqlif.com) |
 | AI Proxy (node5/6) | 0.0.0.0 | 8001 | WG mesh |
 | ClickHouse (nodeData) | 127.0.0.1 + 10.10.0.10 | 8123/9000/9363 | WG mesh — 8123 HTTP, 9000 native backup, 9363 Prometheus |
-| ClickHouse (node2) | 127.0.0.1 + 10.10.0.2 | 8123/9000 | WG mesh — cold storage, kademeli devre dışı |
 | ClickHouse (node5) | 127.0.0.1 | 8123/9000 | staging dahili — WG mesh'e kapalı |
 | teqlif-tracking (nodeData) | 0.0.0.0 | 443 | İnternet (nginx → tracking.teqlif.com, DNS Only) |
 | Prometheus (nodeMonitor) | 10.10.0.99 | 9090 | WG mesh |
@@ -238,7 +237,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 
 ---
 
-### 4.2 node2 — Backup + ClickHouse + Mail
+### 4.2 node2 — Backup + Mail
 
 | Katman | Teknoloji | Versiyon |
 |--------|-----------|---------|
@@ -246,7 +245,6 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 | CPU | Intel Xeon D-2123IT | 4c/8t, 2.2/3.0GHz |
 | RAM | 32GB ECC DDR4 | 2400MHz |
 | Disk | 2×4TB HDD RAID-1 | ~70MB/s seq, ~440 IOPS (4k random) |
-| Analitik DB | ClickHouse | 26.9 |
 | Log shipper | Promtail | 3.x |
 | Mail server | Stalwart | latest |
 | Backup PG | pg_receivewal + pg_dump | PG17 tools |
@@ -256,8 +254,8 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 **Disk layout:**
 ```
 / (md3, ext4, RAID-1)  — 3.6TB — OS + tüm servis veri
-  ├── /var/lib/clickhouse/
   ├── /project/teqlif/data/mail/
+  ├── /project/teqlif/backups/clickhouse/   ← nodeData CH backup (WG:9000)
   └── /var/backups/
        ├── pg_wal/
        ├── pg_dump/
@@ -1136,7 +1134,7 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 | Saat | Timer | İçerik | I/O |
 |------|-------|--------|-----|
 | **03:00** | `teqlif-pg-dump.timer` | node1 PG → WireGuard → node2 HDD | Seri yazma |
-| **03:20** | `teqlif-clickhouse-backup.timer` | node2 CH → node2 HDD (yerel) | Seri yazma |
+| **03:20** | `teqlif-clickhouse-backup.timer` | nodeData CH → WireGuard → node2 HDD | Seri yazma |
 | **03:40** | `teqlif-redis-backup.timer` | node2 Redis replica BGSAVE → node2 HDD | Seri yazma |
 | **04:00** | `teqlif-offsite-sync.timer` | **DISABLED** — ofsite hedef yapılandırılmamış | — |
 | **05:30** | `teqlif-minio-backup.timer` | node1 MinIO → WireGuard → node2 HDD (3x retry); tamamlanınca PG `stream_recordings.node2_confirmed_at` setler | Seri yazma |
@@ -1150,7 +1148,7 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 **Toplam: 9 backup servisi** — hepsinde `OnFailure=teqlif-backup-failed@%n.service` (Telegram anlık bildirim).
 
 **Not — Backup penceresi tasarım ilkeleri:**
-- 03:00–03:40: Ağır PG/CH/Redis yazmaları — node2 HDD sequential write pik penceresi.
+- 03:00–03:40: Ağır PG/Redis yazmaları + nodeData CH WireGuard backup — node2 HDD sequential write pik penceresi.
 - 05:30–06:15: nodeMonitor + mail backup — ağ bağlantılı ve hafif yerel işlemler.
 - CH backup (03:20) ile sync_pg_to_clickhouse (01:50): **çakışma yok**.
 - minio backup (05:30) ile compute_trending_listings (04:00): **çakışma yok** — minio artık 05:30'a alındı.

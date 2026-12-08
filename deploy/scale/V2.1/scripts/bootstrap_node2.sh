@@ -1,6 +1,7 @@
 #!/bin/bash
-# bootstrap_node2.sh — teqlif V2.1 Backup+ClickHouse+Redis-HA (OVH Saarbrücken DE, 10.10.0.2)
-# Bare metal HDD RAID-1 | ClickHouse + Backup + Redis Replica + Failover
+# bootstrap_node2.sh — teqlif V2.1 Backup+Mail+Redis-HA (OVH Saarbrücken DE, 10.10.0.2)
+# Bare metal HDD RAID-1 | Backup + Mail + Redis Replica + Failover
+# ClickHouse: nodeData'da (10.10.0.10); node2 sadece CH backup hedefi (WG:9000)
 # NOT: Prometheus/Grafana/Loki/Alertmanager nodeMonitor'da (10.10.0.99) — burada kurulmaz.
 
 set -euo pipefail
@@ -45,8 +46,6 @@ main() {
     setup_hdd_io_scheduler
     ufw_node2
     install_pg_server
-    install_clickhouse
-    setup_clickhouse   "${NODE_DIR}"
     install_backup_tools
     setup_backup_services "${NODE_DIR}"
     install_promtail
@@ -60,7 +59,7 @@ main() {
 
     if [ -n "${SECRETS_FILE:-}" ]; then
         apply_secrets "${SECRETS_FILE}" \
-            /project/teqlif/config /etc/wireguard /etc/clickhouse-server /etc/ssl/teqlif /etc/redis
+            /project/teqlif/config /etc/wireguard /etc/ssl/teqlif /etc/redis
     fi
 
     print_summary "${NODE_ID}" "${WG_IP}" \
@@ -68,18 +67,17 @@ main() {
         "wg-quick up wg0 && systemctl enable wg-quick@wg0" \
         "node1'de replication user ve slot oluştur (ADR §PG-HA)" \
         "systemctl start teqlif-pg-receivewal" \
-        "systemctl start clickhouse-server" \
-        "ClickHouse grants: clickhouse-client --host 127.0.0.1 --user default -q \"GRANT BACKUP ON *.* TO teqlif; GRANT WRITE ON DISK TO teqlif\"" \
         "Redis failover aktif: systemctl status teqlif-redis-failover.timer" \
         "Restic repo başlatma (Faz 2 sonrası): sudo -u tucibeyin restic init" \
         "Offsite timer başlatma (Faz 2 sonrası): systemctl start teqlif-offsite-sync.timer teqlif-offsite-wal.timer" \
-        "Cluster secrets SSH key: cat ~/.ssh/id_ed25519_cluster_backup.pub → node1..6+nodeMonitor+node101 authorized_keys'e 'from=\"10.10.0.2\" <pubkey>' sat olarak ekle (secrets.env.template BÖLÜM 4)" \
-        "MinIO metrics token (nodeMonitor'da): mc admin prometheus generate <alias> cluster > /opt/teqlif-agent/minio_metrics_token"
+        "Cluster secrets SSH key: cat ~/.ssh/id_ed25519_cluster_backup.pub → node1..6+nodeMonitor+node101+nodeData authorized_keys'e 'from=\"10.10.0.2\" <pubkey>' ekle" \
+        "MinIO metrics token (nodeMonitor'da): mc admin prometheus generate <alias> cluster > /opt/teqlif-agent/minio_metrics_token" \
+        "CH backup: /project/teqlif/config/.env.backup içindeki CLICKHOUSE_PASSWORD'ü nodeData CH şifresiyle doldur"
 }
 
 setup_exporters_node2() {
     local node_dir="${1}"
-    log_step "BIZ-04-B: Redis replica exporter + ClickHouse Prometheus + DMS"
+    log_step "BIZ-04-B: Redis replica exporter + DMS"
 
     # prometheus system user
     if ! id prometheus &>/dev/null; then
@@ -102,16 +100,6 @@ setup_exporters_node2() {
 ExecStart=
 ExecStart=/usr/bin/prometheus-redis-exporter $ARGS
 DROPIN
-
-    # ClickHouse Prometheus endpoint config
-    mkdir -p /etc/clickhouse-server/config.d
-    local prom_xml="${node_dir}/resources/clickhouse/config.d/prometheus.xml"
-    local dest_xml="/etc/clickhouse-server/config.d/prometheus.xml"
-    if [ ! -f "${dest_xml}" ]; then
-        cp "${prom_xml}" "${dest_xml}"
-        chown root:clickhouse "${dest_xml}"
-        chmod 640 "${dest_xml}"
-    fi
 
     # DMS state dizini
     mkdir -p /var/lib/teqlif-dms
@@ -145,10 +133,8 @@ setup_backup_directories() {
     # nginx (www-data) backup/minio altına ulaşabilmek için üst dizinlere traverse izni
     chmod o+x /project/teqlif/backups
     chmod o+x /project/teqlif/backups/minio  # mkdir -p tarafından oluşturuldu, 700'ü aç
-    # ClickHouse backup diski /project/teqlif/backups/clickhouse/ yazmalı:
-    # clickhouse OS user BACKUP komutunu yürütür; tucibeyin grubu retention cleanup için
-    chown clickhouse:tucibeyin /project/teqlif/backups/clickhouse
-    chmod 2775 /project/teqlif/backups/clickhouse   # setgid: yeni dosyalar tucibeyin grubunu alır
+    # clickhouse/ dizini: clickhouse_backup.sh (tucibeyin user) nodeData'yı WG:9000 ile yedekler
+    # ClickHouse paketi node2'de kurulu değil — tucibeyin sahipliği yeterli
     log_ok "Backup dizinleri: /project/teqlif/backups/"
 }
 
@@ -203,31 +189,6 @@ install_backup_tools() {
     # rclone Adım 12'de restic ile değiştirilecek; apt paketi imzalı ve unzip bağımlılığı yok
     apt-get install -y -qq restic rclone
     log_ok "restic $(restic version | awk '{print $2}') + rclone $(rclone --version 2>/dev/null | head -1 | awk '{print $2}') kuruldu"
-}
-
-install_clickhouse() {
-    log_step "ClickHouse"
-    apt-get install -y -qq apt-transport-https ca-certificates
-    curl -fsSL https://packages.clickhouse.com/rpm/lts/repodata/repomd.xml.key \
-        | gpg --dearmor | tee /usr/share/keyrings/clickhouse.gpg > /dev/null
-    echo "deb [signed-by=/usr/share/keyrings/clickhouse.gpg] https://packages.clickhouse.com/deb stable main" \
-        | tee /etc/apt/sources.list.d/clickhouse.list
-    apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-        clickhouse-server clickhouse-client
-    log_ok "ClickHouse kuruldu"
-}
-
-setup_clickhouse() {
-    local node_dir="${1}"
-    log_step "ClickHouse config"
-    mkdir -p /etc/clickhouse-server/config.d /etc/clickhouse-server/users.d
-    cp "${node_dir}/resources/clickhouse/config.d/teqlif.xml" \
-        /etc/clickhouse-server/config.d/teqlif.xml
-    cp "${node_dir}/resources/clickhouse/users.d/teqlif.xml" \
-        /etc/clickhouse-server/users.d/teqlif.xml
-    systemctl enable clickhouse-server
-    log_ok "ClickHouse config kopyalandı"
 }
 
 setup_dr_app() {
@@ -348,7 +309,6 @@ REPL_PASSWORD=<teqlif_repl_password>
 TELEGRAM_BOT_TOKEN=<telegram_bot_token>
 TELEGRAM_CHAT_ID=<telegram_chat_id>
 CLICKHOUSE_PASSWORD=<teqlif_ch_password>
-CLICKHOUSE_DEFAULT_PASSWORD=<clickhouse_default_password>
 UPTIME_KUMA_DB_PASS=<uptime_kuma_db_pass>
 # node101 offsite restic (Adım 10 sonrası doldur)
 RESTIC_REST_USER=<restic_rest_user>
@@ -360,7 +320,6 @@ ENVEOF
         # Re-run: yalnız eksik anahtarları ekle, mevcutları koruma
         _add_env_key() { grep -q "^${1}=" "${env_file}" || echo "${1}=${2}" >> "${env_file}"; }
         _add_env_key CLICKHOUSE_PASSWORD "<teqlif_ch_password>"
-        _add_env_key CLICKHOUSE_DEFAULT_PASSWORD "<clickhouse_default_password>"
         _add_env_key UPTIME_KUMA_DB_PASS "<uptime_kuma_db_pass>"
         _add_env_key RESTIC_REST_USER "<restic_rest_user>"
         _add_env_key RESTIC_REST_PASSWORD "<restic_rest_password>"

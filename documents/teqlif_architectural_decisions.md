@@ -1198,7 +1198,7 @@ wait
 | Node | WG IP | Rol | Servis |
 |------|-------|-----|--------|
 | node1 | 10.10.0.1 | Core — PG, Redis, MinIO, App | `teqlif.service` |
-| node2 | 10.10.0.2 | Backup + ClickHouse (Cold) + Mail | `teqlif-agent` |
+| node2 | 10.10.0.2 | Backup + Mail | `teqlif-agent` |
 | node3 | 10.10.0.3 | LiveKit Streaming #1 | `teqlif-agent`, `livekit` |
 | node4 | 10.10.0.4 | LiveKit Streaming #2 | `teqlif-agent`, `livekit` |
 | node5 | 10.10.0.5 | Staging + AI Secondary | `teqlif-staging.service`, `teqlif-ai-proxy.service` |
@@ -4158,7 +4158,7 @@ SQLAlchemy varsayılanı `lazy="select"` — ilişkiye erişildiğinde otomatik 
 
 **nodeData** (OVH Gravelines FR, bare metal, NVMe RAID-0) tüm analytics workload'ını taşıdı.
 
-1. **ClickHouse nodeData'ya taşındı** — 265k IOPS 4k, AVX-512 SIMD; node2 HDD (~440 IOPS) cold backup olarak kalır.
+1. **ClickHouse nodeData'ya taşındı** — 265k IOPS 4k, AVX-512 SIMD; node2 CH kaldırıldı, sadece backup hedefi olarak kullanılır.
 2. **teqlif-tracking servisi** nodeData'da çalışır, `tracking.teqlif.com` DNS Only → nodeData:443.
 3. **WorkerSettingsNodeData** sınıfı: PG'siz, sadece lambda pre-compute + CH buffer flush + i18n yenileme (16 fonksiyon).
 4. **Lambda pre-compute** gece 00:05–00:50 UTC arası 6 task → Redis `lambda:*` keys (TTL 25h/5h).
