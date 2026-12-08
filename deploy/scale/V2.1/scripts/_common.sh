@@ -329,6 +329,8 @@ clone_repo() {
         sudo -u tucibeyin git -C "${repo_dir}" pull --ff-only 2>/dev/null || true
         return 0
     fi
+    # Dizin var ama .git yok → önceki başarısız bootstrap kalıntısı; temizle
+    [ -d "${repo_dir}" ] && rm -rf "${repo_dir}"
     mkdir -p "${repo_dir}"
     chown tucibeyin:tucibeyin "${repo_dir}"
     local deploy_key="${DEPLOY_KEY_PATH:-/home/tucibeyin/.ssh/github_key}"
