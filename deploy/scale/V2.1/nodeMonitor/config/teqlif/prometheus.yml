@@ -156,15 +156,10 @@ scrape_configs:
       - targets: ['10.10.0.5:9363']
         labels: { node: node5, component: clickhouse, env: staging }
 
-  - job_name: 'minio-staging'
-    # node5 lokal MinIO staging — bearer token: /project/teqlif/config/minio_staging_metrics_token
-    # Token oluşturma: mc admin prometheus generate staging-local cluster (node5'te çalıştır)
-    metrics_path: /minio/v2/metrics/cluster
-    authorization:
-      credentials_file: /project/teqlif/config/minio_staging_metrics_token
-    static_configs:
-      - targets: ['10.10.0.5:9000']
-        labels: { node: node5, component: minio, env: staging }
+  # minio-staging: MinIO staging 127.0.0.1:9100 lokal dinliyor (--address 127.0.0.1:9100).
+  # WireGuard üzerinden erişmek için node5'te nginx reverse proxy gerekir.
+  # Token /project/teqlif/config/minio_staging_metrics_token'da hazır.
+  # TODO: node5 nginx — location /minio-metrics-staging → proxy 127.0.0.1:9100
 
   # stalwart: /api/telemetry/metrics Enterprise özelliği — ücretsiz sürümde desteklenmiyor.
   # node2 liveness izlemesi node2 node_exporter (10.10.0.2:9100) üzerinden yapılıyor.
