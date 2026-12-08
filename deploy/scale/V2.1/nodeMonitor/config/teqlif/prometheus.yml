@@ -109,10 +109,6 @@ scrape_configs:
       - targets: ['10.10.0.102:8000']
         labels: { node: node102, component: rest-server, project: 2gai }
 
-  - job_name: 'clickhouse'
-    static_configs:
-      - targets: ['10.10.0.2:9363']
-        labels: { node: node2, component: clickhouse }
 
   - job_name: 'minio'
     # MinIO cluster metrikleri — bearer token: /project/teqlif/config/minio_metrics_token

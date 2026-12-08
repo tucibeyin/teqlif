@@ -16,6 +16,7 @@ scrape_configs:
   # (teqlif-pg-dump, teqlif-redis-backup, teqlif-clickhouse-backup,
   #  teqlif-minio-backup, teqlif-offsite-sync, teqlif-financial-worm,
   #  teqlif-agent, teqlif-redis-replica, teqlif-redis-failover vb.)
+  # Not: teqlif-clickhouse-backup nodeData CH'ı yedekler (WG:9000), node2 lokali değil
   - job_name: journal
     journal:
       labels:
@@ -24,23 +25,6 @@ scrape_configs:
     relabel_configs:
       - source_labels: [__journal__systemd_unit]
         target_label: unit
-
-  # ClickHouse server logları
-  - job_name: clickhouse-server
-    static_configs:
-      - targets: [localhost]
-        labels:
-          job: clickhouse-server
-          node: node2
-          __path__: /var/log/clickhouse-server/clickhouse-server.log
-
-  - job_name: clickhouse-error
-    static_configs:
-      - targets: [localhost]
-        labels:
-          job: clickhouse-error
-          node: node2
-          __path__: /var/log/clickhouse-server/clickhouse-server.err.log
 
   # Nginx DR logları
   - job_name: nginx-dr
