@@ -228,6 +228,7 @@ ufw_nodedata() {
     ufw allow 80/tcp                        # Certbot ACME + HTTP→HTTPS
     ufw allow from 10.10.0.0/24 to any port 8123 proto tcp  # ClickHouse HTTP - WG mesh
     ufw allow from 10.10.0.0/24 to any port 9100 proto tcp  # node_exporter - WG mesh
+    ufw allow from 10.10.0.0/24 to any port 9363 proto tcp  # ClickHouse Prometheus metrics - WG mesh
     ufw_enable
 }
 
@@ -422,12 +423,16 @@ setup_teqlif_agent() {
     mkdir -p /var/lib/teqlif-agent /var/log/teqlif-agent
     chown teqlif-agent:teqlif-agent /var/lib/teqlif-agent /var/log/teqlif-agent
 
+    # /etc/teqlif-agent/env — apply_secrets <core_redis_pass> placeholder'ını dolduracak
+    cp "${node_dir}/resources/teqlif-agent.env.template" /etc/teqlif-agent/env
+    chown teqlif-agent:teqlif-agent /etc/teqlif-agent/env
+    chmod 600 /etc/teqlif-agent/env
+
     # Systemd servis
     cp "${node_dir}/systemd/teqlif-agent.service" /etc/systemd/system/
     systemctl daemon-reload
     systemctl enable teqlif-agent
-    log_ok "teqlif-agent enable edildi (env /etc/teqlif-agent/env → apply_secrets dolduracak)"
-    log_warn "Redis URL: apply_secrets sonrası /etc/teqlif-agent/env'e REDIS_URL=redis://:pass@10.10.0.1:6379/0 ekle"
+    log_ok "teqlif-agent enable edildi"
 }
 
 setup_rsync_key_for_node2() {
