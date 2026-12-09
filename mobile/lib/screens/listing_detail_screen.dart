@@ -129,6 +129,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
   bool _offersLoading = true;
   bool _offerSubmitting = false;
   bool _isLoggedIn = false; // token var mı (form gösterimi için)
+  bool _likingInProgress = false; // beğeni HTTP isteği uçarken stale refresh'in cache'i ezmesini önler
   final _offerCtrl = TextEditingController();
   bool _offerFieldTouched = false; // teklif yazılıp submit edilmeden çıkıldı mı
   double? _offerTypedAmount;
@@ -306,19 +307,23 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
       if (data != null && mounted) {
         setState(() {
           widget.listing.addAll(data);
-          _likesCount = data['likes_count'] as int? ?? _likesCount;
+          // Toggle uçarken stale sayı ve like durumunu ezme.
+          if (!_likingInProgress) {
+            _likesCount = data['likes_count'] as int? ?? _likesCount;
+          }
           _campaignId = data['campaign_id'] as int? ?? _campaignId;
         });
         ref.read(listingDetailProvider(id).notifier).initFromData(widget.listing);
-        final isLiked = data['is_liked'] as bool? ?? data['is_favorited'] as bool?;
-        if (isLiked != null) {
-          ListingService.setLikeCache(id, isLiked);
+        if (!_likingInProgress) {
+          final isLiked = data['is_liked'] as bool? ?? data['is_favorited'] as bool?;
+          if (isLiked != null) ListingService.setLikeCache(id, isLiked);
         }
       }
     } catch (_) {}
   }
 
   Future<void> _toggleLike() async {
+    if (_likingInProgress) return;
     HapticFeedback.lightImpact();
     final listingId = widget.listing['id'] as int?;
     if (listingId == null) return;
@@ -326,6 +331,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
     final pricePoint = rawPrice != null ? (rawPrice as num).toDouble() : null;
     final prevLiked = _isLiked;
     final prevCount = _likesCount;
+    _likingInProgress = true;
     setState(() {
       _likesCount += prevLiked ? -1 : 1;
     });
@@ -355,6 +361,8 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
           _likesCount = prevCount;
         });
       }
+    } finally {
+      _likingInProgress = false;
     }
   }
 
