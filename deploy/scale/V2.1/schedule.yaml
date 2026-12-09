@@ -43,43 +43,45 @@ batch:
 
   # ── nodeData Lambda Architecture — CH → Redis ön-hesaplama ─────────────────
   # nodeData'da çalışır (teqlif-worker, EDGE_NODE_ID=nodeData)
-  # 24 saatlik CH verisi → Redis keys → node1 API cache
-  # Zamanlama: 00:05-00:50 UTC (pg_to_CH sync 01:50 başlamadan 1 saat önce biter)
+  # CH rolling-window sorguları → her çalışmada güncel veri, intraday destekli.
+  # hot_leads her 2h (arttırma fırsatları anlık değişir)
+  # hesitations/engagement/audience her 4h (kullanıcı sinyal döngüsü)
+  # seller_stats/ds_suggestions her 8h (yavaş sinyaller)
 
   - name: precompute_lambda_hesitations_task
-    hour: 0
+    hour: [0, 4, 8, 12, 16, 20]
     minute: 5
-    watchdog_m: 1440
+    watchdog_m: 300             # 5 saat — her 4h + tolerans
     node: nodeData
 
   - name: precompute_lambda_engagement_task
-    hour: 0
+    hour: [0, 4, 8, 12, 16, 20]
     minute: 10
-    watchdog_m: 1440
+    watchdog_m: 300
     node: nodeData
 
   - name: precompute_lambda_audience_task
-    hour: 0
+    hour: [0, 4, 8, 12, 16, 20]
     minute: 20
-    watchdog_m: 1440
+    watchdog_m: 300
     node: nodeData
 
   - name: precompute_lambda_seller_stats_task
-    hour: 0
+    hour: [0, 8, 16]
     minute: 30
-    watchdog_m: 1440
+    watchdog_m: 540             # 9 saat — her 8h + tolerans
     node: nodeData
 
   - name: precompute_lambda_hot_leads_task
-    hour: 0
+    hour: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]
     minute: 40
-    watchdog_m: 1440
+    watchdog_m: 180             # 3 saat — her 2h + tolerans
     node: nodeData
 
   - name: precompute_lambda_ds_suggestions_task
-    hour: 0
+    hour: [0, 8, 16]
     minute: 50
-    watchdog_m: 1440
+    watchdog_m: 540
     node: nodeData
 
   # ── 00:00 — Finansal mutabakat (wallet) ────────────────────────────────────
@@ -164,15 +166,15 @@ batch:
     node: nodeData
 
   - name: compute_user_interests_task
-    hour: 3
+    hour: [3, 7, 11, 15, 19, 23]
     minute: 40
-    watchdog_m: 1440
+    watchdog_m: 300             # her 4h + tolerans
     node: nodeData
 
   - name: compute_trending_categories_task
-    hour: 3
+    hour: [3, 7, 11, 15, 19, 23]
     minute: 40
-    watchdog_m: 1440
+    watchdog_m: 300
     node: nodeData
 
   - name: compute_user_condition_preferences_task
@@ -181,18 +183,19 @@ batch:
     watchdog_m: 1440
     node: nodeData
 
-  # ── 03:55 — ForYou 1. çalışma (node1 — pgvector lokal) ─────────────────────
+  # ── ForYou feed (node1 — pgvector lokal) ───────────────────────────────────
   # pgvector ANN sorgusu node1 PG üzerinde çalışır → node1'de kalır.
-  # 2. çalışma 15:55 UTC = 18:55 TR = akşam prime time hazırlığı.
+  # 3× günlük: sabah (06:55 TR), öğleden sonra (14:55 TR), prime time (22:55 TR)
+  # nodeData lambda/compute çıktıları her 4h taze → ForYou kalitesi doğrudan artar.
   - name: populate_foryou_feed_task
-    hour: [3, 15]
+    hour: [3, 11, 19]
     minute: 55
-    watchdog_m: 720           # 2× günlük, max boşluk ~12 saat
+    watchdog_m: 480           # 8 saat — 3× günlük, max boşluk ~8 saat
 
   - name: compute_trending_listings_task
-    hour: 4
+    hour: [4, 8, 12, 16, 20]
     minute: 0
-    watchdog_m: 1440
+    watchdog_m: 300             # her 4h + tolerans
     node: nodeData
 
   - name: optimize_notification_timing_task
