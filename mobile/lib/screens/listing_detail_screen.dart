@@ -23,7 +23,6 @@ import '../models/listing_offer.dart';
 import '../services/wallet_service.dart';
 import '../services/category_service.dart';
 import '../services/listing_service.dart';
-import '../providers/listing_interaction_provider.dart';
 import '../services/storage_service.dart';
 import '../widgets/shimmer_loading.dart';
 import '../services/auth_service.dart';
@@ -108,14 +107,19 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
   ChewieController? _chewieCtrl;
   bool _videoInitialized = false;
 
-  // Beğeni ve Favori reaktif state'i
-  late int _likesCount;
+  // Beğeni ve Favori reaktif state'i — tek kaynak: listingDetailProvider
   bool get _isLiked {
     final id = widget.listing['id'] as int?;
     if (id == null) return widget.listing['is_liked'] as bool? ?? false;
-    final map = ref.watch(listingInteractionCacheProvider);
-    return map[id] ?? ListingService.getCachedLike(id) ?? (widget.listing['is_liked'] as bool? ?? widget.listing['is_favorited'] as bool? ?? false);
+    return ref.watch(listingDetailProvider(id)).isLiked;
   }
+
+  int get _likesCount {
+    final id = widget.listing['id'] as int?;
+    if (id == null) return widget.listing['likes_count'] as int? ?? 0;
+    return ref.watch(listingDetailProvider(id)).likesCount;
+  }
+
   bool get _isFavorited => _isLiked;
   bool _heartVisible = false;
   AnimationController? _heartAnimCtrl;
@@ -129,7 +133,6 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
   bool _offersLoading = true;
   bool _offerSubmitting = false;
   bool _isLoggedIn = false; // token var mı (form gösterimi için)
-  bool _likingInProgress = false; // beğeni HTTP isteği uçarken stale refresh'in cache'i ezmesini önler
   final _offerCtrl = TextEditingController();
   bool _offerFieldTouched = false; // teklif yazılıp submit edilmeden çıkıldı mı
   double? _offerTypedAmount;
@@ -183,7 +186,6 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
       if (mounted && !_isActive) _eyePulseCtrl.repeat(reverse: true);
     });
 
-    _likesCount = widget.listing['likes_count'] as int? ?? 0;
     _videoUrl = widget.listing['video_url'] as String?;
     _campaignId = widget.listing['campaign_id'] as int?;
     if (_videoUrl != null) {
@@ -307,69 +309,54 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
       if (data != null && mounted) {
         setState(() {
           widget.listing.addAll(data);
-          // Toggle uçarken stale sayı ve like durumunu ezme.
-          if (!_likingInProgress) {
-            _likesCount = data['likes_count'] as int? ?? _likesCount;
-          }
           _campaignId = data['campaign_id'] as int? ?? _campaignId;
         });
-        ref.read(listingDetailProvider(id).notifier).initFromData(widget.listing);
-        if (!_likingInProgress) {
-          final isLiked = data['is_liked'] as bool? ?? data['is_favorited'] as bool?;
-          if (isLiked != null) ListingService.setLikeCache(id, isLiked);
-        }
+        // ViewModel'e delege et — toggle uçarken like/count ezme guard ViewModel'de.
+        ref.read(listingDetailProvider(id).notifier).initFromData(data);
       }
     } catch (_) {}
   }
 
   Future<void> _toggleLike() async {
-    if (_likingInProgress) return;
-    HapticFeedback.lightImpact();
     final listingId = widget.listing['id'] as int?;
     if (listingId == null) return;
+    // Guard: ViewModel içinde — çift tap ve uçuştaki istek korunur
+    if (ref.read(listingDetailProvider(listingId)).likingInProgress) return;
+    HapticFeedback.lightImpact();
     final rawPrice = widget.listing['price'];
     final pricePoint = rawPrice != null ? (rawPrice as num).toDouble() : null;
-    final prevLiked = _isLiked;
-    final prevCount = _likesCount;
-    _likingInProgress = true;
-    setState(() {
-      _likesCount += prevLiked ? -1 : 1;
-    });
     try {
-      final result = await ref.read(listingServiceProvider).toggleFavoriteAndLike(listingId, prevLiked);
-      final newCount = result['likes_count'] as int? ?? _likesCount;
-      final newLiked = result['is_liked'] as bool? ?? result['is_favorited'] as bool? ?? !prevLiked;
-      widget.listing['likes_count'] = newCount;
-      widget.listing['is_liked'] = newLiked;
-      if (mounted && context.mounted) {
-        setState(() {
-          _likesCount = newCount;
-        });
-        ref.read(analyticsServiceProvider).logInteraction(
-          itemId: listingId,
-          itemType: 'listing',
-          interactionType: newLiked ? 'listing_like' : 'listing_unlike',
-          pricePoint: pricePoint,
-          subcategory: widget.listing['subcategory'] as String? ?? '',
-        );
-      }
+      await ref.read(listingDetailProvider(listingId).notifier).toggleLike();
+      if (!mounted || !context.mounted) return;
+      final newState = ref.read(listingDetailProvider(listingId));
+      // widget.listing güncel tut (sub-widget uyumu için)
+      widget.listing['is_liked'] = newState.isLiked;
+      widget.listing['likes_count'] = newState.likesCount;
+      ref.read(analyticsServiceProvider).logInteraction(
+        itemId: listingId,
+        itemType: 'listing',
+        interactionType: newState.isLiked ? 'listing_like' : 'listing_unlike',
+        pricePoint: pricePoint,
+        subcategory: widget.listing['subcategory'] as String? ?? '',
+      );
     } catch (_) {
-      widget.listing['likes_count'] = prevCount;
-      widget.listing['is_liked'] = prevLiked;
-      if (mounted && context.mounted) {
-        setState(() {
-          _likesCount = prevCount;
-        });
+      // ViewModel revert yaptı; widget.listing'i ViewModel'le senkronize et
+      if (mounted) {
+        final revertedState = ref.read(listingDetailProvider(listingId));
+        widget.listing['is_liked'] = revertedState.isLiked;
+        widget.listing['likes_count'] = revertedState.likesCount;
       }
-    } finally {
-      _likingInProgress = false;
     }
   }
 
   /// Galeriye çift tıklandığında büyüyüp kaybolan kalp animasyonu oynatır.
   /// Henüz beğenilmemişse otomatik olarak beğenir.
   Future<void> _triggerHeartAnimation() async {
-    if (!_isLiked) _toggleLike();
+    final id = widget.listing['id'] as int?;
+    final alreadyLiked = id != null
+        ? ref.read(listingDetailProvider(id)).isLiked
+        : (widget.listing['is_liked'] as bool? ?? false);
+    if (!alreadyLiked) _toggleLike();
     _heartAnimCtrl?.stop();
     _heartAnimCtrl?.dispose();
     _heartAnimCtrl = AnimationController(
