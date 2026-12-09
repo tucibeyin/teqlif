@@ -159,6 +159,36 @@ sleep 2
 sudo systemctl is-active teqlif-metrics-agent && echo "node6 metrics: RUNNING"
 EOFN6
 
+# ── nodeData ──────────────────────────────────────────────────────────────
+echo ""
+echo ">>> nodeData (data-analytics)"
+ssh nodeData bash << EOFND
+set -e
+# Metrics-agent vars: CORE_REDIS_URL, EDGE_NODE_ID, TELEGRAM_CHAT_ID .env.production'da mevcut.
+# Eksik olanları idempotent şekilde ekle.
+grep -q "TELEGRAM_BOT_TOKEN" /project/teqlif/config/.env.production || \
+  echo "TELEGRAM_BOT_TOKEN=${telegram_bot_token_infra}" >> /project/teqlif/config/.env.production
+
+grep -q "EDGE_NODE_REGION" /project/teqlif/config/.env.production || \
+  printf '\nEDGE_NODE_REGION=eu-west\nDISK_PATH=/\nEDGE_METRICS_INTERVAL_SEC=10\nCLICKHOUSE_HOST=127.0.0.1\nCLICKHOUSE_PORT=8123\n' \
+    >> /project/teqlif/config/.env.production
+
+# clickhouse_backup.sh execute bit
+chmod +x /var/www/teqlif.com/deploy/scale/V2.1/nodeData/resources/scripts/clickhouse_backup.sh
+
+# Service dosyasını kur
+sudo cp /var/www/teqlif.com/deploy/scale/V2.1/nodeData/systemd/teqlif-metrics-agent.service \
+        /etc/systemd/system/teqlif-metrics-agent.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now teqlif-metrics-agent 2>/dev/null || sudo systemctl restart teqlif-metrics-agent
+sleep 2
+sudo systemctl is-active teqlif-metrics-agent && echo "nodeData metrics: RUNNING"
+
+# clickhouse-backup reset-failed + timer restart
+sudo systemctl reset-failed teqlif-clickhouse-backup.service 2>/dev/null || true
+sudo systemctl start teqlif-clickhouse-backup.service && echo "nodeData ch-backup: TRIGGERED" || echo "nodeData ch-backup: FAILED"
+EOFND
+
 echo ""
 echo "=== Kurulum tamamlandı ==="
 echo ""

@@ -113,9 +113,10 @@ find "${BACKUP_DIR}" -mindepth 1 -maxdepth 1 -type d -mtime +${RETENTION_DAYS} -
 # ── node2'ye rsync — offsite_sync.sh (06:30) için hazırla ───────────────────
 # node2 tucibeyin@10.10.0.2'nin ~/.ssh/authorized_keys'inde nodeData'nın pubkey'i olmalı
 NODE2_BACKUP_DIR="/project/teqlif/backups/clickhouse"
-if ssh -o BatchMode=yes -o ConnectTimeout=10 \
+NODE2_SSH_PORT="${NODE2_SSH_PORT:-2222}"
+if ssh -o BatchMode=yes -o ConnectTimeout=10 -p "${NODE2_SSH_PORT}" \
        "${NODE2_BACKUP_USER}@${NODE2_WG_IP}" "true" 2>/dev/null; then
-    rsync -az --delete --checksum \
+    rsync -az --delete --checksum -e "ssh -p ${NODE2_SSH_PORT}" \
         "${BACKUP_DIR}/" \
         "${NODE2_BACKUP_USER}@${NODE2_WG_IP}:${NODE2_BACKUP_DIR}/" \
         2>&1 || echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) clickhouse_backup: WARN — node2 rsync başarısız (offsite etkilenebilir)"
