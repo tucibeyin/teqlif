@@ -1,0 +1,13 @@
+[Unit]
+Description=teqlif MinIO Staging
+After=network.target
+[Service]
+Type=simple
+User=tucibeyin
+EnvironmentFile=/project/teqlif/config/.env.minio-staging
+ExecStart=/usr/local/bin/minio server /project/teqlif/data/minio/data --address 127.0.0.1:9100 --console-address 127.0.0.1:9101 --json
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+[Install]
+WantedBy=multi-user.target
