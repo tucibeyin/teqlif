@@ -567,7 +567,7 @@ ssh node1 "curl -s http://10.10.0.10:8123/ping"  # → "Ok."
 
 ### 7.5 CrowdSec
 
-> **Kural:** fail2ban yasak — tüm node'larda CrowdSec. Backup/data node'lar için `linux + sshd` collection yeterli.
+> **Kural:** Tüm node'larda CrowdSec. Backup/data node'lar için `linux + sshd` collection yeterli.
 
 ```bash
 # Kurulum
@@ -1542,5 +1542,5 @@ Sistem şu an canlıda. Tüm geçiş sıfır kesintili.
 | 4 | `tracking.teqlif.com` subdomain | ✅ **Onaylandı** — Cloudflare DNS-only, Let's Encrypt |
 | 5 | `feed_analytics` toplu insert tracking servisine taşınacak mı? | ⏳ İleride değerlendirilebilir; şimdilik node1'den gelir |
 | 6 | Mobil client Flutter değişiklikleri | ✅ **Tamamlandı** — `AppConfig.trackingUrl`, fallback node1, `release.json` TRACKING_HOST |
-| 7 | fail2ban vs CrowdSec | ✅ **CrowdSec** — §7.5, linux+sshd collection |
+| 7 | IPS seçimi | ✅ **CrowdSec** — §7.5, linux+sshd collection |
 | 8 | WireGuard pubkey | ⚠️ **nodeData'da üretilecek** — §7.4 Adım 1, `secrets.env`'e `nodedata_pubkey` eklenecek |

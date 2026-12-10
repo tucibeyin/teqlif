@@ -648,7 +648,6 @@ sequenceDiagram
 | **node4** | 10.10.0.4 | 135.125.175.223 | KVM VPS | OVH Frankfurt DE | 6 vCPU (Haswell) | 11.4 GB | 98 GB SSD | LiveKit SFU — live2.teqlif.com |
 | **node5** | 10.10.0.5 | 45.146.252.165 | KVM VPS | ZAP Münster DE | 4 vCPU EPYC 7763 | 7.8 GB | 49 GB SSD | Staging + AI Fallback |
 | **node6** | 10.10.0.6 | 5.249.165.10 | KVM VPS | ZAP Virginia US | 4 vCPU EPYC 7763 | 3.8 GB | 49 GB SSD | AI Primary (Gemini, US) |
-| **node7** | 10.10.0.7 | — | KVM VPS | Netcup Nuremberg DE | 2 vCPU QEMU 2294 MHz | 1.9 GB | 59 GB SSD | **Hazırlanıyor** (rol TBD) |
 | **nodeMonitor** | 10.10.0.99 | 94.16.105.135 | KVM VPS | Netcup Karlsruhe DE | 2 vCPU | 2 GB | 60 GB SSD | Prometheus · Loki · Grafana · Uptime Kuma |
 
 ### 7.2 WireGuard Mesh Topolojisi
@@ -668,10 +667,9 @@ flowchart LR
         N4["📹 node4\nStream #2\n10.10.0.4"]
         N5["🧪 node5\nStaging+AI\n10.10.0.5\nWG:443/UDP"]
         N6["🤖 node6\nAI Primary\n10.10.0.6"]
-        N7["🔧 node7\nHazırlanıyor\n10.10.0.7"]
         NM["👁️ nodeMonitor\n10.10.0.99"]
 
-        N1 <--> N2 & N3 & N4 & N5 & N6 & N7 & NM
+        N1 <--> N2 & N3 & N4 & N5 & N6 & NM
         N2 <--> N3 & N4 & N5 & N6
     end
 ```
@@ -967,7 +965,6 @@ flowchart TB
 | R4 | **Zap Panel Süre Aşımı** | Zap panel 90 günde bir giriş gerektirir; girilmezse erişim kilitlenir | Takvim hatırlatıcısı (sonraki: ~2026-12-10) | — |
 | R5 | **MinIO Tek Node** | node1 MinIO çöküşünde medya erişilemez | node2 günlük mc mirror | MinIO dağıtık mod (3+ node) veya object storage replication |
 | R6 | **Redis Replica Async Lag** | Failover anında son birkaç yazım kaybı olabilir | Async replica (AOF+RDB node1) | Sync replica + WAIT komutu (latency tradeoff) |
-| R7 | **node7 Rolü Belirsiz** | Sunucu temin edildi, 1.9 GB RAM kısıtlı | YABS benchmark alındı; hazır bekliyor | Rol kararı: AI Proxy #3 veya LiveKit #3 (hafif) |
 
 ---
 

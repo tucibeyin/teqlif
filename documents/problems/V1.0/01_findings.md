@@ -5732,7 +5732,7 @@ for node in nodes:
         svc = RoomService(session, url, ...)
         res = await svc.list_rooms(...)
 ```
-1. Fonksiyonlar, kümedeki tüm medya node'larını (`node3`, `node4`, `node7` vb.) tek tek sıralı bir `for node in nodes:` döngüsüyle sorgular.
+1. Fonksiyonlar, kümedeki tüm medya node'larını (`node3`, `node4` vb.) tek tek sıralı bir `for node in nodes:` döngüsüyle sorgular.
 2. Her node için ayrı bir HTTP oturumu açılır ve 4.0 saniye beklenir.
 3. Eğer 1 veya 2 node ağ kesintisi, kernel panic veya yüksek yük nedeniyle yanıt veremezse, döngü 8–16 saniye boyunca kilitlenir.
 4. `lk_broadcast_delete` fonksiyonunda ise hiçbir explicit timeout tanımlanmamıştır; gRPC/HTTP varsayılan 30 saniyelik timeout devreye girer. Tek bir yanıt vermeyen sunucu yüzünden oda silme işlemi 60 saniyeden fazla sürer.

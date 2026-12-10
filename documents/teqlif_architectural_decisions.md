@@ -2489,56 +2489,6 @@ Düzeltme: Timer 08:30 UTC → 02:00 UTC (ML eğitimleri bitmeden önce, trafik 
 
 ---
 
-## §36 — Bootstrap Güvenlik: fail2ban → CrowdSec Migrasyonu
-
-**Tarih:** Ekim 2026
-
-### Problem
-
-Bootstrap scriptleri (`_common.sh`, `bootstrap_node{1-6}.sh`, `bootstrap_streaming_generic.sh`) `fail2ban` kuruyordu; ancak tüm canlı node'larda fail2ban değil CrowdSec çalışıyor. Belgeli mimari ile gerçek kurulum arasında uyumsuzluk vardı.
-
-Ek sorun: `deploy/scale/V2.1/node2/resources/stalwart/setup.sh` fail2ban'a özgü jail.d ve filter.d konfigürasyon bloğu içeriyordu — fail2ban kurulu olmayan node'larda bu blok başarısız olur veya sessizce boşa gider.
-
-### Karar
-
-Tüm bootstrap scriptlerinde fail2ban tamamen kaldırıldı, CrowdSec ile değiştirildi.
-
-**Tercih sebebi:** fail2ban kural bazlı bir pattern eşleştiricidir; CrowdSec merkezi crowdsourced threat intel + consensus engine kullanır ve yeni exploit türlerine otomatik adapte olur. Birlikte çalıştırmak duplikasyon ve potansiyel iptables kural çakışması yaratır — tek araç yeterlidir.
-
-### Yapılan Değişiklikler
-
-**`_common.sh`:**
-- `apt-get install` satırından `fail2ban` kaldırıldı
-- `setup_fail2ban()` → `setup_crowdsec()` ile değiştirildi
-  - CrowdSec packagecloud APT deposu eklendi
-  - `crowdsec` + `crowdsec-firewall-bouncer` kuruldu (nftables/iptables backend)
-  - Collections: `crowdsecurity/linux`, `crowdsecurity/sshd`, `crowdsecurity/nginx`, `crowdsecurity/base-http-scenarios`, `crowdsecurity/http-cve`
-  - `systemctl enable --now crowdsec crowdsec-firewall-bouncer`
-
-**`bootstrap_node{1-6}.sh` + `bootstrap_streaming_generic.sh` (7 dosya):**
-- `setup_fail2ban` → `setup_crowdsec` çağrısına geçildi
-
-**`stalwart/setup.sh`:**
-- fail2ban Stalwart jail.d/filter.d bloğu (≈36 satır) kaldırıldı
-- Brute-force koruması: CrowdSec `crowdsecurity/sshd + linux` collection'ları + Stalwart yerleşik rate-limiter (`rate-limiter.toml`)
-
-### Kural
-
-- Bootstrap scriptlerine fail2ban eklenmez; IPS olarak yalnızca CrowdSec kullanılır
-- Uygulama seviyesi brute-force koruması uygulamanın kendi rate-limiter'ı ile sağlanır (Stalwart, nginx limit_req)
-- CrowdSec collection güncellemesi: `cscli collections upgrade --all` (cron/manuel)
-
-### Etkilenen Dosyalar
-
-| Dosya | Değişiklik |
-|-------|-----------|
-| `deploy/scale/V2.1/scripts/_common.sh` | `fail2ban` kaldırıldı, `setup_crowdsec()` eklendi |
-| `deploy/scale/V2.1/scripts/bootstrap_node{1-6}.sh` | `setup_crowdsec` çağrısına geçildi |
-| `deploy/scale/V2.1/scripts/bootstrap_streaming_generic.sh` | `setup_crowdsec` çağrısına geçildi |
-| `deploy/scale/V2.1/node2/resources/stalwart/setup.sh` | fail2ban bloğu kaldırıldı |
-
----
-
 ## §37 — Forensic Bulgular: Cüzdan Atomik Transfer, Açık Artırma Downgrade, LiveKit HAProxy, PgBouncer IaC
 
 **Tarih:** Ekim 2026

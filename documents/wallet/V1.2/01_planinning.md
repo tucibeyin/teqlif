@@ -612,7 +612,6 @@ ssh node1 "cd /var/www/teqlif.com/backend && \
 | Servis restart: `sudo teqlif-restart` | feedback_restart_command |
 | Flutter build kullanıcı yapar | feedback_flutter_build |
 | `psql`/`pg_dump` TCP: `-h 127.0.0.1` | feedback_psql_peer_auth |
-| fail2ban yasak — CrowdSec | feedback_crowdsec_not_fail2ban |
 | Tokenlar/sırlar `.env` dosyalarından | Kod içinde hardcode yasak |
 | Alembic: multi-statement, CONCURRENTLY yasak | feedback_alembic |
 

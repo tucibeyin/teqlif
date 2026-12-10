@@ -105,7 +105,7 @@ done
 # NOT: 587 (STARTTLS) açılmıyor — iOS STARTTLS portuna SSL bağlantısı deneyince scan-ban tetikler
 echo "[OK] UFW kuralları eklendi: 25, 443, 465, 993"
 
-# ── 9. CrowdSec (fail2ban kaldırıldı — _common.sh setup_crowdsec kurulumu yeterli) ──
+# ── 9. CrowdSec (_common.sh setup_crowdsec kurulumu yeterli) ──
 # Stalwart brute-force koruması CrowdSec crowdsecurity/sshd + linux collection'ları ile sağlanır.
 # SMTP/IMAP için Stalwart'ın kendi rate-limit ve ban mekanizması (rate-limiter.toml) kullanılır.
 echo "[OK] Brute-force koruması: CrowdSec (bootstrap sırasında kuruldu)"

@@ -366,7 +366,6 @@ PersistentKeepalive = 25
 * **Doğrulama:** `ssh node2 "ping -c2 10.10.0.101"` ve `ssh nodeMonitor "curl -sf http://10.10.0.101:9100/metrics | head -1"` ✔; `ssh node1 "nc -zw2 10.10.0.101 8000"` başarısız (erişim yok) ✔.
 
 ##### ✅ Çözüm Damgası
-- **Mac peer (10.10.0.7) politikası:** `wg0.conf.template`'deki Mac peer kasıtlıdır — admin SSH erişimi için tutulur (UFW 8000/9100/19100'ü zaten engeller, yalnız 22/tcp açık). Politika istisna olarak kayıt altında.
 - `2026-11-11` · commit `351c35fb` + `c5cb95a2` — `wg_mesh_apply.sh`'e node101 eklendi (`apply_wg_node101()`, partial mesh) ✓; `secrets.env.template`'e `node101_pubkey`+`nodemonitor_pubkey` eklendi ✓; `ufw_node101()` kaynak kısıtlaması: port 8000 yalnız `10.10.0.2`, port 9100 yalnız `10.10.0.99`, gossip 19100 her iki peer ✓; `IPV6=no` ✓; SSH `01-teqlif-hardening.conf` first-match düzeltmesi — `sshd -T`: `passwordauthentication no` ✓. **Doğrulama:** `node2 → node101:8000`: OK ✓; `nodeMonitor → node101:9100/metrics`: `# HELP go_gc_duration_seconds…` ✓; `node1 → node101:8000`: ULAŞAMADI (blast-radius koruması) ✓.
 
 ---
