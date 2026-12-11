@@ -12,8 +12,8 @@
     <mark_cache_size>5368709120</mark_cache_size>
     <uncompressed_cache_size>8589934592</uncompressed_cache_size>
 
-    <!-- NVMe RAID 0: agresif background merge (HDD node2'de 4'tü) -->
-    <background_pool_size>8</background_pool_size>
+    <!-- NVMe RAID 0: 4 core / 8 thread — foreground sorgu için headroom bırak -->
+    <background_pool_size>4</background_pool_size>
     <background_merges_mutations_concurrency_ratio>2</background_merges_mutations_concurrency_ratio>
 
     <merge_tree>

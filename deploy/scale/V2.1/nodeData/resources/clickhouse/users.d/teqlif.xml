@@ -3,7 +3,7 @@
          This file defines query profiles only. -->
     <profiles>
         <default>
-            <max_memory_usage>4294967296</max_memory_usage>
+            <max_memory_usage>8589934592</max_memory_usage>
             <max_threads>8</max_threads>
             <max_execution_time>60</max_execution_time>
             <log_queries>1</log_queries>
