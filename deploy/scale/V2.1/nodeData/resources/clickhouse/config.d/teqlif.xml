@@ -13,6 +13,7 @@
     <uncompressed_cache_size>8589934592</uncompressed_cache_size>
 
     <!-- NVMe RAID 0: 4 core / 8 thread — foreground sorgu için headroom bırak -->
+    <!-- pool(4) × ratio(2) = 8 slot kapasitesi -->
     <background_pool_size>4</background_pool_size>
     <background_merges_mutations_concurrency_ratio>2</background_merges_mutations_concurrency_ratio>
 
@@ -20,8 +21,9 @@
         <!-- NVMe: küçük part eşiğini düşür, daha hızlı merge -->
         <min_bytes_for_wide_part>10485760</min_bytes_for_wide_part>
         <min_rows_for_wide_part>512000</min_rows_for_wide_part>
-        <number_of_free_entries_in_pool_to_execute_mutation>7</number_of_free_entries_in_pool_to_execute_mutation>
-        <number_of_free_entries_in_pool_to_execute_optimize_entire_partition>14</number_of_free_entries_in_pool_to_execute_optimize_entire_partition>
+        <!-- pool kapasitesi 8 → her iki değer < 8 olmalı -->
+        <number_of_free_entries_in_pool_to_execute_mutation>4</number_of_free_entries_in_pool_to_execute_mutation>
+        <number_of_free_entries_in_pool_to_execute_optimize_entire_partition>7</number_of_free_entries_in_pool_to_execute_optimize_entire_partition>
     </merge_tree>
 
     <!-- tracking + node1 + node2 backup eş zamanlı bağlantılar -->
