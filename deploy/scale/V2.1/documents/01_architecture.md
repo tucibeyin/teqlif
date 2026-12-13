@@ -814,36 +814,37 @@ AOF+RDB hybrid              save "" (no persistence)
 
 **Senaryo: node1 tamamen erişilemez, node2'de pg_receivewal güncel**
 
+> **Önerilen yol:** Aşağıdaki adımları elle çalıştırmak yerine `runbook.sh` kullanın (bkz. §9.5) —
+> kurtarma modunu (PITR / DUMP) otomatik seçer, her adımı doğrular ve loglara yazar.
+
+**Mod A — PITR (pg_basebackup + WAL replay, RPO ~1 dk) — TERCİH EDİLEN:**
+
 ```bash
-# 1. node2'de WAL stream durumunu doğrula
+# Ön koşul: haftalık pg_basebackup güncel + pg_receivewal aktif WAL segmentleri var
+# PITR, fiziksel base backup üzerine WAL replay yapar.
+# pg_dump (mantıksal yedek) üzerine WAL uygulanamaz — farklı formatlar.
+
 ssh node2
-ls -lth /project/teqlif/backups/pg_wal/ | head -5
-# Son .partial segment < 2 dk önce olmalı
-
-# 2. pg_receivewal durdur (WAL dizini açık kalmasın)
 sudo systemctl stop teqlif-pg-receivewal
-
-# 3. Son pg_dump'tan restore et
-DUMP=$(ls /project/teqlif/backups/pg_dump/teqlif_*.dump | tail -1)
-sudo -u postgres pg_restore -h 127.0.0.1 -d postgres -C "${DUMP}"
-
-# 4. WAL segmentlerini uygula (PITR — dump sonrası değişiklikleri geri al)
-# postgresql.conf: restore_command = 'cp /project/teqlif/backups/pg_wal/%f %p'
-# recovery.signal oluştur → pg_ctl start → promote
-sudo -u postgres touch /var/lib/postgresql/17/main/recovery.signal
-sudo systemctl start postgresql
-
-# 5. Cloudflare DNS → node2 IP (135.125.223.43) — Cloudflare panelinden elle
-#    teqlif.com, api.teqlif.com, uploads.teqlif.com A kayıtları
-
-# 6. node2'de FastAPI başlat (runbook.sh — bkz. §9.5)
-
-# 7. node1 kurtarıldıktan sonra geri dönüş:
-#    node2'den pg_dump → node1'e restore → pg_receivewal yeniden başlat
-#    DNS node1'e geri al → node2 FastAPI durdur
+# pg_basebackup → PG_DATA'ya aç, WAL segmentlerini staging'e kopyala
+# restore_command + recovery.signal → PG başlatınca WAL replay otomatik çalışır
+# (Detaylı adımlar runbook.sh §4a'da)
+sudo bash /var/www/teqlif.com/deploy/scale/V2.1/node2/resources/scripts/runbook.sh
 ```
 
-**RTO tahmini:** ~30–60 dk | **RPO:** Son WAL segmenti (< 1 dk, `teqlif-pg-receivewal` aktif)
+**Mod B — DUMP Fallback (pg_restore, RPO ~24 saat) — pg_basebackup yoksa:**
+
+```bash
+# pg_dump mantıksal yedeğini pg_restore ile geri yükler.
+# Bu modda WAL replay YAPILMAZ — son dump'tan bu yana olan değişiklikler kaybolur.
+# runbook.sh pg_basebackup bulamazsa otomatik bu moda düşer.
+
+ssh node2
+sudo bash /var/www/teqlif.com/deploy/scale/V2.1/node2/resources/scripts/runbook.sh
+# → "DUMP" modu seçilir; pg_restore tamamlanınca DNS ve uygulama adımlarına geçilir
+```
+
+**RTO tahmini:** ~30–60 dk | **RPO:** PITR ~1 dk · DUMP ~24 saat
 
 ---
 

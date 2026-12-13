@@ -38,6 +38,44 @@ if [ "$current" -lt "$PROMOTE_THRESHOLD" ]; then
     exit 0
 fi
 
+# ── Split-brain guard: node1 host durumu ─────────────────────────────────────
+# Redis portu kapalı ama node1'in kendisi ayaktaysa (ağ bölünmesi değil, sadece
+# Redis process crash/restart), FastAPI hâlâ node1 Redis'e yazıyor olabilir.
+# Bu durumda otomatik promote split-brain yaratır — insan müdahalesi gerekir.
+if ping -c 3 -W 2 "$MASTER_HOST" >/dev/null 2>&1; then
+    logger -t redis-failover "SPLIT-BRAIN GUARD: node1 (${MASTER_HOST}) ICMP'ye yanıt veriyor ama Redis PING başarısız — otomatik promote YAPILMADI. Manuel müdahale gerekiyor."
+    echo "0" > "$FAIL_FILE"
+
+    python3 - <<'PYEOF'
+import urllib.request, json, os, sys
+token   = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+chat_id = os.environ.get('TELEGRAM_CHAT_ID', '')
+if not token or not chat_id:
+    sys.exit(0)
+text = (
+    '⚠️ <b>Redis Failover — SPLIT-BRAIN GUARD</b>\n'
+    'node1 Redis erişilemez ama node1 host ICMP\'ye yanıt veriyor.\n'
+    'Otomatik promote yapılmadı (split-brain riski).\n\n'
+    '<b>Manuel kontrol:</b>\n'
+    '<code>ssh node1 sudo systemctl status redis</code>\n'
+    '<code>ssh node1 sudo systemctl restart redis</code>\n\n'
+    'Redis tamamen ölüyse: redis_failover.sh içinde MASTER_HOST\'u geçici olarak '
+    'erişilemez bir IP\'ye alarak promote\'u manuel tetikleyin.'
+)
+data = json.dumps({'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML'}).encode()
+req  = urllib.request.Request(
+    f'https://api.telegram.org/bot{token}/sendMessage',
+    data=data, headers={'Content-Type': 'application/json'},
+)
+try:
+    urllib.request.urlopen(req, timeout=10)
+except Exception as e:
+    print(f'Telegram gönderilemedi: {e}', file=sys.stderr)
+PYEOF
+    exit 0
+fi
+# node1 ICMP'ye yanıt vermiyor → host tamamen erişilemez → promote güvenli.
+
 # ── PROMOTE ───────────────────────────────────────────────────────────────────
 logger -t redis-failover "Eşik aşıldı — REPLICAOF NO ONE çalıştırılıyor"
 redis-cli -h 127.0.0.1 -p 6379 \
