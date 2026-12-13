@@ -6,6 +6,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../core/network/api_client.dart';
 import 'storage_service.dart';
+import 'ws_reconnect_policy.dart';
 
 final notifWsServiceProvider = Provider<NotifWsService>((ref) {
   final ws = NotifWsService(ref.watch(apiClientProvider));
@@ -26,6 +27,7 @@ class NotifWsService with WidgetsBindingObserver {
   bool _shouldStay = false;
   bool _connecting = false;
   bool _observerRegistered = false;
+  final _reconnectPolicy = WsReconnectPolicy();
 
   final StreamController<Map<String, dynamic>> messageStream =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -112,6 +114,8 @@ class NotifWsService with WidgetsBindingObserver {
         } catch (_) {}
       });
 
+      messageStream.add({'type': 'connected'});
+      _reconnectPolicy.reset();
       _connecting = false;
       debugPrint('[NOTIF_WS] Bağlandı');
     } catch (_) {
@@ -126,9 +130,11 @@ class NotifWsService with WidgetsBindingObserver {
     if (_shouldStay) _scheduleReconnect();
   }
 
-  void _scheduleReconnect() {
+  void _scheduleReconnect({Duration? delay}) {
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(seconds: 5), () {
+    final d = delay ?? _reconnectPolicy.next();
+    debugPrint('[NOTIF_WS] Yeniden bağlanma: ${d.inMilliseconds}ms (deneme #${_reconnectPolicy.attempts})');
+    _reconnectTimer = Timer(d, () {
       if (_shouldStay && _channel == null) _connect();
     });
   }

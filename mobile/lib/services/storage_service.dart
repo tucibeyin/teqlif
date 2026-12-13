@@ -287,6 +287,14 @@ class StorageService {
         await (await Hive.openBox('searchCache')).clear();
       }
     } catch (_) {}
+    // search_history — SearchHistoryService; kullanıcıya özel arama geçmişi
+    try {
+      if (Hive.isBoxOpen('search_history')) {
+        await Hive.box('search_history').clear();
+      } else {
+        await (await Hive.openBox('search_history')).clear();
+      }
+    } catch (_) {}
   }
 
 

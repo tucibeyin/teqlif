@@ -4159,3 +4159,61 @@ SQLAlchemy varsayılanı `lazy="select"` — ilişkiye erişildiğinde otomatik 
 | `deploy/scale/V2.1/schedule.yaml` | 14 task `node: nodeData` + faz yorum başlıkları |
 | `deploy/scale/V2.1/node2/resources/scripts/cluster_secrets_backup.sh` | nodeData eklendi |
 | `deploy/scale/V2.1/teqlif-agent/configs/nodeData.yaml` | monitor_services: tracking + clickhouse-server |
+
+---
+
+## 61. WsReconnectPolicy + Mobil Cache Kalitesi (commit bbf3a214+)
+
+**Tarih:** 2026-12-13
+
+### Problem
+
+Birden fazla bağımsız sorun tespit edildi:
+
+1. **WS thundering herd:** `WsService._scheduleReconnect` sabit 3s, `NotifWsService._scheduleReconnect` sabit 5s gecikme kullanıyordu. Sunucu bakım/restart durumunda tüm istemciler aynı anda yeniden bağlanmaya çalışır — backend anlık spike yaşar.
+
+2. **DRY ihlali (§10 benzeri):** Her iki WS servisinde özdeş reconnect mantığı bulunuyordu. §10'da `StreamCommerceNotifier<S>` ile çözülen sorunun aynısı.
+
+3. **NotifWS `connected` event eksikliği:** `WsService` bağlantı kurunca `{type: connected}` yayınlıyor, `NotifWsService` yayınlamıyordu. `NotificationsTabViewModel` yeniden bağlantıda stale kalıyordu.
+
+4. **MessagesTabViewModel `connected` event dinlemiyordu:** DM WS yeniden bağlandığında konuşma listesi HTTP yenilemesi tetiklenmiyordu — kullanıcı offline dönemde gelen mesajları göremiyordu (tab değiştirmeden).
+
+5. **search_history logout'ta silinmiyordu:** `StorageService._clearAllLocalBoxes()` yeni `SearchHistoryService` box'ını (`search_history`) bilmiyordu — farklı kullanıcıya önceki kullanıcının arama geçmişi sızıyordu.
+
+6. **Ana feed `cacheExtent` eksikliği:** `CustomScrollView` varsayılan 0px ön-render yapıyor, hızlı scroll'da görsel placeholder takılıyor.
+
+### Karar
+
+**WsReconnectPolicy** sınıfı çıkarıldı (`ws_reconnect_policy.dart`):
+- **Exponential backoff + %25 jitter:** 1→2→4→8→16→30s max
+- Her iki WS servisi bu sınıfı inject ederek kullanır — DRY
+- Jitter: her istemci farklı zamanda bağlanır, sunucu spike'ı önlenir
+- `reset()`: başarılı bağlantıda sayaç sıfırlanır
+- `4008` (rate limited) → caller 15s sabit gecikme geçer; policy devreye girmez
+
+**NotifWsService:** bağlantı kurulunca `{type: connected}` yayınlar.
+
+**MessagesTabViewModel:** `type == 'connected'` → `load(silent: true)`.
+
+**NotificationsTabViewModel:** `type == 'connected'` → `load(silent: true)`.
+
+**StorageService._clearAllLocalBoxes():** `search_history` Hive box eklendi.
+
+**HomeScreen CustomScrollView:** `cacheExtent: 1500` — 1.5 ekran aşağısı ön-render (scroll jank azalır).
+
+### Kural
+
+- WS reconnect gecikmesi için daima `WsReconnectPolicy.next()` kullanılır; sabit `Duration` yazılmaz.
+- Yeni Hive box açan servis, `StorageService._clearAllLocalBoxes()` metoduna da eklenmelidir.
+- `NotifWsService` yeni WS event tipi eklenirse `{type: connected}` gibi dahili olaylar `messageStream`'e eklenmemelidir (`connected` özeldir).
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `mobile/lib/services/ws_reconnect_policy.dart` | **YENİ** — exponential backoff + jitter policy |
+| `mobile/lib/services/ws_service.dart` | `_reconnectPolicy: WsReconnectPolicy` inject; inline backoff kaldırıldı |
+| `mobile/lib/services/notif_ws_service.dart` | `WsReconnectPolicy` + `{type: connected}` emit |
+| `mobile/lib/screens/viewmodels/messages_view_model.dart` | `connected` → `load(silent:true)` (MessagesTab + NotificationsTab) |
+| `mobile/lib/services/storage_service.dart` | `_clearAllLocalBoxes`: `search_history` eklendi |
+| `mobile/lib/screens/home_screen.dart` | `cacheExtent: 1500` |

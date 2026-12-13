@@ -131,7 +131,11 @@ class MessagesTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
   FutureOr<ConversationsUiState> build() {
     _fcmSub = PushNotificationService.notificationStream.stream.listen((_) => load(silent: true).ignore());
     _wsSub = ref.read(wsServiceProvider).messageStream.stream.listen((data) {
-      if (data['type'] == 'message') {
+      final type = data['type'] as String?;
+      if (type == 'connected') {
+        // WS yeniden bağlandı: offline süreçte gelen mesajları yakala
+        load(silent: true).ignore();
+      } else if (type == 'message') {
         _updateConversationInMemory(data);
         PushNotificationService.badgeRefreshNeeded.add(null);
       }
@@ -309,7 +313,13 @@ class NotificationsTabViewModel extends AutoDisposeAsyncNotifier<NotificationsUi
     _sub = PushNotificationService.notificationStream.stream.listen((_) => load(silent: true).ignore());
     // Foreground WS bildirimi: optimistic prepend → arka planda tam yenileme
     _notifWsSub = ref.read(notifWsServiceProvider).messageStream.stream.listen((data) {
-      if (data['type'] == 'notification') _prependNotification(data);
+      final type = data['type'] as String?;
+      if (type == 'connected') {
+        // NotifWS yeniden bağlandı: offline süreçte gelen bildirimleri yakala
+        load(silent: true).ignore();
+      } else if (type == 'notification') {
+        _prependNotification(data);
+      }
     });
     ref.onDispose(() {
       _sub?.cancel();

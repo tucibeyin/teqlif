@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_client.dart';
 import 'auth_service.dart' show authServiceProvider, AuthService, RefreshOutcome;
 import 'storage_service.dart';
+import 'ws_reconnect_policy.dart';
 
 final wsServiceProvider = Provider<WsService>((ref) {
   final apiClient = ref.watch(apiClientProvider);
@@ -42,6 +43,7 @@ class WsService with WidgetsBindingObserver {
 
   final Set<String> _seenKeys = {};
   static const int _maxSeenKeys = 200;
+  final _reconnectPolicy = WsReconnectPolicy();
 
   final StreamController<Map<String, dynamic>> messageStream =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -251,6 +253,7 @@ class WsService with WidgetsBindingObserver {
       });
 
       messageStream.add({'type': 'connected'});
+      _reconnectPolicy.reset();
       _connecting = false;
       debugPrint('[WS][${DateTime.now().toIso8601String()}] Bağlandı');
     } catch (_) {
@@ -281,6 +284,7 @@ class WsService with WidgetsBindingObserver {
     final outcome = await _authService.tryRefresh();
     if (outcome == RefreshOutcome.succeeded) {
       debugPrint('[WS][${DateTime.now().toIso8601String()}] Token yenilendi, yeniden bağlanılıyor');
+      _reconnectPolicy.reset(); // taze token: backoff sıfırla
       _scheduleReconnect();
     } else {
       debugPrint('[WS][${DateTime.now().toIso8601String()}] Token yenilenemedi ($outcome), yeniden bağlanılmayacak');
@@ -288,9 +292,11 @@ class WsService with WidgetsBindingObserver {
     }
   }
 
-  void _scheduleReconnect({Duration delay = const Duration(seconds: 3)}) {
+  void _scheduleReconnect({Duration? delay}) {
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(delay, () async {
+    final d = delay ?? _reconnectPolicy.next();
+    debugPrint('[WS][${DateTime.now().toIso8601String()}] Yeniden bağlanma: ${d.inMilliseconds}ms (deneme #${_reconnectPolicy.attempts})');
+    _reconnectTimer = Timer(d, () async {
       if (!_shouldStay || _channel != null) return;
       final results = await Connectivity().checkConnectivity();
       if (results.contains(ConnectivityResult.none)) {

@@ -205,6 +205,8 @@ class HomeScreenState extends ConsumerState<HomeScreen> {
               child: CustomScrollView(
                 controller: _scrollCtrl,
                 physics: const AlwaysScrollableScrollPhysics(),
+                // 1500px ön-render: scroll jank'ını azaltır (Instagram benzeri)
+                cacheExtent: 1500,
                 slivers: [
                   // ══════════════════════════════════════════════════════════
                   // FİLTRE MODU: sadece filtrelenmiş grid
