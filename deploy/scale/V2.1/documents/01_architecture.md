@@ -235,6 +235,18 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - `net.core.somaxconn=65535`
 - CPU governor = `performance` (`cpu-performance-governor.service` — önceki deployment'ta `powersave` olarak bulundu, düzeltildi)
 
+**nginx Güvenlik (ADR §63/§64):**
+- **Cloudflare Authenticated Origin Pulls** — `ssl_verify_client on` + `/etc/ssl/teqlif/cloudflare-origin-pull-ca.crt`: Cloudflare CA ile imzalanmamış isteklere 400 döner. `teqlif.com` + `api.teqlif.com` server bloklarına `include /etc/nginx/cloudflare-origin-pull.conf;` eklendi. `uploads.teqlif.com` (MinIO presigned URL) istisna.
+- **Auth rate limit** — `limit_req zone=auth_limit burst=3 nodelay` (`5r/m`): `/api/auth/(register|verify|login|resend-code|forgot-password|reset-password|refresh|change-password|email-change|phone-verify)` uç noktaları brute-force koruması altında. Genel API (`/api/`) için `api_limit` (50r/s) ayrı.
+- **proxy_set_header mirası** — nginx kuralı: `location` bloğunda `proxy_set_header` varsa parent `server` bloğundaki tüm `proxy_set_header` silinir. `api.teqlif.com` bloğunda her `location` kendi `Host/X-Real-IP/X-Forwarded-For/X-Forwarded-Proto` satırlarını tekrarlar (ADR §64).
+
+**ARQ Worker'lar (ADR §63):**
+- 3 ARQ worker (`teqlif-worker`, `teqlif-worker-critical`, `teqlif-worker-video`) `BindsTo=teqlif.service` içermez; yalnızca `After=teqlif.service`. FastAPI yeniden başlatıldığında aktif job'lar kesilmez.
+
+**node-exporter (ADR §64):**
+- `/etc/systemd/system/node-exporter.service.d/override.conf` — `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'i ekler.
+- `teqlif-smart-collect.timer` (her 15 dk) → `common/scripts/smart_collect.sh` (root, sudo) → `/var/lib/node_exporter/textfile_collector/smartmon.prom` → node-exporter → Prometheus. İzlenen: NVMe SMART passed, available_spare, percentage_used, media_errors, temperature.
+
 ---
 
 ### 4.2 node2 — Backup + Mail
@@ -269,6 +281,10 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - `vm.dirty_ratio=40`
 - THP = `never`
 - Mount: `noatime,nodiratime`
+
+**node-exporter (ADR §64):**
+- `/etc/systemd/system/node-exporter.service.d/override.conf` — `--collector.systemd --collector.systemd.unit-include="stalwart-mail\\.service"` + `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'leri.
+- `teqlif-smart-collect.timer` (her 15 dk) → `common/scripts/smart_collect.sh` → `/var/lib/node_exporter/textfile_collector/smartmon.prom`. İzlenen: HDD SMART passed, reallocated_sector_ct, current_pending_sector, offline_uncorrectable, temperature.
 
 ---
 
@@ -488,6 +504,10 @@ WireGuard mesh (10.10.0.0/24)
 - Servis: `deploy/scale/V2.1/common/systemd/node-exporter.service`
 - Dinlediği adres: WireGuard IP:9100 (dinamik tespit: `ip -4 addr show wg0`)
 - UFW: `allow proto tcp from 10.10.0.0/24 to any port 9100`
+- **node1/node2 override** (`/etc/systemd/system/node-exporter.service.d/override.conf`): `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` — SMART metriklerini `teqlif-smart-collect.timer`'dan okur (ADR §64).
+
+**Alertmanager inhibit_rules (ADR §64):**
+- `source_matchers: [alertname="NodeDown"]` → `target_matchers: [severity="warning"]` — yalnızca node tamamen down olduğunda warning'leri susturur. Önceki `severity="critical"` kaynaklı kural kriz sırasında DiskSpaceLow, HighMemory gibi root-cause warning'leri gizliyordu.
 
 **Uptime Kuma Monitörler (17 adet):**
 
@@ -743,8 +763,9 @@ Script otomatik:
 
 ### 8.2 Güvenlik Katmanları
 
-1. **Cloudflare WAF** — DDoS, bot koruması (API trafiği)
-2. **nginx rate limiting** — IP başına istek sınırı
+1. **Cloudflare WAF** — DDoS, bot koruması, IP reputation (API trafiği)
+   - **Authenticated Origin Pulls (ADR §63)** — `ssl_verify_client on`: node1 nginx, Cloudflare CA ile imzalanmamış TLS client sertifikasına 400 döner. Direkt IP erişimi Cloudflare WAF'ı bypass edemez. `teqlif.com` + `api.teqlif.com`; `uploads.teqlif.com` (MinIO presigned URL) istisna.
+2. **nginx rate limiting** — `api_limit` (50r/s) genel API; `auth_limit` (5r/m, burst=3) login/register/forgot-password/OTP uç noktaları (ADR §64)
 3. **UFW** — port bazlı erişim kontrolü
 4. **WireGuard** — iç servis trafiği şifreli
 5. **SSH** — sadece key-based, root girişi kapalı, şifre sadece yerel ağdan
@@ -1149,9 +1170,11 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 | **Her 2 dk** | `teqlif-redis-failover.timer` | Redis sentinel failover kontrolü | Ağ I/O |
 | **Her 2 dk** | `teqlif-dms.timer` | nodeMonitor dead man's switch kontrol | Ağ I/O |
 | **Her saat :45** | `teqlif-offsite-wal.timer` | WAL segmentleri → node101 (sürekli ofsite WAL akışı) | Ağ yazma |
+| **Her 15 dk** (node1) | `teqlif-smart-collect.timer` | NVMe SMART → textfile_collector → node-exporter → Prometheus (ADR §64) | Disk I/O |
+| **Her 15 dk** (node2) | `teqlif-smart-collect.timer` | HDD SMART → textfile_collector → node-exporter → Prometheus (ADR §64) | Disk I/O |
 | **07:30** (Ayın 1'i) | `teqlif-financial-worm.timer` | Finansal kayıt WORM dondurma | Disk işlem |
 
-**Toplam: 12 backup + 4 periyodik servis** — backup servislerinde `OnFailure=teqlif-backup-failed@%n.service` (Telegram anlık bildirim).
+**Toplam: 12 backup + 6 periyodik servis** — backup servislerinde `OnFailure=teqlif-backup-failed@%n.service` (Telegram anlık bildirim). SMART timer'lar node1/node2'de bağımsız olarak çalışır; node2 backup timer tablosuna ayrı satır olarak eklendi.
 
 **Not — Backup penceresi tasarım ilkeleri:**
 - 03:00–03:50: Ağır PG/Redis/mail yazmaları + nodeData CH WireGuard rsync — node2 HDD sequential write pik penceresi.

@@ -4318,3 +4318,52 @@ Her düzeltme fail-fast + sessiz hata yok prensibine göre yapıldı:
 | `deploy/scale/V2.1/node1/systemd/teqlif-worker-video.service` | `BindsTo=teqlif.service` kaldırıldı |
 | `deploy/scale/V2.1/node1/resources/pgbouncer/pgbouncer.ini` | `listen_addr = 127.0.0.1` → `127.0.0.1,10.10.0.1` |
 | `deploy/scale/V2.1/documents/01_architecture.md` | Redis maxmemory 4GB → 8GB |
+
+---
+
+## ADR §64 — nginx Miras Hataları, SMART Collector, Alertmanager Inhibit Daraltması (2026-12-13)
+
+### Bağlam
+
+Dördüncü mimari inceleme dört alan belirledi: nginx `proxy_set_header` ve `add_header` miras hataları, SMART alert'lerin hiç tetiklenmemesi (collector eksikliği), Alertmanager inhibit_rules'un root-cause warning'leri gizlemesi ve tanımlı ama atanmamış `auth_limit` zone.
+
+### Problem
+
+1. **nginx proxy_set_header mirası**: `api.teqlif.com` server bloğundaki `Host/X-Real-IP/X-Forwarded-For/X-Forwarded-Proto` satırları, `location` bloklarında başka `proxy_set_header` yazıldığı için siliniyordu. FastAPI'ye gerçek IP gitmiyordu.
+2. **nginx add_header mirası**: `teqlif.com`'da `/static/` lokasyonunun `add_header Cache-Control` yazması, server bloğundaki HSTS/nosniff güvenlik header'larını o lokasyon için siliyordu.
+3. **SMART collector eksikliği**: ADR §63'te node1 ve node2 için 9 SMART alert eklendi; ancak her iki node'da da `textfile_collector` flag'i ve `teqlif-smart-collect.timer` yoktu — metrikler hiç üretilmiyordu.
+4. **Alertmanager inhibit_rules gereğinden geniş**: `source_matchers: [severity="critical"]` herhangi bir critical alarm tetiklendiğinde tüm warning'leri susturuyordu. HTTP5xx veya PgReplication critical alarmı çalarken DiskSpaceLow, HighMemory gibi root-cause warning'ler görünmez kalıyordu.
+5. **auth_limit zone atanmamış**: `nginx.conf`'ta `rate=5r/m` tanımlı `auth_limit` zone hiçbir location bloğuna bağlanmamıştı; login/register brute-force koruması işlevsizdi.
+
+### Karar
+
+- nginx `location` bloklarında miras kesilen tüm header'lar her blokta tekrarlandı; `api.teqlif.com` ve teqlif.com etkilenen lokasyonları düzeltildi.
+- `/static/` lokasyonunda güvenlik header'ları (`add_header Cache-Control` yanına) eklendi.
+- `common/scripts/smart_collect.sh` oluşturuldu — NVMe + SATA/HDD destek (iki ayrı döngü; mevcut olmayan disk tipi için döngü boş geçer). node1 ve node2 için `node-exporter-override.conf` ve `teqlif-smart-collect.timer` eklendi.
+- Alertmanager `inhibit_rules` kaynağı `alertname="NodeDown"` ile daraltıldı.
+- `/api/auth/` uç noktalarına `auth_limit` (5r/m, burst=3) atandı; hem `teqlif.com` hem `api.teqlif.com`'a eklendi.
+
+### Kural
+
+- nginx `location` bloğunda herhangi bir `proxy_set_header` yazılırsa parent `server` bloğundaki **tüm** `proxy_set_header` silinir. Yeni location açılırken tüm gerekli header'lar o blokta da tekrarlanır.
+- `add_header` için aynı miras kuralı geçerlidir — parent güvenlik header'larının lokasyonda kaybolmaması için tekrarlanır.
+- Alert kuralları eklenmeden önce ilgili exporter/collector'ın kurulu olup olmadığı kontrol edilir; yoksa aynı commit'te kurulur.
+- Alertmanager `inhibit_rules` kaynağı mümkün olduğunca dar tutulur — `alertname="NodeDown"` tercih edilir, `severity="critical"` değil.
+- `limit_req_zone` tanımlandığında aynı commit'te ilgili location bloğuna atanır.
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `deploy/scale/V2.1/node1/resources/nginx/conf.d/teqlif.conf` | `api.teqlif.com` WS + API lokasyonlarına proxy header tekrarı; `/static/` güvenlik header'ları; auth_limit location blokları |
+| `deploy/scale/V2.1/nodeMonitor/config/teqlif/alertmanager.yml` | inhibit_rules: `severity="critical"` → `alertname="NodeDown"` |
+| `deploy/scale/V2.1/common/scripts/smart_collect.sh` | YENİ — NVMe + SATA/HDD textfile_collector feeder |
+| `deploy/scale/V2.1/node1/systemd/node-exporter-override.conf` | YENİ — `--collector.textfile.directory` |
+| `deploy/scale/V2.1/node1/systemd/teqlif-smart-collect.service` | YENİ |
+| `deploy/scale/V2.1/node1/systemd/teqlif-smart-collect.timer` | YENİ — 15 dakikada bir |
+| `deploy/scale/V2.1/node2/systemd/node-exporter-override.conf` | `--collector.textfile.directory` eklendi |
+| `deploy/scale/V2.1/node2/systemd/teqlif-smart-collect.service` | YENİ |
+| `deploy/scale/V2.1/node2/systemd/teqlif-smart-collect.timer` | YENİ — 15 dakikada bir |
+| `deploy/scale/V2.1/node1/resources/setup_exporters.sh` | SMART kurulum adımları eklendi |
+| `deploy/scale/V2.1/node2/resources/setup_exporters.sh` | SMART kurulum adımları eklendi |
+| `deploy/scale/V2.1/documents/01_architecture.md` | §4.1/§4.2 node-exporter + SMART; §4.7 inhibit_rules; §8.2 CF Origin Pull + auth_limit; §12.2 SMART timer satırları |
