@@ -19,16 +19,14 @@ ExecStart=/usr/bin/restic forget \
     --tag daily-full \
     --keep-daily   7 \
     --keep-weekly  4 \
-    --keep-monthly 6 \
-    --prune
+    --keep-monthly 6
 ExecStart=/usr/bin/restic forget \
     --tag pg_wal \
-    --keep-within 7d \
-    --prune
+    --keep-within 15d
 ExecStart=/usr/bin/restic forget \
     --tag financial-worm \
     --keep-yearly  10 \
-    --keep-monthly 24 \
-    --prune
+    --keep-monthly 24
+ExecStart=/usr/bin/restic prune
 StandardOutput=journal
 StandardError=journal

@@ -17,6 +17,13 @@ LOGFILE=/project/teqlif/logs/offsite_sync.log
 install -d "$(dirname "${LOGFILE}")"
 exec >> "${LOGFILE}" 2>&1
 
+# Restic exclusive lock guard: offsite_sync ve offsite_wal_sync aynı repoyu paylaşır.
+# flock: bu node'da eşzamanlı restic çalışmasını önler (SRP — her script tek restic işi yapar).
+# --retry-lock 30m: node101 prune'un repodaki kilidini beklemeye alır.
+RESTIC_FLOCK=/project/teqlif/backups/.restic-offsite.lock
+exec 200>"${RESTIC_FLOCK}"
+flock -w 1800 200 || { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) offsite_sync: FAIL — restic flock 30 dk içinde alınamadı"; exit 1; }
+
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) offsite_sync: start"
 
 # restic-rest-server credentials kontrolü — eksikse fail (OFFSITE_MODE=disabled ile devre dışı bırakılabilir)
@@ -68,11 +75,13 @@ restic backup \
     /project/teqlif/backups/uptime_kuma \
     /project/teqlif/backups/nodemonitor_config/teqlif-config \
     /project/teqlif/backups/nodemonitor_config/shared-config \
+    /project/teqlif/backups/nodemonitor_config/monitor-config \
     /project/teqlif/backups/nodemonitor_config/grafana \
     /project/teqlif/backups/cluster_secrets \
     --tag daily-full \
     --pack-size 32 \
     --compression max \
+    --retry-lock 30m \
     --exclude "*.tmp" \
     --exclude "*.partial" \
     --exclude ".last_*" \

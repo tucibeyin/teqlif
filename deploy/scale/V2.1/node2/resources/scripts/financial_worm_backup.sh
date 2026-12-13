@@ -20,6 +20,15 @@ PGPORT=5432
 PGUSER=teqlif
 PGDATABASE=teqlif
 
+# Fail-fast: bağlantı hatası boş WORM arşivi üretmemeli (sessiz veri kaybı riski)
+if ! PGPASSWORD="${TEQLIF_DB_PASSWORD}" psql \
+        -h "${PGHOST}" -p "${PGPORT}" -U "${PGUSER}" -d "${PGDATABASE}" \
+        -c "SELECT 1" > /dev/null 2>&1; then
+    echo "$(TS) financial_worm: FAIL — PostgreSQL bağlantısı başarısız (host=${PGHOST})"
+    exit 1
+fi
+echo "$(TS) financial_worm: PostgreSQL bağlantısı doğrulandı"
+
 # 1 yıldan eski satırlar (zaman damgası sütunu her tabloda created_at)
 CUTOFF=$(date -u -d "1 year ago" +%Y-%m-%dT%H:%M:%SZ)
 
@@ -28,11 +37,12 @@ export_table() {
     local dest="${ARCHIVE_DIR}/${table}.jsonl"
 
     # Tablo varlık kontrolü — henüz oluşturulmamış tabloları atlar
+    # Bağlantı garantili olduğundan || true kaldırıldı; hata set -e ile yakalar
     local exists
     exists=$(PGPASSWORD="${TEQLIF_DB_PASSWORD}" psql \
         -h "${PGHOST}" -p "${PGPORT}" -U "${PGUSER}" -d "${PGDATABASE}" \
         -t -A \
-        -c "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='${table}'" 2>/dev/null || true)
+        -c "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='${table}'")
 
     if [[ "${exists}" != "1" ]]; then
         echo "$(TS) financial_worm: ${table} tablosu bulunamadı — boş dosya oluşturuluyor"

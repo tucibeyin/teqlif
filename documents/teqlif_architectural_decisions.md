@@ -4217,3 +4217,51 @@ Birden fazla bağımsız sorun tespit edildi:
 | `mobile/lib/screens/viewmodels/messages_view_model.dart` | `connected` → `load(silent:true)` (MessagesTab + NotificationsTab) |
 | `mobile/lib/services/storage_service.dart` | `_clearAllLocalBoxes`: `search_history` eklendi |
 | `mobile/lib/screens/home_screen.dart` | `cacheExtent: 1500` |
+
+---
+
+## ADR §62 — Backup Güvenilirlik Düzeltmeleri (2026-12-13)
+
+### Problem
+
+Kod incelemesi 7 somut bug/risk ortaya koydu:
+
+1. `pg_wal_cleanup` (06:30) ve `offsite_sync` (06:30) aynı WAL dizinini eşzamanlı okuyup siliyordu → restic `ENOENT` ile çökebilir.
+2. `financial_worm_backup.sh`: psql bağlantı hatası `2>/dev/null || true` ile yutuluyordu → boş JSONL + geçerli SHA-256 + restic snapshot + `job_ok` → sessiz veri kaybı.
+3. `clickhouse_backup.sh` (nodeData): `rsync ... || echo "WARN"` sonrası `echo "rsync → node2 OK"` koşulsuz yazılıyordu → `OnFailure` hiç tetiklenmiyordu.
+4. `offsite_sync.sh` ve `offsite_wal_sync.sh`'ta `--retry-lock` yoktu; eşzamanlı restic çalışmalarına karşı `flock` da yoktu → prune sırasında lock çakışması.
+5. `offsite_sync.sh` yedek listesinde `monitor-config` (Prometheus/Loki/Alertmanager) eksikti.
+6. `redis_backup.sh`: BGSAVE polling döngüsü timeout'ta durumu doğrulamadan `cp` yapıyordu → tamamlanmamış RDB kopyalanabilir.
+7. `offsite-prune.service`: 3 ayrı `--prune` → her biri HDD üzerinde ayrı exclusive lock → toplam lock süresi 3×; ardından gelen `offsite_wal_sync` lock alamıyor.
+8. `pg_wal` restic tag retention: `--keep-within 7d`; `pg_basebackup` 2 haftalık set tutuyor → eski basebackup'a dönmek için WAL yok.
+
+### Karar
+
+Her düzeltme fail-fast + sessiz hata yok prensibine göre yapıldı:
+
+- `pg_wal_cleanup` timer 07:15'e alındı (her iki offsite script biter, WAL dizini sakin).
+- `financial_worm_backup.sh`: Script başına `psql -c "SELECT 1"` fail-fast kontrolü; `|| true` kaldırıldı.
+- `clickhouse_backup.sh` (nodeData): `rsync` sonucu `if/else` ile ayrıldı; başarısızda `exit 1`.
+- `offsite_sync.sh` + `offsite_wal_sync.sh`: Paylaşımlı `flock -w 1800` (`.restic-offsite.lock`) + restic `--retry-lock 30m`.
+- `offsite_sync.sh`: `monitor-config` yolu eklendi.
+- `redis_backup.sh`: Loop sonrası `rdb_bgsave_in_progress=0` ve `rdb_last_bgsave_status=ok` doğrulaması; başarısızda `exit 1`.
+- `offsite-prune.service`: 3×`forget --prune` → 3×`forget` (prune'suz) + 1×`restic prune`; `pg_wal` retention `7d` → `15d`.
+
+### Kural
+
+- Backup scriptlerinde bağlantı veya I/O hatalarını `|| true` ile yutmak yasaktır; fail-fast ile `exit 1` dön.
+- Aynı restic reposuna yazan scriptler: (a) paylaşımlı `flock` ile eşzamanlılığı engelle, (b) `--retry-lock 30m` ile prune kilidini bekle.
+- Yeni backup hedefi eklendiğinde `offsite_sync.sh` yol listesi de güncellenir.
+- `pg_basebackup` retention artırılırsa `offsite-prune.service`'teki `pg_wal --keep-within` senkron tutulur.
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `deploy/scale/V2.1/node2/systemd/teqlif-pg-wal-cleanup.timer` | 06:30 → 07:15 |
+| `deploy/scale/V2.1/node2/resources/scripts/financial_worm_backup.sh` | Fail-fast bağlantı kontrolü; `\|\| true` kaldırıldı |
+| `deploy/scale/V2.1/nodeData/resources/scripts/clickhouse_backup.sh` | rsync `if/else` + `exit 1` |
+| `deploy/scale/V2.1/node2/resources/scripts/offsite_sync.sh` | `flock` + `--retry-lock 30m` + `monitor-config` yolu |
+| `deploy/scale/V2.1/node2/resources/scripts/offsite_wal_sync.sh` | `flock` + `--retry-lock 30m` |
+| `deploy/scale/V2.1/node101/systemd/teqlif-offsite-prune.service` | 3×`--prune` → 1×`prune`; `pg_wal` 7d → 15d |
+| `deploy/scale/V2.1/node2/resources/scripts/redis_backup.sh` | BGSAVE durum doğrulaması + `exit 1` |

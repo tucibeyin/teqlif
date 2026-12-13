@@ -20,6 +20,16 @@ for _i in $(seq 1 12); do
     sleep 5
 done
 
+# Fail-fast: timeout sonrası durumu doğrula — eski/yarım RDB kopyalanmamalı
+_in_prog=$(redis-cli -h 127.0.0.1 -p 6379 -a "${CORE_REDIS_PASS}" --no-auth-warning \
+    INFO persistence 2>/dev/null | grep rdb_bgsave_in_progress | tr -d '[:space:]' | cut -d: -f2)
+_bgsave_status=$(redis-cli -h 127.0.0.1 -p 6379 -a "${CORE_REDIS_PASS}" --no-auth-warning \
+    INFO persistence 2>/dev/null | grep rdb_last_bgsave_status | tr -d '[:space:]' | cut -d: -f2)
+if [[ "${_in_prog}" != "0" ]] || [[ "${_bgsave_status}" != "ok" ]]; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) redis_backup: FAIL — BGSAVE tamamlanmadı (in_prog=${_in_prog} status=${_bgsave_status})"
+    exit 1
+fi
+
 # Replica RDB dosyasını kopyala
 RDB_SRC=$(redis-cli -h 127.0.0.1 -p 6379 -a "${CORE_REDIS_PASS}" --no-auth-warning CONFIG GET dir | tail -1)
 RDB_FILE=$(redis-cli -h 127.0.0.1 -p 6379 -a "${CORE_REDIS_PASS}" --no-auth-warning CONFIG GET dbfilename | tail -1)

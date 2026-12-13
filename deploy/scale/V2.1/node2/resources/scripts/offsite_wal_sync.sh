@@ -11,6 +11,11 @@ LOGFILE=/project/teqlif/logs/offsite_wal_sync.log
 install -d "$(dirname "${LOGFILE}")"
 exec >> "${LOGFILE}" 2>&1
 
+# offsite_sync.sh ile aynı flock — eşzamanlı restic çalışmasını engeller.
+RESTIC_FLOCK=/project/teqlif/backups/.restic-offsite.lock
+exec 200>"${RESTIC_FLOCK}"
+flock -w 1800 200 || { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) offsite_wal_sync: FAIL — restic flock 30 dk içinde alınamadı"; exit 1; }
+
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) offsite_wal_sync: start"
 
 if [[ -z "${RESTIC_REST_USER:-}" ]] || [[ -z "${RESTIC_REST_PASSWORD:-}" ]] || [[ -z "${RESTIC_PASSWORD:-}" ]]; then
@@ -33,6 +38,7 @@ restic backup \
     --tag pg_wal \
     --pack-size 32 \
     --compression max \
+    --retry-lock 30m \
     --exclude '*.partial' \
     --exclude '*.tmp' \
     --exclude '.last_*'
