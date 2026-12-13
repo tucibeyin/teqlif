@@ -28,6 +28,7 @@ class DirectMessage {
   final int? fileSizeBytes;
   final int? durationSecs;
   final bool isRead;
+  final bool isDelivered;
   final DateTime createdAt;
   final bool isPending;
   final bool isFailed;
@@ -47,6 +48,7 @@ class DirectMessage {
     this.fileSizeBytes,
     this.durationSecs,
     this.isRead = false,
+    this.isDelivered = false,
     required this.createdAt,
     this.isPending = false,
     this.isFailed = false,
@@ -67,6 +69,7 @@ class DirectMessage {
     fileSizeBytes: j['file_size_bytes'] as int?,
     durationSecs: j['duration_secs'] as int?,
     isRead: j['is_read'] as bool? ?? false,
+    isDelivered: j['is_delivered'] as bool? ?? false,
     createdAt: DateTime.parse(j['created_at'] as String),
     isPending: j['_pending'] as bool? ?? false,
     isFailed: j['_failed'] as bool? ?? false,
@@ -86,6 +89,7 @@ class DirectMessage {
     if (fileSizeBytes != null) 'file_size_bytes': fileSizeBytes,
     if (durationSecs != null) 'duration_secs': durationSecs,
     'is_read': isRead,
+    'is_delivered': isDelivered,
     'created_at': createdAt.toUtc().toIso8601String(),
     if (isPending) '_pending': true,
     if (isFailed) '_failed': true,
@@ -96,6 +100,7 @@ class DirectMessage {
 
   DirectMessage copyWith({
     bool? isRead,
+    bool? isDelivered,
     bool? isPending,
     bool? isFailed,
     String? errorMessage,
@@ -114,6 +119,7 @@ class DirectMessage {
     durationSecs: durationSecs,
     createdAt: createdAt,
     isRead: isRead ?? this.isRead,
+    isDelivered: isDelivered ?? this.isDelivered,
     isPending: isPending ?? this.isPending,
     isFailed: isFailed ?? this.isFailed,
     errorMessage: errorMessage ?? this.errorMessage,

@@ -105,7 +105,8 @@ class _MainScreenState extends ConsumerState<MainScreen> with WidgetsBindingObse
     final last = _lastTabRefresh[_currentIndex];
     if (last == null || DateTime.now().difference(last) > ttl) {
       if (_currentIndex == 0) _liveListKey.currentState?.refresh(bypassCache: false);
-      if (_currentIndex == 1) _homeKey.currentState?.refresh(bypassCache: false);
+      // Home tab: TTL dolunca sessiz delta kontrolü yap → yeni ilan varsa banner göster
+      if (_currentIndex == 1) _homeKey.currentState?.checkForNew();
       // if (_currentIndex == 2) SearchScreen handles own refresh via view model
       if (_currentIndex == 3) _messagesKey.currentState?.refresh(bypassCache: false);
       if (_currentIndex == 4) _profileKey.currentState?.refresh(bypassCache: false);
@@ -124,7 +125,8 @@ class _MainScreenState extends ConsumerState<MainScreen> with WidgetsBindingObse
         if (stale) {
           // TTL dolmuş: SWR — cache'i anında göster, arka planda API'yi çek
           if (index == 0) _liveListKey.currentState?.refresh(bypassCache: false);
-          if (index == 1) _homeKey.currentState?.refresh(bypassCache: false);
+          // Home tab: sessiz delta kontrolü → yeni ilan varsa banner göster
+          if (index == 1) _homeKey.currentState?.checkForNew();
           // if (index == 2) SearchScreen handles own refresh via view model
           if (index == 3) _messagesKey.currentState?.refresh(bypassCache: false);
           if (index == 4) _profileKey.currentState?.refresh(bypassCache: false);

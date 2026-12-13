@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_colors.dart';
+import '../screens/viewmodels/main_view_model.dart';
 import '../services/notif_ws_service.dart';
 import '../services/push_notification_service.dart';
 
@@ -14,6 +15,9 @@ class InAppNotif {
   final String title;
   final String? body;
   final int? relatedId;
+  final int? streamId;
+  final int? listingId;
+  final String? senderUsername;
 
   const InAppNotif({
     required this.id,
@@ -21,6 +25,9 @@ class InAppNotif {
     required this.title,
     this.body,
     this.relatedId,
+    this.streamId,
+    this.listingId,
+    this.senderUsername,
   });
 
   factory InAppNotif.fromWs(Map<String, dynamic> data) => InAppNotif(
@@ -29,7 +36,19 @@ class InAppNotif {
         title: data['title'] as String? ?? '',
         body: data['body'] as String?,
         relatedId: (data['related_id'] as num?)?.toInt(),
+        streamId: (data['stream_id'] as num?)?.toInt(),
+        listingId: (data['listing_id'] as num?)?.toInt(),
+        senderUsername: data['username'] as String? ?? data['sender_username'] as String?,
       );
+
+  /// WS payload'ını handleNotifNavigation formatına dönüştürür.
+  Map<String, dynamic> toNavPayload() => {
+        'type': notifType,
+        if (streamId != null) 'stream_id': streamId.toString(),
+        if (listingId != null) 'listing_id': listingId.toString(),
+        if (relatedId != null) 'sender_id': relatedId.toString(),
+        if (senderUsername != null) 'sender_username': senderUsername,
+      };
 }
 
 // ── Provider ──────────────────────────────────────────────────────────────────
@@ -130,22 +149,30 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
   }
 }
 
-class _BannerCard extends StatelessWidget {
+class _BannerCard extends ConsumerWidget {
   final InAppNotif notif;
   final VoidCallback onDismiss;
   const _BannerCard({required this.notif, required this.onDismiss});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final surface = AppColors.card(context);
     final border  = AppColors.border(context);
     final primary = AppColors.textPrimary(context);
     final secondary = AppColors.textSecondary(context);
 
+    void onTap() {
+      onDismiss();
+      final payload = notif.toNavPayload();
+      if (payload['type'] != null && (payload['type'] as String).isNotEmpty) {
+        ref.read(mainViewModelProvider.notifier).handleNotifNavigation(payload);
+      }
+    }
+
     return Material(
       color: Colors.transparent,
       child: GestureDetector(
-        onTap: onDismiss,
+        onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(

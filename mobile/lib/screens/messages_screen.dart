@@ -1254,6 +1254,9 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
   Timer? _typingThrottle;       // leading-edge throttle: max 1 event / 3s
   Timer? _typingHideTimer;      // fallback hide (receiver side)
 
+  // "X yeni mesaj" badge — kullanıcı geçmişe scroll etmişken mesaj gelince
+  int _pendingNewMsgCount = 0;
+
   // Send / Mic toggle
   bool _hasText = false;
 
@@ -1313,6 +1316,10 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
       if (_scrollCtrl.position.pixels >= _scrollCtrl.position.maxScrollExtent - 150) {
         ref.read(messageThreadProvider(widget.otherUserId).notifier).loadPreviousPage();
       }
+      // Kullanıcı en alta scroll ettiğinde badge'i temizle
+      if (_scrollCtrl.position.pixels <= 50 && _pendingNewMsgCount > 0) {
+        setState(() => _pendingNewMsgCount = 0);
+      }
     });
     _initScreen();
   }
@@ -1329,6 +1336,8 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
     _listenWs();
     // Ekran açıldığında karşı tarafın mesajlarını okundu işaretle (GET'ten ayrıldı — SRE-62)
     ref.read(messageThreadProvider(widget.otherUserId).notifier).markRead();
+    // Konuşma listesindeki okunmamış sayacını sıfırla
+    ref.read(messagesTabViewModelProvider.notifier).resetConversationUnread(widget.otherUserId);
   }
 
   Future<void> _loadArchive() async {
@@ -1423,6 +1432,7 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
           // Karşı taraftan mesaj gelince ekran açıkken okundu işaretle (SRE-62)
           if (senderId == widget.otherUserId) {
             ref.read(messageThreadProvider(widget.otherUserId).notifier).markRead();
+            ref.read(messagesTabViewModelProvider.notifier).resetConversationUnread(widget.otherUserId);
           }
           if (msgId != null && msgId > 0) {
             setState(() => _freshMsgIds.add(msgId as int));
@@ -1430,7 +1440,12 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
               if (mounted) setState(() => _freshMsgIds.remove(msgId));
             });
           }
-          _scrollToBottom();
+          // Kullanıcı geçmişe scroll etmişse badge göster, aksi hâlde scroll et
+          if (_scrollCtrl.hasClients && _scrollCtrl.offset > 200) {
+            if (senderId != _myUserId) setState(() => _pendingNewMsgCount++);
+          } else {
+            _scrollToBottom();
+          }
         }
       }
     });
@@ -2684,6 +2699,8 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
                                   );
                                   final isRead =
                                       (msg['is_read'] as bool?) ?? false;
+                                  final isDelivered =
+                                      (msg['is_delivered'] as bool?) ?? false;
                                   final isPending =
                                       (msg['_pending'] as bool?) ?? false;
                                   final ct =
@@ -2767,8 +2784,11 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
                                                     child: Icon(
                                                       isPending
                                                           ? Icons.access_time_rounded
-                                                          : (isRead ? Icons.done_all : Icons.done),
-                                                      key: ValueKey(isPending ? 0 : (isRead ? 2 : 1)),
+                                                          : (isRead
+                                                              ? Icons.done_all
+                                                              : (isDelivered ? Icons.done_all : Icons.done)),
+                                                      // key: 0=pending 1=sent 2=delivered 3=read
+                                                      key: ValueKey(isPending ? 0 : (isRead ? 3 : (isDelivered ? 2 : 1))),
                                                       size: 12,
                                                       color: isPending
                                                           ? Colors.white.withValues(alpha: 0.45)
@@ -2824,6 +2844,33 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
                     ),
                   ),
                 ],
+              ),
+            ),
+          if (_pendingNewMsgCount > 0)
+            GestureDetector(
+              onTap: () {
+                setState(() => _pendingNewMsgCount = 0);
+                _scrollToBottom();
+              },
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                color: kPrimary.withValues(alpha: 0.08),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.keyboard_arrow_down, size: 16, color: kPrimary),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$_pendingNewMsgCount yeni mesaj',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: kPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           Builder(builder: (context) {

@@ -62,7 +62,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
     with SingleTickerProviderStateMixin {
   int _currentImg = 0;
   late final PageController _pageCtrl;
-  late final List<String> _images;
+  List<String> _images = [];
   int? _myUserId;
   bool _isMyIdLoading = true;
 
@@ -307,10 +307,66 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
     try {
       final data = await ref.read(listingServiceProvider).getListingById(id);
       if (data != null && mounted) {
+        // Entity cache write-back — feed card'ı da güncel kalır.
+        ref.read(cacheServiceProvider).saveEntity(
+          'listing', id, data,
+          ttl: const Duration(hours: 24),
+        );
+
+        // Galeri: taze image_urls listesini yeniden kur.
+        final imgs = data['image_urls'] as List? ?? [];
+        final newImages = imgs
+            .cast<String>()
+            .map((u) => ref.read(apiClientProvider).imgUrl(u))
+            .toList();
+        if (newImages.isEmpty) {
+          final fallback = data['image_url'] ?? widget.listing['image_url'];
+          if (fallback != null) {
+            newImages.add(ref.read(apiClientProvider).imgUrl(fallback as String));
+          }
+        }
+
+        // Video: URL değiştiyse veya ilk kez geldiyse player'ı yeniden başlat.
+        final newVideoUrl = data['video_url'] as String?;
+        final videoChanged = newVideoUrl != null && newVideoUrl != _videoUrl;
+
         setState(() {
           widget.listing.addAll(data);
           _campaignId = data['campaign_id'] as int? ?? _campaignId;
+          if (newImages.isNotEmpty) {
+            _images = newImages;
+            // Galeri büyüdüğünde/yenilendiğinde index sınır dışı kalmasın.
+            if (_currentImg >= newImages.length) _currentImg = 0;
+          }
+          if (videoChanged) {
+            _videoUrl = newVideoUrl;
+            _videoInitialized = false;
+          }
         });
+
+        // Video controller async init — setState dışında.
+        if (videoChanged && mounted) {
+          _videoCtrl?.dispose();
+          _chewieCtrl?.dispose();
+          _videoCtrl = null;
+          _chewieCtrl = null;
+          final ctrl = VideoPlayerController.networkUrl(
+            Uri.parse(ref.read(apiClientProvider).imgUrl(newVideoUrl!)),
+          );
+          _videoCtrl = ctrl;
+          await ctrl.initialize();
+          if (!mounted || !context.mounted) return;
+          _chewieCtrl = ChewieController(
+            videoPlayerController: ctrl,
+            autoPlay: false,
+            looping: false,
+            allowFullScreen: true,
+            allowMuting: true,
+            showControls: true,
+          );
+          setState(() => _videoInitialized = true);
+        }
+
         // ViewModel'e delege et — toggle uçarken like/count ezme guard ViewModel'de.
         ref.read(listingDetailProvider(id).notifier).initFromData(data);
       }

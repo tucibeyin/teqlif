@@ -144,6 +144,17 @@ class MessageThreadViewModel
               .toList(),
         ));
         await repo.markReadInCache(arg, _myId);
+
+      case 'msg_delivered':
+        final ids = (data['ids'] as List?)?.cast<int>() ?? const <int>[];
+        if (ids.isEmpty) return;
+        final idSet = ids.toSet();
+        state = AsyncValue.data(current.copyWith(
+          messages: current.messages
+              .map((m) => idSet.contains(m.id) ? m.copyWith(isDelivered: true) : m)
+              .toList(),
+        ));
+        await repo.markDeliveredInCache(ids);
     }
   }
 

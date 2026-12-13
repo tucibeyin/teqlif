@@ -18,10 +18,12 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.media_limits import FILE_MAX_BYTES, IMAGE_MAX_BYTES, VIDEO_MAX_BYTES, VOICE_MAX_BYTES
+from app.constants.ws_types import MSG_DELIVERED
+from app.models.message import DirectMessage
 from app.core.defender import MAX_CONCURRENT_SESSIONS, register_ws_session, release_ws_session
 from app.core.exceptions import (  # BadRequestException imported above
     BadRequestException,
@@ -59,6 +61,56 @@ from app.utils.auth import _decode_token_version, decode_token, get_current_user
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/messages", tags=["messages"])
+
+
+# ── Teslim alındısı yardımcıları ─────────────────────────────────────────────
+
+async def _fanout_pending_deliveries(receiver_id: int) -> None:
+    """Alıcı WS'e bağlandığında teslim edilmemiş mesajları işaretler ve gönderene bildirir."""
+    try:
+        async with AsyncSessionLocal() as db:
+            rows = await db.execute(
+                select(DirectMessage.id, DirectMessage.sender_id).where(
+                    DirectMessage.receiver_id == receiver_id,
+                    DirectMessage.is_delivered.is_(False),
+                    DirectMessage.is_hidden.is_(False),
+                ).limit(200)
+            )
+            msgs = rows.fetchall()
+            if not msgs:
+                return
+            ids = [m.id for m in msgs]
+            await db.execute(
+                update(DirectMessage)
+                .where(DirectMessage.id.in_(ids))
+                .values(is_delivered=True)
+            )
+            await db.commit()
+            # Her gönderici için gruplama; tek mesaj yerine toplu ids gönder
+            sender_groups: dict[int, list[int]] = {}
+            for m in msgs:
+                sender_groups.setdefault(m.sender_id, []).append(m.id)
+            for sender_id, msg_ids in sender_groups.items():
+                await broadcast_dm(sender_id, {"type": MSG_DELIVERED, "ids": msg_ids})
+    except Exception as exc:
+        logger.warning("[DM] _fanout_pending_deliveries hata | receiver=%s | %s", receiver_id, exc)
+
+
+async def _deliver_if_online(msg_id: int, receiver_id: int, sender_id: int) -> None:
+    """Gönderim anında alıcı online ise mesajı hemen teslim edildi olarak işaretle."""
+    if not await ws_manager.is_dm_online(receiver_id):
+        return
+    try:
+        async with AsyncSessionLocal() as db:
+            await db.execute(
+                update(DirectMessage)
+                .where(DirectMessage.id == msg_id)
+                .values(is_delivered=True)
+            )
+            await db.commit()
+        await broadcast_dm(sender_id, {"type": MSG_DELIVERED, "ids": [msg_id]})
+    except Exception as exc:
+        logger.warning("[DM] _deliver_if_online hata | msg=%s | %s", msg_id, exc)
 
 
 async def dm_pubsub_listener() -> None:
@@ -137,13 +189,15 @@ async def send_message(
     current_user: User = Depends(get_current_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
-    return await SendDirectMessageCommand(uow).execute(
+    msg = await SendDirectMessageCommand(uow).execute(
         sender_id=current_user.id,
         receiver_id=data.receiver_id,
         content=data.content,
         listing_id=data.listing_id,
         sender_username=current_user.username,
     )
+    fire_and_forget(_deliver_if_online(msg.id, data.receiver_id, current_user.id))
+    return msg
 
 
 _CONTENT_TYPE_LIMITS = {
@@ -197,7 +251,7 @@ async def upload_media_message(
     max_bytes = _CONTENT_TYPE_LIMITS.get(content_type_field, FILE_MAX_BYTES)
     tmp_path, file_size = await _stream_to_tmpfile(file, max_bytes)
     try:
-        return await SendMediaMessageCommand(uow).execute(
+        msg = await SendMediaMessageCommand(uow).execute(
             sender_id=current_user.id,
             receiver_id=receiver_id,
             content_type_field=content_type_field,
@@ -208,6 +262,8 @@ async def upload_media_message(
             duration_secs=duration_secs,
             sender_username=current_user.username,
         )
+        fire_and_forget(_deliver_if_online(msg.id, receiver_id, current_user.id))
+        return msg
     finally:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
@@ -439,6 +495,7 @@ async def messages_ws(websocket: WebSocket):
     ws_manager.connect(websocket, "global")
     await ws_manager.mark_dm_online(user_id)
     logger.info("[DM WS] BAĞLANDI | user_id=%s since_ts=%s", user_id, since_ts)
+    fire_and_forget(_fanout_pending_deliveries(user_id))
 
     if since_ts is not None:
         try:

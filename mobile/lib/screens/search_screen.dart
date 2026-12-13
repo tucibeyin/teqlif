@@ -247,11 +247,81 @@ class SearchScreenState extends ConsumerState<SearchScreen> {
             ),
             // ── İçerik ───────────────────────────────────────────────
             Expanded(
-              child: state.hasQuery ? _buildSearchResults(loc, state) : _buildExplore(loc, state),
+              child: state.hasQuery
+                  ? _buildSearchResults(loc, state)
+                  : Column(
+                      children: [
+                        if (state.searchHistory.isNotEmpty)
+                          _buildSearchHistory(state),
+                        Expanded(child: _buildExplore(loc, state)),
+                      ],
+                    ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSearchHistory(SearchState state) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 2),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Son Aramalar',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+              ),
+              TextButton(
+                onPressed: () =>
+                    ref.read(searchViewModelProvider.notifier).clearHistory(),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  'Tümünü Temizle',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 0),
+            itemCount: state.searchHistory.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final q = state.searchHistory[i];
+              return InputChip(
+                label: Text(q, style: const TextStyle(fontSize: 12)),
+                deleteIcon: const Icon(Icons.close, size: 14),
+                onDeleted: () => ref
+                    .read(searchViewModelProvider.notifier)
+                    .removeHistoryEntry(q),
+                onPressed: () {
+                  _controller.text = q;
+                  ref.read(searchViewModelProvider.notifier).onQueryChanged(q);
+                  ref.read(searchViewModelProvider.notifier).search(q);
+                },
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+              );
+            },
+          ),
+        ),
+        const Divider(height: 8, thickness: 0.5),
+      ],
     );
   }
 

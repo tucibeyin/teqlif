@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../repositories/message_repository.dart';
 import '../../services/cache_service.dart';
+import '../../services/notif_ws_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/push_notification_service.dart';
 import '../../services/storage_service.dart';
@@ -239,6 +240,22 @@ class MessagesTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
         .forEach((userId) => repo.preWarmThread(userId, myId).ignore());
   }
 
+  /// Thread açılınca konuşma satırındaki okunmamış sayacını sıfırlar.
+  void resetConversationUnread(int otherUserId) {
+    if (!state.hasValue) return;
+    final current = state.value!;
+    final idx = current.conversations.indexWhere((c) => (c['user_id'] as int?) == otherUserId);
+    if (idx < 0) return;
+    final updated = List<dynamic>.from(current.conversations);
+    final conv = Map<String, dynamic>.from(updated[idx] as Map);
+    if ((conv['unread_count'] as int?) == 0) return;
+    conv['unread_count'] = 0;
+    updated[idx] = conv;
+    state = AsyncValue.data(current.copyWith(conversations: updated));
+    final key = StorageService.cacheMessages;
+    if (key != null) _cache.saveData(key, updated, ttl: _kConvCacheTtl).ignore();
+  }
+
   Future<bool> deleteConversation(int otherId) async {
     final ok = await ref.read(notificationServiceProvider).deleteConversation(otherId);
     if (ok && state.hasValue) {
@@ -284,11 +301,20 @@ class NotificationsTabViewModel extends AutoDisposeAsyncNotifier<NotificationsUi
   CacheService get _cache => ref.read(cacheServiceProvider);
 
   StreamSubscription<Map<String, dynamic>>? _sub;
+  StreamSubscription<Map<String, dynamic>>? _notifWsSub;
 
   @override
   FutureOr<NotificationsUiState> build() {
+    // FCM / tap tabanlı yenileme (arka planda gelinen push)
     _sub = PushNotificationService.notificationStream.stream.listen((_) => load(silent: true).ignore());
-    ref.onDispose(() => _sub?.cancel());
+    // Foreground WS bildirimi: optimistic prepend → arka planda tam yenileme
+    _notifWsSub = ref.read(notifWsServiceProvider).messageStream.stream.listen((data) {
+      if (data['type'] == 'notification') _prependNotification(data);
+    });
+    ref.onDispose(() {
+      _sub?.cancel();
+      _notifWsSub?.cancel();
+    });
 
     final _notifKey = StorageService.cacheNotifications;
     final result = _notifKey != null ? _cache.getWithStaleness(_notifKey) : null;
@@ -323,6 +349,30 @@ class NotificationsTabViewModel extends AutoDisposeAsyncNotifier<NotificationsUi
         loading: false,
       ));
     }
+  }
+
+  /// WS bildirim gelince listeye anında ekle; arka planda tam yenileme de yap.
+  void _prependNotification(Map<String, dynamic> data) {
+    if (!state.hasValue) return;
+    final current = state.value!;
+    final notif = <String, dynamic>{
+      'id': data['id'],
+      'type': data['notif_type'] ?? '',
+      'title': data['title'] ?? '',
+      'body': data['body'],
+      'related_id': data['related_id'],
+      'is_read': false,
+      'created_at': data['created_at'] ?? DateTime.now().toIso8601String(),
+    };
+    // Duplicate guard: aynı id zaten listede varsa ekleme.
+    if (notif['id'] != null &&
+        current.notifications.any((n) => (n as Map)['id'] == notif['id'])) return;
+    final updated = [notif, ...current.notifications];
+    state = AsyncValue.data(current.copyWith(notifications: updated));
+    final key = StorageService.cacheNotifications;
+    if (key != null) _cache.saveData(key, updated, ttl: const Duration(hours: 1)).ignore();
+    // Arka planda tam yenileme: sırayı ve okunmuş durumları doğru al.
+    load(silent: true).ignore();
   }
 
   void markAsRead(int index) {

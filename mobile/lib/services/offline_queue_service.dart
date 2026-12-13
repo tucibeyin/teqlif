@@ -30,7 +30,7 @@ class OfflineQueueService {
       'receiver_id': receiverId,
       'content': content,
       'queued_at': DateTime.now().millisecondsSinceEpoch,
-      'listing_id': ?listingId,
+      'listing_id': listingId,
     };
     await _box?.put(localId, jsonEncode(data));
     debugPrint('[OfflineQueue] enqueue: localId=$localId receiver=$receiverId');

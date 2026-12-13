@@ -80,6 +80,10 @@ class MessageRepository {
   Future<void> markReadInCache(int otherUserId, int myUserId) =>
       _db.markReadByThread(otherUserId, myUserId);
 
+  /// Verilen id'lerdeki mesajları teslim edildi olarak işaretler (MSG_DELIVERED WS olayı).
+  Future<void> markDeliveredInCache(List<int> ids) =>
+      _db.markDeliveredByIds(ids);
+
   // ── Mutasyonlar ──────────────────────────────────────────────────────────
 
   /// Mesajları okundu işaretle — istemci mesajları ekranda gösterdiğinde çağrılır.

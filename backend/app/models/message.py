@@ -25,6 +25,8 @@ class DirectMessage(Base):
         Index("ix_dm_receiver_is_read", "receiver_id", "is_read"),
         # cleanup_old_media_messages_task: content_type IN (...) AND created_at < cutoff
         Index("ix_dm_content_type_created", "content_type", "created_at"),
+        # _fanout_pending_deliveries: alıcının bağlanmasında teslim edilmemiş mesajlar
+        Index("ix_dm_undelivered", "receiver_id", "is_delivered"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -45,6 +47,7 @@ class DirectMessage(Base):
     file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_delivered: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_shadowbanned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     flag_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)

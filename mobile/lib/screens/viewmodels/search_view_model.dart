@@ -8,6 +8,7 @@ import '../../../models/stream.dart';
 import '../../../repositories/search_repository.dart';
 import '../../../services/analytics_service.dart';
 import '../../../services/api_service.dart';
+import '../../../services/search_history_service.dart';
 import '../../../services/storage_service.dart';
 import '../../../services/stream_service.dart';
 
@@ -43,6 +44,9 @@ class SearchState {
   final bool recentLoadingMore;
   final Set<int> forYouIds;
 
+  // Search history
+  final List<String> searchHistory;
+
   const SearchState({
     this.query = '',
     this.hasQuery = false,
@@ -69,6 +73,7 @@ class SearchState {
     this.recentExhausted = false,
     this.recentLoadingMore = false,
     this.forYouIds = const {},
+    this.searchHistory = const [],
   });
 
   SearchState copyWith({
@@ -97,6 +102,7 @@ class SearchState {
     bool? recentExhausted,
     bool? recentLoadingMore,
     Set<int>? forYouIds,
+    List<String>? searchHistory,
   }) {
     return SearchState(
       query: query ?? this.query,
@@ -124,6 +130,7 @@ class SearchState {
       recentExhausted: recentExhausted ?? this.recentExhausted,
       recentLoadingMore: recentLoadingMore ?? this.recentLoadingMore,
       forYouIds: forYouIds ?? this.forYouIds,
+      searchHistory: searchHistory ?? this.searchHistory,
     );
   }
 }
@@ -153,7 +160,8 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
 
     Future.microtask(() => _loadExplore());
 
-    return SearchState(isLoggedIn: loggedIn, exploreLoading: true);
+    final history = await SearchHistoryService.getHistory();
+    return SearchState(isLoggedIn: loggedIn, exploreLoading: true, searchHistory: history);
   }
 
   // --- Explore Load Methods ---
@@ -590,6 +598,15 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
         isSearching: false,
       ));
 
+      // Başarılı arama → geçmişe ekle
+      await SearchHistoryService.addEntry(query);
+      final latestState = state.value;
+      if (latestState != null) {
+        state = AsyncValue.data(latestState.copyWith(
+          searchHistory: await SearchHistoryService.getHistory(),
+        ));
+      }
+
       ref.read(analyticsServiceProvider).trackSearch(query: query, resultCount: resultCount);
       if (resultCount == 0) {
         ref.read(analyticsServiceProvider).trackEvent('search_no_results', {'query': query});
@@ -608,6 +625,24 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
     final current = state.value;
     if (current != null) {
       state = AsyncValue.data(current.copyWith(showAllUsers: show));
+    }
+  }
+
+  Future<void> removeHistoryEntry(String query) async {
+    await SearchHistoryService.removeEntry(query);
+    final current = state.value;
+    if (current != null) {
+      state = AsyncValue.data(current.copyWith(
+        searchHistory: await SearchHistoryService.getHistory(),
+      ));
+    }
+  }
+
+  Future<void> clearHistory() async {
+    await SearchHistoryService.clearAll();
+    final current = state.value;
+    if (current != null) {
+      state = AsyncValue.data(current.copyWith(searchHistory: const []));
     }
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../repositories/home_repository.dart';
 import '../../../services/analytics_service.dart';
+import '../../../services/notif_ws_service.dart';
 import '../../../models/listing_filter_state.dart';
 
 class HomeState {
@@ -16,6 +17,7 @@ class HomeState {
   final bool hasError;
   final ListingFilterState filter;
   final int? lastMaxId;
+  final int pendingNewCount;
 
   const HomeState({
     this.recentListings = const [],
@@ -28,6 +30,7 @@ class HomeState {
     this.hasError = false,
     this.filter = const ListingFilterState(),
     this.lastMaxId,
+    this.pendingNewCount = 0,
   });
 
   bool get hasFilter => !filter.isEmpty;
@@ -44,6 +47,7 @@ class HomeState {
     bool? hasError,
     ListingFilterState? filter,
     int? lastMaxId,
+    int? pendingNewCount,
   }) {
     return HomeState(
       recentListings:     recentListings     ?? this.recentListings,
@@ -56,18 +60,39 @@ class HomeState {
       hasError:           hasError           ?? this.hasError,
       filter:             filter             ?? this.filter,
       lastMaxId:          lastMaxId          ?? this.lastMaxId,
+      pendingNewCount:    pendingNewCount    ?? this.pendingNewCount,
     );
   }
 }
 
 class HomeViewModel extends AutoDisposeAsyncNotifier<HomeState> {
   HomeRepository get _repo => ref.read(homeRepositoryProvider);
+  StreamSubscription<Map<String, dynamic>>? _notifWsSub;
+
+  static const _kNewListingNotifTypes = {
+    'new_listing', 'search_alert', 'budget_match', 'price_drop_alert',
+  };
 
   @override
   FutureOr<HomeState> build() async {
+    _notifWsSub?.cancel();
+    _notifWsSub = ref.read(notifWsServiceProvider).messageStream.stream.listen(_onNotifWsMessage);
+    ref.onDispose(() => _notifWsSub?.cancel());
+
     await _loadFromCache();
     await _fetchInitial();
     return state.value ?? const HomeState();
+  }
+
+  void _onNotifWsMessage(Map<String, dynamic> data) {
+    if (data['type'] != 'notification') return;
+    final notifType = data['notif_type'] as String? ?? '';
+    if (!_kNewListingNotifTypes.contains(notifType)) return;
+    final current = state.value;
+    if (current == null || current.hasFilter || current.isLoading) return;
+    state = AsyncValue.data(current.copyWith(
+      pendingNewCount: current.pendingNewCount + 1,
+    ));
   }
 
   Future<void> _loadFromCache() async {
@@ -139,6 +164,31 @@ class HomeViewModel extends AutoDisposeAsyncNotifier<HomeState> {
       isLoading:      false,
       hasError:       false,
     ));
+  }
+
+  /// TTL-bazlı arka plan kontrolü: yeni ilan varsa banner göster, inject etme.
+  /// MainScreen'in tab TTL path'i bu metodu kullanır.
+  Future<void> checkForNew() async {
+    final current = state.value;
+    if (current == null || current.hasFilter || current.isLoading ||
+        current.recentListings.isEmpty) return;
+    try {
+      final topId = (current.recentListings.first as Map)['id'] as int;
+      final delta = await _repo.fetchSinceId(topId);
+      if (delta.listings.isEmpty) return;
+      state = AsyncValue.data(current.copyWith(
+        pendingNewCount: current.pendingNewCount + delta.listings.length,
+      ));
+    } catch (_) {}
+  }
+
+  /// Kullanıcı banner'a bastı: yeni ilanları inject et ve banner'ı sıfırla.
+  Future<void> loadPending() async {
+    await refresh(bypassCache: true);
+    final current = state.value;
+    if (current != null) {
+      state = AsyncValue.data(current.copyWith(pendingNewCount: 0));
+    }
   }
 
   Future<void> refresh({bool bypassCache = true}) async {
@@ -225,6 +275,23 @@ class HomeViewModel extends AutoDisposeAsyncNotifier<HomeState> {
       final newList = List<dynamic>.from(current.recentListings)..removeAt(index);
       state = AsyncValue.data(current.copyWith(recentListings: newList));
     }
+  }
+
+  /// WS cache_invalidate sonrası taze entity verisiyle feed kartını günceller.
+  /// id eşleşmiyorsa no-op; birden fazla kart listede varsa hepsini günceller.
+  void patchListing(Map<String, dynamic> data) {
+    final id = data['id'];
+    final current = state.value;
+    if (current == null || id == null) return;
+
+    bool patched = false;
+    final newRecent = current.recentListings.map((e) {
+      if ((e as Map)['id'] == id) { patched = true; return data; }
+      return e;
+    }).toList();
+
+    if (!patched) return;
+    state = AsyncValue.data(current.copyWith(recentListings: newRecent));
   }
 }
 

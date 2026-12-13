@@ -7,6 +7,7 @@ import '../../../services/analytics_service.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/cache_service.dart';
 import '../../../services/deep_link_service.dart';
+import '../../../services/listing_service.dart';
 import '../../../services/notification_service.dart';
 import '../../../services/push_notification_service.dart';
 import '../../../services/storage_service.dart';
@@ -14,6 +15,7 @@ import '../../../services/stream_service.dart';
 import '../../../services/ws_service.dart';
 import '../../../services/notif_ws_service.dart';
 import '../../../services/call_service.dart';
+import 'home_view_model.dart';
 
 enum MainNavigationEvent {
   none,
@@ -141,15 +143,32 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     
     _deepLinkSub = DeepLinkService.uriStream.listen(handleDeepLink);
 
-    // CACHE-23: WS cache_invalidate → Hive entity cache temizleme
+    // CACHE-23: WS cache_invalidate → entity cache temizle + feed kartını taze veriyle güncelle
     _wsCacheInvalidateSub = ref.read(wsServiceProvider).messageStream.stream.listen((data) {
       if (data['type'] == 'cache_invalidate' && data['scope'] == 'listing') {
         final id = data['id'];
-        if (id != null) {
+        if (id is int) {
           ref.read(cacheServiceProvider).clearData('entity_listing_$id');
+          _patchFeedWithFreshListing(id).ignore();
         }
       }
     });
+  }
+
+  /// WS invalidate sonrası API'den taze ilan verisini çekip entity cache'e yazar,
+  /// ardından HomeViewModel state'indeki kart verisini günceller.
+  Future<void> _patchFeedWithFreshListing(int id) async {
+    try {
+      final data = await ref.read(listingServiceProvider).getListingById(id);
+      if (data == null) return;
+      await ref.read(cacheServiceProvider).saveEntity(
+        'listing', id, data,
+        ttl: const Duration(hours: 24),
+      );
+      if (ref.exists(homeViewModelProvider)) {
+        ref.read(homeViewModelProvider.notifier).patchListing(data);
+      }
+    } catch (_) {}
   }
 
   Future<void> _refreshBadges() async {

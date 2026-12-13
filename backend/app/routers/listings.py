@@ -21,11 +21,11 @@ from app.core.exceptions import (
 )
 from app.core.logger import fire_and_forget
 from app.core.rate_limit import limiter
-from app.core.read_cache import cache_get, cache_get_etag, cache_set, etag_normalize
+from app.core.read_cache import cache_get, cache_get_etag, cache_set, etag_normalize, invalidate_cache
 from app.core.task_queue import get_pool
 from app.core.uow import SqlAlchemyUnitOfWork
 from app.core.ws_manager import ws_manager
-from app.database import get_db, get_uow
+from app.database import AsyncSessionLocal, get_db, get_uow
 from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.mass_notification import MassNotificationCampaign
@@ -59,6 +59,37 @@ from app.utils.auth import (
 logger = logging.getLogger(__name__)
 
 _DM_CHANNEL = "dm_broadcast"
+
+# ── Cache Invalidation Fan-out ────────────────────────────────────────────────
+
+
+async def _fanout_listing_invalidate(listing_id: int, owner_id: int) -> None:
+    """
+    İlan güncellendiğinde hem sahibine hem son görüntüleyenlere
+    mobile entity cache invalidation sinyali gönderir.
+
+    listing_impressions'dan son 100 benzersiz görüntüleyeni alır,
+    her birine notif kanalı üzerinden cache_invalidate yayar.
+    Fire-and-forget — ana istek akışını bloklamaz.
+    """
+    payload = {"type": _WS_CACHE_INVALIDATE, "scope": "listing", "id": listing_id}
+    # Önce ilan sahibine gönder
+    await ws_manager.publish(_DM_CHANNEL, f"notif:{owner_id}", payload)
+    # Son görüntüleyenlere fan-out
+    try:
+        async with AsyncSessionLocal() as db:
+            rows = await db.execute(
+                sql_text(
+                    "SELECT DISTINCT user_id FROM listing_impressions "
+                    "WHERE listing_id = :lid AND user_id != :uid LIMIT 100"
+                ),
+                {"lid": listing_id, "uid": owner_id},
+            )
+            for (viewer_id,) in rows.fetchall():
+                await ws_manager.publish(_DM_CHANNEL, f"notif:{viewer_id}", payload)
+    except Exception as exc:
+        logger.warning("[listing_invalidate] fan-out hatası listing_id=%s: %s", listing_id, exc)
+
 
 router = APIRouter(prefix="/api/listings", tags=["listings"])
 
@@ -297,18 +328,10 @@ async def update_listing(
         extra_fields=payload.get("extra_fields"),
         **media_kwargs,
     )
-    # CACHE-23: invalidate mobile entity cache
-    fire_and_forget(
-        ws_manager.publish(
-            _DM_CHANNEL,
-            f"notif:{current_user.id}",
-            {
-                "type": _WS_CACHE_INVALIDATE,
-                "scope": "listing",
-                "id": listing_id,
-            },
-        )
-    )
+    # Redis server-side cache anında temizle — 60s TTL beklemeden taze veri gelsin.
+    fire_and_forget(invalidate_cache(f"listing:{listing_id}"))
+    # CACHE-23: ilan sahibine ve son görüntüleyenlere mobile entity cache invalidation.
+    fire_and_forget(_fanout_listing_invalidate(listing_id, current_user.id))
     return result
 
 
@@ -328,18 +351,8 @@ async def toggle_listing(
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     result = await ToggleListingCommand(uow).execute(listing_id, current_user)
-    # CACHE-23: invalidate mobile entity cache
-    fire_and_forget(
-        ws_manager.publish(
-            _DM_CHANNEL,
-            f"notif:{current_user.id}",
-            {
-                "type": _WS_CACHE_INVALIDATE,
-                "scope": "listing",
-                "id": listing_id,
-            },
-        )
-    )
+    fire_and_forget(invalidate_cache(f"listing:{listing_id}"))
+    fire_and_forget(_fanout_listing_invalidate(listing_id, current_user.id))
     return result
 
 
@@ -350,18 +363,8 @@ async def delete_listing(
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
 ):
     result = await DeleteListingCommand(uow).execute(listing_id=listing_id, user_id=current_user.id, username=current_user.username)
-    # CACHE-23: invalidate mobile entity cache
-    fire_and_forget(
-        ws_manager.publish(
-            _DM_CHANNEL,
-            f"notif:{current_user.id}",
-            {
-                "type": _WS_CACHE_INVALIDATE,
-                "scope": "listing",
-                "id": listing_id,
-            },
-        )
-    )
+    fire_and_forget(invalidate_cache(f"listing:{listing_id}"))
+    fire_and_forget(_fanout_listing_invalidate(listing_id, current_user.id))
     return result
 
 

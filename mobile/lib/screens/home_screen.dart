@@ -45,6 +45,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class HomeScreenState extends ConsumerState<HomeScreen> {
   void refresh({bool bypassCache = true}) => ref.read(homeViewModelProvider.notifier).refresh(bypassCache: bypassCache);
+  void checkForNew() => ref.read(homeViewModelProvider.notifier).checkForNew();
 
   String _fmtPrice(dynamic price) {
     if (price == null) return '';
@@ -169,6 +170,19 @@ class HomeScreenState extends ConsumerState<HomeScreen> {
                   setState(() => _showOnboardingBanner = false);
                 }
               }),
+            ),
+          // ── Yeni ilan banner ─────────────────────────────
+          if (state.pendingNewCount > 0)
+            _NewListingsBanner(
+              count: state.pendingNewCount,
+              onTap: () {
+                ref.read(homeViewModelProvider.notifier).loadPending();
+                _scrollCtrl.animateTo(
+                  0,
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOut,
+                );
+              },
             ),
           // ── Filtre bar ───────────────────────────────────
           TeqFilterBar(
@@ -997,6 +1011,42 @@ class _GridItemState extends ConsumerState<_GridItem> {
       ),
     ),
   );
+}
+
+// ── Yeni ilan banner ─────────────────────────────────────────────────────────
+
+class _NewListingsBanner extends StatelessWidget {
+  final int count;
+  final VoidCallback onTap;
+  const _NewListingsBanner({required this.count, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = count == 1 ? '1 yeni ilan' : '$count yeni ilan';
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        color: const Color(0xFF0EA5E9).withValues(alpha: 0.08),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.arrow_upward_rounded, size: 15, color: Color(0xFF0EA5E9)),
+            const SizedBox(width: 6),
+            Text(
+              '$label — görmek için dokun',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF0EA5E9),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _OnboardingBanner extends ConsumerWidget {

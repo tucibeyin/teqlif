@@ -11,7 +11,7 @@ class DmDatabase {
   static Database? _db;
 
   static const _kDbName    = 'dm_messages.db';
-  static const _kDbVersion = 1;
+  static const _kDbVersion = 2;
 
   static const _kCreateTable = '''
     CREATE TABLE IF NOT EXISTS dm_messages (
@@ -27,6 +27,7 @@ class DmDatabase {
       file_size_bytes INTEGER,
       duration_secs   INTEGER,
       is_read         INTEGER NOT NULL DEFAULT 0,
+      is_delivered    INTEGER NOT NULL DEFAULT 0,
       created_at      TEXT NOT NULL,
       is_pending      INTEGER NOT NULL DEFAULT 0,
       is_failed       INTEGER NOT NULL DEFAULT 0,
@@ -55,9 +56,12 @@ class DmDatabase {
     await db.execute(_kCreateIndex);
   }
 
-  // ignore: unused_element
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // v2'de yeni kolon eklenirse: ALTER TABLE dm_messages ADD COLUMN ...
+    if (oldVersion < 2) {
+      await db.execute(
+        'ALTER TABLE dm_messages ADD COLUMN is_delivered INTEGER NOT NULL DEFAULT 0',
+      );
+    }
   }
 
   Database get _database {
@@ -115,6 +119,16 @@ class DmDatabase {
     );
   }
 
+  /// Verilen id listesindeki gönderilmiş mesajları teslim edildi olarak işaretler.
+  Future<void> markDeliveredByIds(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final placeholders = List.filled(ids.length, '?').join(',');
+    await _database.rawUpdate(
+      'UPDATE dm_messages SET is_delivered = 1 WHERE id IN ($placeholders)',
+      ids,
+    );
+  }
+
   /// thread_id içinde myId'nin gönderdiği mesajları okundu işaretler.
   Future<void> markReadByThread(int threadId, int myId) async {
     await _database.update(
@@ -145,9 +159,10 @@ class DmDatabase {
   /// SQLite boolean'ları int (0/1) olarak saklar; is_pending/is_failed → _pending/_failed.
   Map<String, dynamic> _fromRow(Map<String, dynamic> row) {
     final map = Map<String, dynamic>.from(row);
-    map['is_read']   = (map['is_read']   as int?) == 1;
-    map['_pending']  = (map.remove('is_pending') as int?) == 1;
-    map['_failed']   = (map.remove('is_failed')  as int?) == 1;
+    map['is_read']      = (map['is_read']      as int?) == 1;
+    map['is_delivered'] = (map['is_delivered'] as int?) == 1;
+    map['_pending']     = (map.remove('is_pending') as int?) == 1;
+    map['_failed']      = (map.remove('is_failed')  as int?) == 1;
     if (map['_pending'] == false) map.remove('_pending');
     if (map['_failed']  == false) map.remove('_failed');
     map.remove('thread_id');
@@ -168,6 +183,7 @@ class DmDatabase {
       'file_size_bytes': msg['file_size_bytes'],
       'duration_secs':   msg['duration_secs'],
       'is_read':         (msg['is_read'] == true || msg['is_read'] == 1) ? 1 : 0,
+      'is_delivered':    (msg['is_delivered'] == true || msg['is_delivered'] == 1) ? 1 : 0,
       'created_at':      msg['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
       'is_pending':      (msg['_pending'] == true) ? 1 : 0,
       'is_failed':       (msg['_failed'] == true) ? 1 : 0,

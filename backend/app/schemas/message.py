@@ -17,6 +17,7 @@ class MessageOut(BaseModel):
     file_name: str | None = None
     file_size: int | None = None
     is_read: bool
+    is_delivered: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}
