@@ -42,6 +42,11 @@ receivers:
         parse_mode: Markdown
 
 inhibit_rules:
-  - source_matchers: [severity="critical"]
-    target_matchers: [severity="warning"]
+  # Yalnızca node tamamen down olduğunda warning'leri sustur.
+  # severity="critical" kaynak olursa: HTTP5xx, PgBouncer, Redis gibi critical'lar
+  # tetiklendiğinde DiskSpaceLow, HighMemory gibi root-cause warning'leri gizler.
+  - source_matchers:
+      - alertname="NodeDown"
+    target_matchers:
+      - severity="warning"
     equal: ['node']

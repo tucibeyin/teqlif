@@ -1,0 +1,8 @@
+[Unit]
+Description=NVMe SMART metrikleri → Prometheus textfile_collector (node1)
+After=network.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/bin/bash /var/www/teqlif.com/deploy/scale/V2.1/common/scripts/smart_collect.sh
