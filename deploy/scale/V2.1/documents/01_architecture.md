@@ -182,7 +182,7 @@ Her node'da `teqlif-metrics-agent.service` olarak çalışır (`backend/scripts/
 
 ```
 node1 PostgreSQL ──WAL stream──→ node2 pg_receivewal → /project/teqlif/backups/pg_wal/  [AKTİF ✓ RPO ~1dk]
-                                  slot: node2_receivewal | cleanup: günlük 05:30 UTC (7g retention)
+                                  slot: node2_receivewal | cleanup: günlük 07:15 UTC (pg_archivecleanup, oldest basebackup zinciriyle uyumlu)
 node1 PostgreSQL ──pg_dump─────→ node2 /project/teqlif/backups/pg_dump/        (günlük 03:00 UTC)
 nodeData CH ──────WG:9000──────→ node2 clickhouse_backup.sh → /project/teqlif/backups/clickhouse/ (günlük 03:20 UTC)
 node2 Redis rep. ──BGSAVE──────→ node2 /project/teqlif/backups/redis/          (günlük 03:40 UTC)
@@ -803,7 +803,7 @@ AOF+RDB hybrid              save "" (no persistence)
 **Bileşenler:**
 - **HAProxy** (node3/4 — `haproxy.service` active): `127.0.0.1:6379`'u dinler, `balance first` ile node1'i tercih eder; node1 3 kontrolde başarısız olursa node2'ye geçer. **node1'de HAProxy çalışmaz** — FastAPI/ARQ kendi Redis'ine (`127.0.0.1:6379`) direkt bağlanır.
 - **Redis replica** (node2): `/etc/redis/redis-replica.conf`, `teqlif-redis-replica.service` ile yönetilir
-- **Auto-promote** (node2): `redis-failover.timer` her 10 saniyede çalışır; Redis + ICMP 3 kez başarısız olursa `REPLICAOF NO ONE` → master'a terfi + Telegram bildirimi
+- **Auto-promote** (node2): `redis-failover.timer` her 10 saniyede çalışır; Redis PING 3 kez başarısız olursa split-brain guard devreye girer: node1 ICMP'ye **yanıt vermiyorsa** → `REPLICAOF NO ONE` + iptables DNAT + Telegram; **yanıt veriyorsa** (sadece Redis process crash) → promote yapılmaz, Telegram uyarısı gönderilir (ADR §62)
 - **Geri dönüş**: node1 kurtarıldıktan sonra manuel `REPLICAOF 10.10.0.1 6379` ile yeniden replica yapılır
 
 ---
@@ -1144,8 +1144,8 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 | **06:05** | `teqlif-uptime-kuma-backup.timer` | nodeMonitor Uptime Kuma MariaDB → node2 HDD | Seri yazma |
 | **06:10** | `teqlif-nodemonitor-config-backup.timer` | nodeMonitor config dosyaları → node2 HDD | Seri yazma |
 | **06:20** | `teqlif-cluster-secrets-backup.timer` | Cluster secrets şifreli arşiv → node2 HDD | Seri yazma |
-| **06:30** | `teqlif-offsite-sync.timer` | Tüm backup dizinleri → restic → node101 (ofsite WireGuard) | Ağ yazma |
-| **06:30** | `teqlif-pg-wal-cleanup.timer` | `/project/teqlif/backups/pg_wal/` 7 günden eski WAL segmentleri siler | Disk silme |
+| **06:30** | `teqlif-offsite-sync.timer` | Tüm backup dizinleri → restic (`--retry-lock 30m`, `flock`) → node101 (ofsite WireGuard); `monitor-config` dahil | Ağ yazma |
+| **07:15** | `teqlif-pg-wal-cleanup.timer` | `pg_archivecleanup`: oldest basebackup öncesi WAL segmentleri siler (offsite_sync + offsite_wal bittikten sonra) | Disk silme |
 | **Her 2 dk** | `teqlif-redis-failover.timer` | Redis sentinel failover kontrolü | Ağ I/O |
 | **Her 2 dk** | `teqlif-dms.timer` | nodeMonitor dead man's switch kontrol | Ağ I/O |
 | **Her saat :45** | `teqlif-offsite-wal.timer` | WAL segmentleri → node101 (sürekli ofsite WAL akışı) | Ağ yazma |
@@ -1155,14 +1155,14 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 
 **Not — Backup penceresi tasarım ilkeleri:**
 - 03:00–03:50: Ağır PG/Redis/mail yazmaları + nodeData CH WireGuard rsync — node2 HDD sequential write pik penceresi.
-- 05:30–06:30: nodeMonitor + ofsite backup — ağ bağlantılı ve hafif yerel işlemler.
+- 05:30–07:15: nodeMonitor + ofsite backup — ağ bağlantılı ve hafif yerel işlemler. offsite_sync (06:30) ve offsite_wal (:45) flock ile sıralıdır; pg_wal_cleanup (07:15) her ikisi bittikten sonra çalışır.
 - CH backup (03:20) ile sync_pg_to_clickhouse (01:50): **çakışma yok**.
 - minio backup (05:30) ile compute_trending_listings (04:00): **çakışma yok** — minio artık 05:30'a alındı.
 - node2 HDD kafası iki eşzamanlı yazma isteği alırsa random I/O = hız 10-20 MB/s'ye düşer. Timer'ların sıralı dizilimi HDD'nin sequential write kapasitesini (~150 MB/s) tam kullanır.
 
-**pg_receivewal durumu:** `teqlif-pg-receivewal.service` node2'de **AKTİF**. RPO = ~1 dakika. Replication slot `node2_receivewal` node1'de aktif. WAL segmentleri `/project/teqlif/backups/pg_wal/`'a akar; `teqlif-pg-wal-cleanup.timer` günlük 06:30 UTC'de 7 günden eskilerini siler. node2 HDD etkisi: aktif saatlerde ~0.5–2 MB/s seri yazma (kapasitenin %1–3'ü).
+**pg_receivewal durumu:** `teqlif-pg-receivewal.service` node2'de **AKTİF**. RPO = ~1 dakika. Replication slot `node2_receivewal` node1'de aktif. WAL segmentleri `/project/teqlif/backups/pg_wal/`'a akar; `teqlif-pg-wal-cleanup.timer` günlük **07:15 UTC**'de `pg_archivecleanup` ile oldest basebackup öncesi segmentleri siler. node2 HDD etkisi: aktif saatlerde ~0.5–2 MB/s seri yazma (kapasitenin %1–3'ü).
 
-**offsite sync durumu:** `teqlif-offsite-sync.timer` **AKTİF** — her gün 06:30 UTC. Tüm backup dizinlerini restic üzerinden WireGuard ile node101'e gönderir.
+**offsite sync durumu:** `teqlif-offsite-sync.timer` **AKTİF** — her gün 06:30 UTC. Backup dizinleri (`pg_dump`, `pg_basebackup`, `pg_wal`, `minio`, `clickhouse`, `redis`, `loki`, `stalwart`, `uptime_kuma`, `nodemonitor_config/{teqlif-config,shared-config,monitor-config,grafana}`, `cluster_secrets`) restic `--retry-lock 30m` ile WireGuard üzerinden node101'e gönderilir. `offsite_wal_sync` (:45) ile paylaşımlı `flock` — eşzamanlı restic çalışması önlenir. node101 haftalık prune: `pg_wal` retention **15 gün** (pg_basebackup 2 haftalık zinciri destekler).
 
 ### 12.3 node1 — ARQ Günlük Batch İşler (UTC, schedule.yaml)
 
@@ -1302,14 +1302,15 @@ SAAT    NODE     İŞ / OLAY                          KAYNAK
 05:00   node1    [Paz] cleanup_empty_message_threads PG
 05:10   node1    cleanup_old_media_messages          PG
 05:10   node1    cleanup_hidden_messages             PG
-── Backup penceresi II — nodeMonitor + ofsite (05:30-06:30) ─────────
+── Backup penceresi II — nodeMonitor + ofsite (05:30-07:15) ─────────
 05:30   node2    minio_backup BAŞLAR                 node1 MinIO → node2 HDD (3x retry)
 06:00   node2    loki_backup                         nodeMonitor → node2 rsync
 06:05   node2    uptime_kuma_backup                  nodeMonitor → node2
-06:10   node2    nodemonitor_config_backup           nodeMonitor → node2
+06:10   node2    nodemonitor_config_backup           nodeMonitor → node2 (monitor-config dahil)
 06:20   node2    cluster_secrets_backup              şifreli arşiv → node2 HDD
-06:30   node2    offsite_sync BAŞLAR                 restic → node101 (WireGuard)
-06:30   node2    pg_wal_cleanup                      7g+ WAL sil
+06:30   node2    offsite_sync BAŞLAR                 restic --retry-lock 30m → node101 (flock)
+        node2    offsite_wal (:45) flock bekler      offsite_sync bitince çalışır
+07:15   node2    pg_wal_cleanup                      pg_archivecleanup (oldest basebackup öncesi)
 ──────────────────────────────────────────────────────────────────────
 05:15   node1    [Pzt/Çar/Cum] train_bpr             PG + bellek (çok ağır, ~45 dk)
 05:15   node1    [Paz] cleanup_inactive_search_alerts PG
@@ -1374,8 +1375,8 @@ node3/4 (6 core / 11GB / SSD)
 
 | # | Durum | Önem |
 |---|-------|------|
-| 1 | `teqlif-pg-receivewal.service` node2'de **AKTİF** ✓ | RPO ~1 dakika. Slot: `node2_receivewal`. WAL cleanup günlük 05:30 UTC. |
-| 2 | `teqlif-offsite-sync.timer` **AKTİF** ✓ | Restic → node101 (ofsite). Her gün 06:30 UTC. Tüm backup dizinleri WireGuard üzerinden node101'e gönderilir. |
+| 1 | `teqlif-pg-receivewal.service` node2'de **AKTİF** ✓ | RPO ~1 dakika. Slot: `node2_receivewal`. WAL cleanup günlük **07:15 UTC** (`pg_archivecleanup`). |
+| 2 | `teqlif-offsite-sync.timer` **AKTİF** ✓ | Restic → node101 (ofsite). Her gün 06:30 UTC. `--retry-lock 30m` + `flock`. `monitor-config` dahil. `pg_wal` retention 15 gün. |
 | 3 | minio_backup 05:30 — örtüşme yok | minio_backup (05:30+) sequential write, network-bound; compute_trending_listings (04:00) CH read — aralarında 90 dk boşluk. Kritik çakışmalar (CH backup+sync, mail+analytics) çözüldü. |
 | 4 | Pazar training CPU spike | 06:00–07:00 UTC = 09:00–10:00 TR; Pazar sabahı commute başlamadan biter; Prom p99 izlenir |
 
