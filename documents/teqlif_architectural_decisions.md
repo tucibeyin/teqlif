@@ -4265,3 +4265,56 @@ Her düzeltme fail-fast + sessiz hata yok prensibine göre yapıldı:
 | `deploy/scale/V2.1/node2/resources/scripts/offsite_wal_sync.sh` | `flock` + `--retry-lock 30m` |
 | `deploy/scale/V2.1/node101/systemd/teqlif-offsite-prune.service` | 3×`--prune` → 1×`prune`; `pg_wal` 7d → 15d |
 | `deploy/scale/V2.1/node2/resources/scripts/redis_backup.sh` | BGSAVE durum doğrulaması + `exit 1` |
+
+---
+
+## ADR §63 — İzleme, Güvenlik ve Systemd Güvenilirlik Düzeltmeleri (2026-12-13)
+
+### Bağlam
+
+Üçüncü mimari inceleme dört alan belirledi: Prometheus alert kural hataları, Cloudflare WAF bypass açığı, `BindsTo=` systemd kaskad restart riski ve konfigürasyon tutarsızlıkları (PgBouncer listen_addr, Redis maxmemory).
+
+### Problem
+
+1. **Alert kural hataları (4 adet)**:
+   - `Node101ResticServerDown`: Yalnızca `node_exporter up==0` kontrol ediliyordu; restic-rest-server process crash edilince ölü bölge oluşuyordu.
+   - `PgBouncerPoolExhausted`: `sv_idle_count==0` koşulu düşük trafikte sıfır olabilir — yanlış alarm üretiyordu.
+   - `NVMeAvailableSpare Low`: Alert adında boşluk → promtool parse hatası.
+   - node1 NVMe ve node2 HDD için SMART izlemesi yoktu.
+
+2. **WAF bypass açığı**: node1 nginx'e direkt IP erişimi Cloudflare WAF'ı (rate limit, IP reputation, bot score) devre dışı bırakıyordu.
+
+3. **ARQ worker `BindsTo=teqlif.service`**: FastAPI yeniden başlatıldığında üç ARQ worker da stop/start geçiyor; aktif job'lar kesiliyordu. `BindsTo` yerine `After` yeterli.
+
+4. **PgBouncer `listen_addr`**: `pgbouncer.ini` sadece `127.0.0.1` dinliyordu; `01_architecture.md` ve node2 bağlantısı `10.10.0.1:6432` bekliyordu.
+
+5. **Redis maxmemory dokümantasyon hatası**: `01_architecture.md` `4GB` yazıyordu, gerçek değer `8GB`.
+
+### Karar
+
+- Alert kuralları fail-fast + doğru PromQL metriği prensibine göre düzeltildi.
+- Cloudflare Authenticated Origin Pulls (zone-level mTLS) ile direkt IP erişimi engellendi.
+- ARQ worker servislerinden `BindsTo=` kaldırıldı; `After=` korundu (sıralama korunur, kaskad restart kalmaz).
+- PgBouncer `listen_addr` WireGuard adresini kapsayacak şekilde genişletildi.
+- Mimari dokümantasyon güncellendi (Redis 8GB).
+
+### Kural
+
+- Prometheus alert adlarında boşluk yasaktır; promtool-compatible CamelCase kullanılır.
+- Alert koşulları prod davranışını test eden metrikle yazılır (`cl_waiting_count` → havuz tıkandı; `sv_idle_count==0` → düşük trafikte normal).
+- Yeni disk/node eklendiğinde `smart_health` alert grubuna SMART kuralları eklenir.
+- Cloudflare WAF'ı bypass edebilecek her server bloğuna `cloudflare-origin-pull.conf` include edilir. `uploads.teqlif.com` (MinIO presigned URL) istisna.
+- `BindsTo=` yalnızca bağımlı servis durduğunda bu servisin de durması **zorunlu** olduğunda kullanılır. Çalışmaya devam etmesi gereken worker'larda `After=` yeterlidir.
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `deploy/scale/V2.1/nodeMonitor/config/teqlif/alert_rules.yml` | Node101ResticServerDown OR koşulu; PgBouncerPoolExhausted → `cl_waiting_count`; NVMeAvailableSpareLow (boşluk kaldırıldı); node1 NVMe + node2 HDD SMART alertleri eklendi |
+| `deploy/scale/V2.1/node1/resources/nginx/cloudflare-origin-pull.conf` | YENİ — Cloudflare CA + `ssl_verify_client on` |
+| `deploy/scale/V2.1/node1/resources/nginx/conf.d/teqlif.conf` | `teqlif.com` + `api.teqlif.com` bloklarına `include cloudflare-origin-pull.conf` eklendi |
+| `deploy/scale/V2.1/node1/systemd/teqlif-worker.service` | `BindsTo=teqlif.service` kaldırıldı |
+| `deploy/scale/V2.1/node1/systemd/teqlif-worker-critical.service` | `BindsTo=teqlif.service` kaldırıldı |
+| `deploy/scale/V2.1/node1/systemd/teqlif-worker-video.service` | `BindsTo=teqlif.service` kaldırıldı |
+| `deploy/scale/V2.1/node1/resources/pgbouncer/pgbouncer.ini` | `listen_addr = 127.0.0.1` → `127.0.0.1,10.10.0.1` |
+| `deploy/scale/V2.1/documents/01_architecture.md` | Redis maxmemory 4GB → 8GB |

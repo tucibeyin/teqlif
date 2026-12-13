@@ -1,7 +1,6 @@
 [Unit]
 Description=teqlif ARQ Worker Video
 After=teqlif.service
-BindsTo=teqlif.service
 
 [Service]
 Type=simple

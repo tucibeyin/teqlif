@@ -796,7 +796,7 @@ node3/4 — HAProxy (active):
  ↓                           ↓
 node1: Redis core          node2: Redis replica
 (10.10.0.1:6379)  ─async→ (10.10.0.2:6379)
-4GB maxmemory               replicaof node1
+8GB maxmemory               replicaof node1
 AOF+RDB hybrid              save "" (no persistence)
 ```
 

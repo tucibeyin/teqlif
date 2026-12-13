@@ -61,28 +61,36 @@ groups:
           summary: "node101 SSD kritik (%{{ $value | printf \"%.1f\" }})"
           description: "node101 root disk %{{ $value | printf \"%.1f\" }} dolu — acil müdahale gerekiyor."
 
-      # restic-rest-server down olursa backup alınamaz
+      # restic-rest-server down olursa backup alınamaz.
+      # up==0: node_exporter erişilemez (host down). systemd unit check: host ayakta ama
+      # restic-rest-server.service çökmüş — up==0 tek başına bu durumu yakalamaz (kör nokta).
       - alert: Node101ResticServerDown
-        expr: up{node="node101"} == 0
+        expr: >
+          up{node="node101"} == 0
+          or
+          node_systemd_unit_state{node="node101", name="restic-rest-server.service", state="active"} == 0
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "node101 erişilemiyor — offsite backup durdu"
-          description: "node101 (restic REST server) 5 dakikadır scrape edilemiyor. Backup alınamıyor."
+          summary: "node101 restic-rest-server erişilemez — offsite backup durdu"
+          description: "node101 restic-rest-server.service 5 dakikadır aktif değil (host down veya servis çökmüş). Offsite backup alınamıyor."
 
   # ── SRE-116: Uygulama katmanı alert kuralları ──────────────────────────
   - name: app_health
     interval: 30s
     rules:
+      # pgbouncer_pools_sv_idle_count == 0 yanıltıcı alarm üretir:
+      # server_idle_timeout=600 ile düşük trafikte backend bağlantıları doğal kapanır → sv_idle=0 normal.
+      # Gerçek tıkanma koşulu: istemciler bağlantı bekliyor (cl_waiting > 0).
       - alert: PgBouncerPoolExhausted
-        expr: pgbouncer_pools_sv_idle_count == 0
+        expr: pgbouncer_pools_cl_waiting_count > 0
         for: 2m
         labels:
           severity: critical
         annotations:
-          summary: "PgBouncer havuzu tükendi"
-          description: "PgBouncer {{ $labels.database }}/{{ $labels.user }} havuzunda boş bağlantı yok — yeni sorgular bloke olabilir."
+          summary: "PgBouncer havuz tıkanması: {{ $labels.database }}/{{ $labels.user }}"
+          description: "PgBouncer {{ $labels.database }}/{{ $labels.user }} havuzunda {{ $value }} istemci bağlantı bekliyor — pool tükendi, sorgular bloke."
 
       - alert: RedisMemoryHigh
         # redis_memory_max_bytes=0 sınırsız (unlimited) demek; sıfıra bölmeyi önle
@@ -259,7 +267,7 @@ groups:
           summary: "nodeData NVMe SMART arızası: {{ $labels.disk }}"
           description: "nodeData {{ $labels.disk }} SMART genel durum FAIL — disk arızalanıyor olabilir."
 
-      - alert: NVMeAvailableSpare Low
+      - alert: NVMeAvailableSpareLow
         expr: smartmon_available_spare{node="nodeData"} < 20
         for: 10m
         labels:
@@ -294,6 +302,89 @@ groups:
         annotations:
           summary: "nodeData NVMe ömür tüketimi yüksek: {{ $labels.disk }}"
           description: "nodeData {{ $labels.disk }} ömür tüketimi %{{ $value }} — disk değiştirme planlanmalı."
+
+      # node1 NVMe SMART
+      - alert: Node1NVMeSmartFailed
+        expr: smartmon_smart_passed{node="node1"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "node1 NVMe SMART arızası: {{ $labels.disk }}"
+          description: "node1 {{ $labels.disk }} SMART genel durum FAIL — prod PostgreSQL diski arızalanıyor olabilir."
+
+      - alert: Node1NVMeAvailableSpareLow
+        expr: smartmon_available_spare{node="node1"} < 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node1 NVMe yedek kapasitesi düşük: {{ $labels.disk }}"
+          description: "node1 {{ $labels.disk }} kullanılabilir yedek %{{ $value }} — eşik altına düşme riski."
+
+      - alert: Node1NVMeMediaErrors
+        expr: increase(smartmon_media_errors_total{node="node1"}[1h]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node1 NVMe medya hatası: {{ $labels.disk }}"
+          description: "node1 {{ $labels.disk }} son 1 saatte {{ $value }} yeni medya hatası — disk degradasyonu başlıyor olabilir."
+
+      - alert: Node1NVMePercentageUsedHigh
+        expr: smartmon_percentage_used{node="node1"} > 80
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node1 NVMe ömür tüketimi yüksek: {{ $labels.disk }}"
+          description: "node1 {{ $labels.disk }} ömür tüketimi %{{ $value }} — disk değiştirme planlanmalı."
+
+      # node2 HDD SMART
+      - alert: Node2HDDSmartFailed
+        expr: smartmon_smart_passed{node="node2"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "node2 HDD SMART arızası: {{ $labels.disk }}"
+          description: "node2 {{ $labels.disk }} SMART genel durum FAIL — backup/DR diski arızalanıyor olabilir."
+
+      - alert: Node2HDDReallocatedSectors
+        expr: smartmon_reallocated_sector_ct_raw_value{node="node2"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node2 HDD yeniden tahsis edilmiş sektör: {{ $labels.disk }}"
+          description: "node2 {{ $labels.disk }} {{ $value }} sektör yeniden tahsis edildi — erken arıza belirtisi."
+
+      - alert: Node2HDDPendingSectors
+        expr: smartmon_current_pending_sector_raw_value{node="node2"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node2 HDD bekleyen sektör hatası: {{ $labels.disk }}"
+          description: "node2 {{ $labels.disk }} {{ $value }} sektör okunmayı bekliyor — disk yüzeyi bozulmuş olabilir."
+
+      - alert: Node2HDDUncorrectableErrors
+        expr: smartmon_offline_uncorrectable_raw_value{node="node2"} > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "node2 HDD düzeltilemez hata: {{ $labels.disk }}"
+          description: "node2 {{ $labels.disk }} {{ $value }} düzeltilemez sektör hatası — acil disk değiştirme gerekiyor."
+
+      - alert: Node2HDDTemperatureHigh
+        expr: smartmon_temperature_celsius{node="node2"} > 55
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node2 HDD sıcaklık yüksek: {{ $labels.disk }}"
+          description: "node2 {{ $labels.disk }} sıcaklığı {{ $value }}°C — HDD için yüksek, arıza riski artar."
 
   # ── nodeData: ClickHouse + tracking servis izleme ────────────────────────────
   - name: nodedata_health
