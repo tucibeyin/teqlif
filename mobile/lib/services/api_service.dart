@@ -146,8 +146,13 @@ class ApiService {
       } else if (resp.statusCode == 401) {
         // CACHE-07: 401 — oturum düşmüş; cache+storage temizle ve fırlat.
         // cacheYielded olsa bile yutulmaz: güvenlik kritik.
+        // 5s timeout: flutter_secure_storage eski veri (v9→v11 migration) üzerinde
+        // deleteAll() askıda kalabilir; stream'i sonsuza bloklamasın.
         if (cacheKey != null) await _cache.clearData(cacheKey);
-        await StorageService.clear();
+        await StorageService.clear().timeout(
+          const Duration(seconds: 5),
+          onTimeout: () {},
+        );
         throw const UnauthorizedException();
       } else if (resp.statusCode == 403) {
         // CACHE-07: 403 — ban veya yetki eksikliği; her zaman fırlat.
