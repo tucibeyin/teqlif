@@ -44,7 +44,9 @@ HEADER
   for dev in /dev/nvme[0-9]; do
     [ -c "${dev}" ] || continue
 
-    json=$(smartctl --all --json "${dev}" 2>/dev/null) || continue
+    rc=0; json=$(smartctl --all --json "${dev}" 2>/dev/null) || rc=$?
+    # bit 0 (1) = komut-satırı hatası, bit 1 (2) = aygıt açılamadı — gerçek disk hatası değil
+    (( (rc & 3) != 0 )) && continue
     [ -z "${json}" ] && continue
 
     disk="${dev}"
@@ -70,7 +72,9 @@ HEADER
   for dev in /dev/sd[a-z]; do
     [ -b "${dev}" ] || continue
 
-    json=$(smartctl --all --json "${dev}" 2>/dev/null) || continue
+    rc=0; json=$(smartctl --all --json "${dev}" 2>/dev/null) || rc=$?
+    # bit 0 (1) = komut-satırı hatası, bit 1 (2) = aygıt açılamadı — gerçek disk hatası değil
+    (( (rc & 3) != 0 )) && continue
     [ -z "${json}" ] && continue
 
     disk="${dev}"

@@ -39,7 +39,11 @@ _SERVICES_TO_WATCH = [
     "teqlif-redis-replica.service",
     "teqlif-minio.service",
     "postgresql@17-main.service",
+    "pgbouncer.service",
+    "teqlif-pg-receivewal.service",
     "clickhouse-server.service",
+    "teqlif-tracking.service",
+    "nginx.service",
     "haproxy.service",
     "stalwart-mail.service",
     "restic-rest-server.service",        # node101 — offsite backup hedef

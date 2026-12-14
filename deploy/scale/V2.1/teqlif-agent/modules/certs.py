@@ -23,10 +23,10 @@ from alerter import TelegramAlerter
 
 logger = logging.getLogger("teqlif-agent.certs")
 
-_CERT_WARN_DAYS  = [30, 7]   # bu gün sayılarında uyarı gönder
+_CERT_WARN_DAYS  = [7, 30]   # küçükten büyüğe: ilk eşleşen eşik mesajda görünsün
 _I18N_LANGS      = ["tr", "en", "ar", "ru", "de"]
 _I18N_MAX_AGE_H  = 25        # pack bu saatten eskiyse uyar
-_REDIS_MEM_WARN  = 3.8       # GB — maxmemory=4GB, %95
+_REDIS_MEM_WARN_RATIO = 0.85  # maxmemory'nin %85'ini aşınca uyar
 
 # Sabit servis → port eşlemesi (gossip-agent WireGuard IP'sini dinamik alır)
 _STATIC_PORT_MAP = {
@@ -37,6 +37,8 @@ _STATIC_PORT_MAP = {
     "postgresql": [("127.0.0.1", 5432)],
     "minio":      [("127.0.0.1", 9000)],
     "livekit":    [("127.0.0.1", 7880)],
+    "teqlif-tracking":    [("127.0.0.1", 8300)],  # nodeData — Rust tracking servisi
+    "clickhouse-server":  [("127.0.0.1", 8123)],  # nodeData — ClickHouse HTTP port
     "restic-rest-server": [("10.10.0.101", 8000)],  # node101 WireGuard — append-only offsite
 }
 
@@ -46,6 +48,7 @@ _DOMAINS = [
     "stream3.teqlif.com",
     "stream4.teqlif.com",
     "mail.teqlif.com",
+    "tracking.teqlif.com",
 ]
 
 _COOLDOWN = 6 * 60 * 60   # 6 saatte bir tekrar uyar
@@ -160,13 +163,16 @@ class CertWatcher:
             r    = await aioredis.from_url(self._cfg.redis_url)
             info = await r.info("memory")
             await r.aclose()
-            used_gb = info.get("used_memory", 0) / 1e9
+            used_gb   = info.get("used_memory", 0) / 1e9
+            maxmem    = info.get("maxmemory", 0)
+            warn_gb   = (maxmem * _REDIS_MEM_WARN_RATIO / 1e9) if maxmem else 0
+            maxmem_gb = maxmem / 1e9 if maxmem else 0
             key = "redis:mem"
-            if used_gb > _REDIS_MEM_WARN:
+            if warn_gb and used_gb > warn_gb:
                 await self._fire(
                     key,
                     f"⚠️ <b>Redis bellek</b> — {used_gb:.1f} GB kullanımda "
-                    f"(maxmemory 4 GB)",
+                    f"(maxmemory {maxmem_gb:.0f} GB, eşik %{int(_REDIS_MEM_WARN_RATIO*100)})",
                 )
             else:
                 await self._recover(key, f"✅ <b>Redis bellek</b> — bellek normale döndü ({used_gb:.1f} GB)")

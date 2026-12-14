@@ -4,7 +4,7 @@ Bu dosya, teqlif'teki büyük mimari kararları ve uygulama pattern'lerini tutar
 **Yeni bir ekranı refactor ederken bu dosyaya bak — her karar burada, neden sorusuyla birlikte.**
 
 **Pilot ekran:** `create_listing_screen.dart` (tüm pattern'lar burada uygulandı, referans al)  
-**Son güncelleme:** Aralık 2026 — §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
+**Son güncelleme:** Aralık 2026 — §65 SMART bitmask, nginx 429, certs.py dinamik eşik, healer.py eksik servisler, LiveKit WG webhook; §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
 
 ---
 
@@ -4367,3 +4367,69 @@ Dördüncü mimari inceleme dört alan belirledi: nginx `proxy_set_header` ve `a
 | `deploy/scale/V2.1/node1/resources/setup_exporters.sh` | SMART kurulum adımları eklendi |
 | `deploy/scale/V2.1/node2/resources/setup_exporters.sh` | SMART kurulum adımları eklendi |
 | `deploy/scale/V2.1/documents/01_architecture.md` | §4.1/§4.2 node-exporter + SMART; §4.7 inhibit_rules; §8.2 CF Origin Pull + auth_limit; §12.2 SMART timer satırları |
+
+---
+
+## ADR §65 — SMART Bitmask, nginx 429, certs.py Dinamik Eşik, healer.py Eksik Servisler, LiveKit WireGuard Webhook (2026-12-14)
+
+### Bağlam
+
+Beşinci mimari inceleme beş alan belirledi: `smart_collect.sh` çıkış kodu yanlış yorumu, nginx rate limit yanıt kodu, `teqlif-agent/modules/certs.py` dört hata, `healer.py` eksik servisler ve LiveKit webhook URL'sinin Cloudflare üzerinden geçmesi.
+
+### Problem
+
+1. **`smart_collect.sh` `|| continue` hatası**: `smartctl` çıkış kodu bir bitmask'tır — bit 3 (8) = SMART FAIL, bit 6 (64) = error log var. `|| continue` herhangi bir sıfır-dışı kodda diski atlıyor; tam uyarı üretilmesi gereken kritik durumda metrik yok.
+
+2. **nginx rate limit 503 → 429**: `limit_req_status` ve `limit_conn_status` tanımsız — nginx varsayılan olarak 503 döndürüyor. 503 `Http5xxRateHigh` Prometheus alert'ini yanlış patlatıyor; RFC 6585'e göre doğru kod 429.
+
+3. **`certs.py` dört hata**:
+   - `_REDIS_MEM_WARN = 3.8 GB` sabit kodlu; Redis maxmemory 8GB'a yükseltilmişti (ADR §63) ama eşik güncellenmedi. Alert mesajında hâlâ `"maxmemory 4 GB"` yazıyordu.
+   - `_STATIC_PORT_MAP`'te `teqlif-tracking` (8300) ve `clickhouse-server` (8123) yok; `monitor_services`'e eklenmiş ama port map'te yoktu → hiç izlenmiyordu.
+   - `tracking.teqlif.com` `_DOMAINS` listesinde yoktu → TLS sertifikası izlenmiyordu.
+   - `_CERT_WARN_DAYS = [30, 7]`: ilk eşleşen 30 olduğundan 3 gün kalan sertifika "eşik: 30 gün" mesajı üretiyor; 7-gün eşiğine hiç ulaşılmıyordu.
+
+4. **`healer.py` eksik servisler**: `pgbouncer.service`, `nginx.service`, `teqlif-pg-receivewal.service`, `teqlif-tracking.service` `_SERVICES_TO_WATCH`'ta yoktu; bu servisler failed duruma geçse healer müdahale etmiyordu.
+
+5. **LiveKit webhook Cloudflare üzerinden**: `https://www.teqlif.com/api/webhooks/livekit` public internet + Cloudflare WAF üzerinden geçiyor. Cloudflare Bot Fight Mode veya IP reputation bloğu webhook teslimini kesebilir; ayrıca gereksiz RTT ekliyor.
+
+### Karar
+
+1. **smartctl bitmask**: `|| continue` → `rc=0; ... || rc=$?; (( (rc & 3) != 0 )) && continue`. Bit 0 (komut-satırı hatası) ve bit 1 (aygıt açılamadı) gerçek hata olarak kabul edilir, diğer bit'ler (SMART fail, attribute fail, error log) metriklerin üretilmesini engellemez.
+
+2. **nginx 429**: `nginx.conf` http{} bloğuna `limit_req_status 429;` ve `limit_conn_status 429;` eklendi.
+
+3. **`auth_limit` `/refresh` çıkarıldı**: `/refresh` JWT yenileme CGNAT'ta tüm aktif oturumların aynı anda çağırdığı endpoint — 5r/m'de meşru kullanıcı oturumları düşüyordu. Brute-force riski `register|login|forgot-password` ile sınırlı.
+
+4. **`certs.py` düzeltmeleri**:
+   - `_REDIS_MEM_WARN` sabit kaldırıldı → `_REDIS_MEM_WARN_RATIO = 0.85`; `maxmemory` INFO'dan dinamik okunuyor.
+   - `_STATIC_PORT_MAP`'e `"teqlif-tracking": [("127.0.0.1", 8300)]` ve `"clickhouse-server": [("127.0.0.1", 8123)]` eklendi.
+   - `_DOMAINS`'e `"tracking.teqlif.com"` eklendi.
+   - `_CERT_WARN_DAYS = [7, 30]` — küçükten büyüğe; ilk eşleşen eşik mesajda görünür (3 gün kalan sertifika "eşik: 7 gün" üretir).
+
+5. **`healer.py` eksik servisler**: `pgbouncer.service`, `teqlif-pg-receivewal.service`, `clickhouse-server.service` (zaten vardı), `teqlif-tracking.service`, `nginx.service` eklendi. `LoadState=not-found` mekanizması bu servislerin olmadığı node'larda atlanmasını zaten sağlıyor.
+
+6. **LiveKit webhook WireGuard**: `https://www.teqlif.com/api/webhooks/livekit` → `http://10.10.0.1:8000/api/webhooks/livekit`. node3/node4 → node1 WireGuard üzerinden doğrudan FastAPI'ye (port 8000 WG-only açık). Cloudflare bağımlılığı sıfır, RTT daha düşük.
+
+### Kural
+
+- `smartctl` çıkış kodu her zaman bitmask olarak işlenir; `|| continue` yasaktır, `(( (rc & 3) != 0 ))` kullanılır.
+- nginx `limit_req_zone` ve `limit_conn_zone` tanımlandığında `limit_req_status 429;` ve `limit_conn_status 429;` http{} bloğuna eklenir.
+- Rate limit zone'una dahil edilecek endpointler brute-force riski taşıyan kimlik doğrulama uç noktalarıdır; yüksek sıklıklı ve meşru olan (`/refresh`) listeye alınmaz.
+- `certs.py` eşikleri hiçbir zaman sabit kodlanamaz; her zaman Redis INFO veya node config'den dinamik hesaplanır.
+- `_CERT_WARN_DAYS` listeleri küçükten büyüğe sıralanır — ilk eşleşen en spesifik eşiği verir.
+- Node servis keşfi `LoadState=not-found` mekanizmasına dayanır; healer listesine servis eklemek diğer node'ları etkilemez.
+- Node'lar arası event/webhook trafiği mümkün olduğunca WireGuard mesh üzerinden taşınır (public internet bypass).
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `deploy/scale/V2.1/common/scripts/smart_collect.sh` | `|| continue` → bitmask `(( (rc & 3) != 0 )) && continue` (NVMe + HDD iki loop) |
+| `deploy/scale/V2.1/nodeData/resources/scripts/smart_collect.sh` | Aynı bitmask düzeltmesi |
+| `deploy/scale/V2.1/node1/resources/nginx/nginx.conf` | `limit_req_status 429;` + `limit_conn_status 429;` http{} bloğuna eklendi |
+| `deploy/scale/V2.1/node1/resources/nginx/conf.d/teqlif.conf` | `auth_limit` regex'inden `refresh` çıkarıldı (teqlif.com + api.teqlif.com) |
+| `deploy/scale/V2.1/teqlif-agent/modules/certs.py` | `_CERT_WARN_DAYS [7,30]`; `tracking.teqlif.com` eklendi; `teqlif-tracking`/`clickhouse-server` port map'e eklendi; Redis eşiği dinamik `%85` |
+| `deploy/scale/V2.1/teqlif-agent/modules/healer.py` | `pgbouncer`, `nginx`, `teqlif-pg-receivewal`, `teqlif-tracking` servisleri eklendi |
+| `deploy/scale/V2.1/node3/resources/livekit/livekit.yaml` | webhook URL → `http://10.10.0.1:8000/api/webhooks/livekit` |
+| `deploy/scale/V2.1/node4/resources/livekit/livekit.yaml` | webhook URL → `http://10.10.0.1:8000/api/webhooks/livekit` |
+| `deploy/scale/V2.1/documents/01_architecture.md` | §4.1 nginx 429 + auth_limit; §4.5 LiveKit WG webhook; §5.3 certs.py dinamik eşik; §12.1 healer servisleri |

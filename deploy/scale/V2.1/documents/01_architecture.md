@@ -237,7 +237,8 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 
 **nginx Güvenlik (ADR §63/§64):**
 - **Cloudflare Authenticated Origin Pulls** — `ssl_verify_client on` + `/etc/ssl/teqlif/cloudflare-origin-pull-ca.crt`: Cloudflare CA ile imzalanmamış isteklere 400 döner. `teqlif.com` + `api.teqlif.com` server bloklarına `include /etc/nginx/cloudflare-origin-pull.conf;` eklendi. `uploads.teqlif.com` (MinIO presigned URL) istisna.
-- **Auth rate limit** — `limit_req zone=auth_limit burst=3 nodelay` (`5r/m`): `/api/auth/(register|verify|login|resend-code|forgot-password|reset-password|refresh|change-password|email-change|phone-verify)` uç noktaları brute-force koruması altında. Genel API (`/api/`) için `api_limit` (50r/s) ayrı.
+- **Auth rate limit** — `limit_req zone=auth_limit burst=3 nodelay` (`5r/m`): `/api/auth/(register|verify|login|resend-code|forgot-password|reset-password|change-password|email-change|phone-verify)` uç noktaları brute-force koruması altında. `/refresh` **dahil değil** — JWT yenileme CGNAT'ta tüm aktif oturumların aynı anda çağırdığı endpoint, 5r/m'de meşru kullanıcı oturumları düşer (ADR §65). Genel API (`/api/`) için `api_limit` (50r/s) ayrı.
+- **429 rate limit yanıt kodu** — `limit_req_status 429;` + `limit_conn_status 429;` http{} bloğunda tanımlı. Varsayılan 503 `Http5xxRateHigh` Prometheus alert'ini yanlış patlatıyordu (ADR §65).
 - **proxy_set_header mirası** — nginx kuralı: `location` bloğunda `proxy_set_header` varsa parent `server` bloğundaki tüm `proxy_set_header` silinir. `api.teqlif.com` bloğunda her `location` kendi `Host/X-Real-IP/X-Forwarded-For/X-Forwarded-Proto` satırlarını tekrarlar (ADR §64).
 
 **ARQ Worker'lar (ADR §63):**
@@ -300,6 +301,9 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 | Flutter SDK | livekit_client | v2.5.4 (pubspec: ^2.3.0) |
 | TURN | LiveKit built-in (5349/tcp TLS, 3478/udp) | nginx proxy değil — LiveKit doğrudan dinler |
 | Redis client | → node1:6379 | koordinasyon |
+
+**LiveKit Webhook (ADR §65):**
+- `webhook.urls: [http://10.10.0.1:8000/api/webhooks/livekit]` — WireGuard üzerinden direkt FastAPI. Önceki `https://www.teqlif.com/api/webhooks/livekit` Cloudflare WAF bağımlıydı; Bot Fight Mode/IP reputation LiveKit IP'lerini engelleyebilirdi. port 8000 node1'de WG-only açık.
 
 **Kritik OS ayarları (UDP-yoğun):**
 - `net.core.rmem_max=26214400`
@@ -765,7 +769,7 @@ Script otomatik:
 
 1. **Cloudflare WAF** — DDoS, bot koruması, IP reputation (API trafiği)
    - **Authenticated Origin Pulls (ADR §63)** — `ssl_verify_client on`: node1 nginx, Cloudflare CA ile imzalanmamış TLS client sertifikasına 400 döner. Direkt IP erişimi Cloudflare WAF'ı bypass edemez. `teqlif.com` + `api.teqlif.com`; `uploads.teqlif.com` (MinIO presigned URL) istisna.
-2. **nginx rate limiting** — `api_limit` (50r/s) genel API; `auth_limit` (5r/m, burst=3) login/register/forgot-password/OTP uç noktaları (ADR §64)
+2. **nginx rate limiting** — `api_limit` (50r/s) genel API; `auth_limit` (5r/m, burst=3) login/register/forgot-password/OTP uç noktaları (ADR §64/§65 — `/refresh` dahil değil: CGNAT oturum düşürme riski); 429 yanıt kodu (ADR §65)
 3. **UFW** — port bazlı erişim kontrolü
 4. **WireGuard** — iç servis trafiği şifreli
 5. **SSH** — sadece key-based, root girişi kapalı, şifre sadece yerel ağdan

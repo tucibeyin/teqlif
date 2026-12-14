@@ -33,8 +33,10 @@ room:
   max_participants: 800
 
 webhook:
+  # WireGuard internal (10.10.0.1:8000) — Cloudflare WAF bağımlılığından bağımsız,
+  # daha düşük gecikme; port 8000 node1'de WG-only olarak açık
   urls:
-    - https://www.teqlif.com/api/webhooks/livekit
+    - http://10.10.0.1:8000/api/webhooks/livekit
   api_key: <livekit_api_key>
 
 logging:
