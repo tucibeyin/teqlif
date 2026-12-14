@@ -175,7 +175,7 @@ class EdgeOrchestrator:
                 "Storage %s disk=%s%% (kota=%s%%)",
                 best["node_id"], best.get("disk_percent"), settings.minio_storage_quota_percent,
             )
-        logger.info("Storage node seçildi: %s (%s% disk)", best['node_id'], best.get('disk_percent'))
+        logger.info("Storage node seçildi: %s (%s%% disk)", best['node_id'], best.get('disk_percent'))
         return best
 
     def _pick_ai(self, metrics: list[dict]) -> dict:

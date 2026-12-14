@@ -6003,7 +6003,6 @@ class WorkerSettings:
         init_di()
         set_pool(ctx["redis"])
         await preload_i18n_cache()
-        fire_and_forget(_catchup_ml_pipeline_if_missed(ctx))
 
     @staticmethod
     async def on_shutdown(_ctx: dict) -> None:
@@ -6207,6 +6206,9 @@ class WorkerSettingsNodeData:
         setup_logging()
         set_pool(ctx["redis"])
         await preload_i18n_cache()
+        # ML catchup buraya ait: run_ml_training_pipeline_task bu queue'da (nodedata) kayıtlı.
+        # WorkerSettings (default queue) içinde çağrılıyordu → "not found" hatasına yol açıyordu.
+        fire_and_forget(_catchup_ml_pipeline_if_missed(ctx))
 
     @staticmethod
     async def on_shutdown(_ctx: dict) -> None:
