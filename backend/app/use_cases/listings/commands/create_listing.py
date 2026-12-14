@@ -1,13 +1,13 @@
 
+from app.constants.listing import VALID_CATEGORIES, VALID_CONDITIONS
 from app.core.auto_mod import analyze_listing_text
-from app.core.exceptions import BadRequestException, ContentPolicyException
+from app.core.exceptions import BadRequestException, ContentPolicyException, ForbiddenException
 from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.models.enums import ListingStatus
+from app.utils.media import owns_upload_url
 
 logger = get_logger(__name__)
-
-from app.constants.listing import VALID_CATEGORIES, VALID_CONDITIONS
 
 __all__ = ["VALID_CATEGORIES", "VALID_CONDITIONS"]
 
@@ -69,6 +69,13 @@ class CreateListingCommand:
         ef = extra_fields or {}
         brand = ef.get("brand")
         model_name = ef.get("model") or ef.get("model_name")
+
+        # IDOR koruma: yalnızca bu kullanıcının yüklediği medya URL'leri kabul edilir
+        for _url in (image_urls or []) + ([image_url] if image_url else []):
+            if _url.startswith("/uploads/") and not owns_upload_url(_url, user_id):
+                raise ForbiddenException(code="MEDIA_OWNERSHIP_VIOLATION")
+        if video_url and video_url.startswith("/uploads/") and not owns_upload_url(video_url, user_id):
+            raise ForbiddenException(code="MEDIA_OWNERSHIP_VIOLATION")
 
         # video_thumbnail_url: upload endpoint'ten gelir; yoksa video_url'den türet.
         if not video_thumbnail_url and video_url:

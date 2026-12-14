@@ -338,10 +338,15 @@
                         <a class="blocked-user-name" href="/profil/${encodeURIComponent(u.username)}">${escHtml(u.full_name || u.username)}</a>
                         <div class="blocked-user-handle">@${escHtml(u.username)}</div>
                     </div>
-                    <button class="btn-unblock" onclick="unblockUser('${escHtml(u.username)}', ${u.id}, this)">Engeli Kaldır</button>
+                    <button class="btn-unblock" data-username="${escHtml(u.username)}" data-user-id="${u.id}">Engeli Kaldır</button>
                 </div>`;
         }).join('');
     }
+
+    document.addEventListener('click', async function(e) {
+        const btn = e.target.closest('.btn-unblock');
+        if (btn) await unblockUser(btn.dataset.username, btn.dataset.userId, btn);
+    });
 
     async function unblockUser(username, userId, btn) {
         btn.disabled = true;

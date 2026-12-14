@@ -4,7 +4,7 @@ Bu dosya, teqlif'teki büyük mimari kararları ve uygulama pattern'lerini tutar
 **Yeni bir ekranı refactor ederken bu dosyaya bak — her karar burada, neden sorusuyla birlikte.**
 
 **Pilot ekran:** `create_listing_screen.dart` (tüm pattern'lar burada uygulandı, referans al)  
-**Son güncelleme:** Aralık 2026 — §68 Reflected XSS, OTP brute-force, DM spam; §67 domain constants katmanı (VALID_CATEGORIES/CONDITIONS); §66 ClickHouse injection, MinIO IDOR, Redis flood, scan_iter; §65 SMART bitmask, nginx 429, certs.py dinamik eşik, healer.py eksik servisler, LiveKit WG webhook; §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
+**Son güncelleme:** Aralık 2026 — §69 MinIO IDOR tamamlama, store-notifications DoS, try_amount, CSP onclick; §68 Reflected XSS, OTP brute-force, DM spam; §67 domain constants katmanı (VALID_CATEGORIES/CONDITIONS); §66 ClickHouse injection, MinIO IDOR, Redis flood, scan_iter; §65 SMART bitmask, nginx 429, certs.py dinamik eşik, healer.py eksik servisler, LiveKit WG webhook; §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
 
 ---
 
@@ -4571,3 +4571,61 @@ Bağımsız güvenlik incelemesi auth ve mesajlaşma katmanında üç sertleşti
 |-------|-----------|
 | `backend/app/routers/auth.py` | `import hmac`, `import html as _html`; `_phone_verify_confirm_page`: `action_safe` + `token_safe`; `/verify`: `hmac.compare_digest` + `verify_fail:{email}` sayacı |
 | `backend/app/routers/messages.py` | `/send`: `@limiter.limit("30/minute")` + `request: Request` |
+
+---
+
+## ADR §69 — Güvenlik: MinIO IDOR Tamamlama, Store Notification DoS, try_amount, CSP onclick (2026-12-14, commit `TBD`)
+
+### Problem
+
+Dört bulgu:
+
+1. **MinIO IDOR — Video Prefix Eksikliği + create_listing kontrolsüz + files_to_delete sahiplik yok**: `_owns_upload_url` yalnızca `/uploads/listings/{user_id}/` kontrol ediyordu; `/uploads/listings/video/{user_id}/` kabul edilmiyordu → kendi videosunu güncelleyen kullanıcı 403 aldı. `create_listing.py`'de medya URL'lerine `owns_upload_url` kontrolü yoktu → saldırgan `create`'e başkasının URL'sini yazıp ardından `update` ile kaldırınca `files_to_delete` sahiplik kontrolü yapmadan `delete_object()` çağırıyordu. `_owns_upload_url` içinde `..` path traversal kontrolü yoktu.
+
+2. **Store Notification DoS**: `POST /api/wallet/store-notifications/{platform}` unauthenticated, rate limit yok, `signedPayload` için `max_length` yok. Redis ARQ kuyruğuna yazma + nginx `client_max_body_size 60m` → OOM saldırısı.
+
+3. **try_amount istemciden**: `verify_purchase_command.py`'de `try_amount if try_amount > 0` → istemci istediği değeri WORM muhasebe kaydına yazabiliyordu.
+
+4. **hesabim-page.js inline onclick**: `onclick="unblockUser('${escHtml(u.username)}', ...)"` → CSP `unsafe-inline` gerektirir; JS string bağlamı ikinci XSS yüzeyi.
+
+### Karar
+
+1. **MinIO IDOR**: `app/utils/media.py` oluşturuldu — `owns_upload_url(url, user_id)` paylaşılan utility. `..` → False; hem `/uploads/listings/{user_id}/` hem `/uploads/listings/video/{user_id}/` kabul. `update_listing.py` ve `create_listing.py` buradan import eder. `files_to_delete` döngüsüne `owns_upload_url` koşulu eklendi (eski URL'ler de doğrulanıyor). Video silme satırına aynı koşul eklendi.
+
+2. **Store Notification DoS**: `signedPayload: str = Field(..., max_length=65536)`; `@limiter.limit("60/minute", key_func=get_user_id_or_ip)`; JWS format ön kontrolü (`count(".") < 2` → sessiz 200 dön, kuyruğa yazma).
+
+3. **try_amount**: `PurchaseVerifyRequest`'ten `try_amount` alanı kaldırıldı. `execute()` imzasından parametre kaldırıldı. Her zaman sunucu tarafı `_PRODUCT_TRY_PRICES.get(result.product_id, 0.0)` kullanılıyor.
+
+4. **CSP onclick**: `onclick="unblockUser(...)"` → `data-username` + `data-user-id` attribute; `document.addEventListener('click', e => e.target.closest('.btn-unblock'))` event delegation.
+
+### Bağımsız Tarama Sonuçları
+
+| Kontrol | Sonuç |
+|---------|-------|
+| `handle_store_refund_command.py:218` f-string IN | ✅ Güvenli — `str(int_id)` iç DB değeri, kullanıcı girdisi yok |
+| `recommendation_service.py:383` f-string SELECT | ✅ Güvenli — `{tablesample}` sabit, `{w}` sadece `:param` referansları |
+| `streams.py:688` f-string `{cat_affinity_expr}` | ✅ Güvenli — yalnızca `:cat{i}` bind param placeholder'ları içeriyor |
+| Tüm subprocess (`create_subprocess_exec`) | ✅ Güvenli — argüman listeli, shell=True yok, kullanıcı girdisi arg'e girmiyor |
+| Pickle (`quality_service.py`, `churn_ml_service.py`) | ✅ Güvenli — sunucu tarafı ML model dosyaları, kullanıcı girdisi yok |
+| `webhooks.py` aiohttp + `stream.livekit_url` | ✅ Güvenli — URL sunucu tarafından set ediliyor, kullanıcı girdisi değil |
+| Open redirect | ✅ Yok |
+| Template injection | ✅ Güvenli — `.format()` çağrıları sabit veya çeviri string'leri ile |
+
+### Kural
+
+- Medya URL sahiplik doğrulaması `app/utils/media.py::owns_upload_url` aracılığıyla yapılır; inline `startswith` yasaklanır.
+- `owns_upload_url` her yeni medya prefix eklendiğinde güncellenir.
+- Store notification endpoint'leri (Apple/Google S2S webhook): her zaman `max_length` + rate limit + format ön kontrolü içerir.
+- İstemciden gelen finansal parametreler (`try_amount`, `price` vb.) sunucu tarafındaki yetkili tabloyla her zaman doğrulanır veya tamamen görmezden gelinir.
+- Event listener'lar HTML attribute inline'da değil JS'de tanımlanır (CSP uyumluluk).
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/utils/media.py` | Yeni — `owns_upload_url` paylaşılan utility, `..` + video prefix |
+| `backend/app/use_cases/listings/commands/update_listing.py` | `_owns_upload_url` kaldırıldı → `media.owns_upload_url`; `files_to_delete` ve video silme sahiplik koşulu |
+| `backend/app/use_cases/listings/commands/create_listing.py` | `owns_upload_url` IDOR koruması eklendi (image_urls, image_url, video_url) |
+| `backend/app/routers/wallet.py` | `signedPayload` max_length; `@limiter.limit("60/minute")`; JWS format kontrolü; `try_amount` kaldırıldı |
+| `backend/app/use_cases/wallet/commands/verify_purchase_command.py` | `try_amount` parametresi kaldırıldı; her zaman `_PRODUCT_TRY_PRICES` |
+| `frontend/static/js/hesabim-page.js` | `onclick` → `data-username`/`data-user-id` + event delegation |

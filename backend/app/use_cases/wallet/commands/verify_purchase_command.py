@@ -54,7 +54,6 @@ class VerifyPurchaseCommand:
         platform: str,
         payload: str,
         product_id: str,
-        try_amount: float = 0.0,
     ) -> dict:
         verifier = StoreVerifierFactory.get(platform)
 
@@ -88,7 +87,7 @@ class VerifyPurchaseCommand:
                     result.transaction_id,
                 )
                 raise BadRequestException(code="IAP_MISSING_EXPIRY")
-            stored_try_amount = try_amount if try_amount > 0 else _PRODUCT_TRY_PRICES.get(result.product_id, 0.0)
+            stored_try_amount = _PRODUCT_TRY_PRICES.get(result.product_id, 0.0)
             return await self._handle_subscription(user_id, platform, result, stored_try_amount)
 
     async def _handle_consumable(self, user_id: int, platform: str, result: PurchaseResult) -> dict:

@@ -1,8 +1,10 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, Field
+
+from app.core.rate_limit import get_user_id_or_ip, limiter
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,7 +31,6 @@ class PurchaseVerifyRequest(BaseModel):
     platform: str = Field(..., pattern="^(apple|google|web)$")
     payload: str
     product_id: str
-    try_amount: float = 0.0
 
 
 @router.post("/purchase/verify")
@@ -45,7 +46,6 @@ async def verify_purchase(
         platform=body.platform,
         payload=body.payload,
         product_id=body.product_id,
-        try_amount=body.try_amount,
     )
     await db.commit()
     await invalidate_user_session_cache(current_user.id)
@@ -56,14 +56,20 @@ async def verify_purchase(
 
 
 class StoreNotificationRequest(BaseModel):
-    signedPayload: str
+    signedPayload: str = Field(..., max_length=65536)
 
 
 @router.post("/store-notifications/{platform}", status_code=200)
+@limiter.limit("60/minute", key_func=get_user_id_or_ip)
 async def store_notifications(
+    request: Request,
     body: StoreNotificationRequest,
     platform: str = Path(..., pattern="^(apple|google|web)$"),
 ):
+    # Temel JWS format kontrolü — 3 nokta ile ayrılmış segment (header.payload.signature)
+    if body.signedPayload.count(".") < 2:
+        return {"ok": True}
+
     from app.use_cases.wallet.commands.handle_store_notification_command import HandleStoreNotificationCommand
 
     await HandleStoreNotificationCommand().execute(
