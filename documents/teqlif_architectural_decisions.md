@@ -4,7 +4,7 @@ Bu dosya, teqlif'teki büyük mimari kararları ve uygulama pattern'lerini tutar
 **Yeni bir ekranı refactor ederken bu dosyaya bak — her karar burada, neden sorusuyla birlikte.**
 
 **Pilot ekran:** `create_listing_screen.dart` (tüm pattern'lar burada uygulandı, referans al)  
-**Son güncelleme:** Aralık 2026 — §65 SMART bitmask, nginx 429, certs.py dinamik eşik, healer.py eksik servisler, LiveKit WG webhook; §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
+**Son güncelleme:** Aralık 2026 — §68 Reflected XSS, OTP brute-force, DM spam; §67 domain constants katmanı (VALID_CATEGORIES/CONDITIONS); §66 ClickHouse injection, MinIO IDOR, Redis flood, scan_iter; §65 SMART bitmask, nginx 429, certs.py dinamik eşik, healer.py eksik servisler, LiveKit WG webhook; §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
 
 ---
 
@@ -4433,3 +4433,141 @@ Beşinci mimari inceleme beş alan belirledi: `smart_collect.sh` çıkış kodu 
 | `deploy/scale/V2.1/node3/resources/livekit/livekit.yaml` | webhook URL → `http://10.10.0.1:8000/api/webhooks/livekit` |
 | `deploy/scale/V2.1/node4/resources/livekit/livekit.yaml` | webhook URL → `http://10.10.0.1:8000/api/webhooks/livekit` |
 | `deploy/scale/V2.1/documents/01_architecture.md` | §4.1 nginx 429 + auth_limit; §4.5 LiveKit WG webhook; §5.3 certs.py dinamik eşik; §12.1 healer servisleri |
+
+---
+
+## ADR §66 — Güvenlik: ClickHouse İnjection, MinIO IDOR, Redis Flood, scan_iter (2026-12-14, commit `789c5fcb`)
+
+### Problem
+
+Bağımsız güvenlik incelemesi beş bulgu tespit etti:
+
+1. **ClickHouse Second-Order SQL Injection** (`sub_metrics_use_case.py`): `category` değeri `create_listing.py`'de doğrulanıyordu ancak `update_listing.py`'de doğrulama yoktu. `UPDATE` sonrası `category` f-string CH sorgusuna (`cats_str = "','".join(categories)`) eklenerek `search_events` tablosunda kategoriye göre arama yapıyordu. Kötü niyetli kullanıcı ilanına `'; DROP TABLE search_events; --` gibi bir kategori yazabilirdi.
+
+2. **MinIO IDOR** (`update_listing.py`): `image_urls` ve `video_url` güncelleme sırasında sahiplik doğrulanmıyordu. Saldırgan başka bir kullanıcının medya URL'sini kendi ilanına ekleyebilir; `deactivate_expired_listings_task` veya `delete_expired_inactive_listings_task` bu URL üzerinden MinIO silme işlemi tetikleyebilirdi.
+
+3. **Redis Cache Key Flood** (`routers/analytics.py`): `start_date`, `end_date`, `category` doğrulanmadan doğrudan cache key'e yazılıyordu. Geçersiz tarih → `strptime` çağrısından önce key üretiliyordu → HTTP 500 + keyspace kirliliği. Saldırgan rastgele key üretebilirdi.
+
+4. **Blocking `r.keys()`** (`ai_proxy_client.py`): `r.keys("edge:metrics:*")` tüm Redis keyspace'ini tarar, bloklar. Node sayısı arttıkça gecikme büyür; büyük keyspace'de RTT spiki üretir.
+
+5. **`create_listing.py` / `update_listing.py` doğrulama eksikliği**: `update_listing.py`'de `category` ve `price <= 0` kontrol yoktu.
+
+### Karar
+
+1. **ClickHouse Parameterized Query**: f-string `cats_str` kaldırıldı; `{cats:Array(String)}` placeholder + `parameters={"cats": list}` kullanıldı (clickhouse-connect native parameterized query). Öncesinde `VALID_CATEGORIES` ile defensive filter eklendi (`[c for c in categories if c in VALID_CATEGORIES]`).
+
+2. **MinIO IDOR**: Upload endpoint'i (`routers/upload.py`) artık her medyayı `listings/{user_id}/{uuid}.ext` prefix'iyle kaydediyor. `UpdateListing` yeni eklenen URL'lerin bu prefix'e uyup uymadığını doğruluyor; uymayan URL `ForbiddenException(code="MEDIA_OWNERSHIP_VIOLATION")` fırlatıyor.
+
+3. **Cache Key Flood**: Her analytics endpoint'inde (`video_roi`, `gallery_stats`, `video_perf`, `demand_radar`, `sub_insights`) tarih parse işlemi cache key oluşturulmadan önce yapılıyor; geçersiz tarih `BadRequestException(code="INVALID_DATE_RANGE")` döndürüyor. `category` whitelist'te yoksa boş string veya `None` olarak kullanılıyor.
+
+4. **scan_iter**: `r.keys(...)` → `[k async for k in r.scan_iter(...)]` — non-blocking cursor tabanlı tarama.
+
+5. **Validation**: `update_listing.py`'e `price <= 0` ve `category not in VALID_CATEGORIES` kontrolleri eklendi.
+
+### Kural
+
+- ClickHouse sorguları hiçbir zaman f-string veya string concatenation ile oluşturulmaz; `{param:Type}` + `parameters={}` kullanılır.
+- Medya URL sahiplik doğrulaması: kullanıcının her yüklediği medya `listings/{user_id}/` prefix'ini taşır; `UPDATE` sırasında yeni URL'ler bu prefix'e göre doğrulanır.
+- Redis cache key oluşturulmadan önce tüm kullanıcı girdileri validate edilir.
+- `r.keys()` hiçbir zaman production kodunda kullanılmaz; `r.scan_iter()` tercih edilir.
+- Domain validasyon kuralları (VALID_CATEGORIES, VALID_CONDITIONS) domain katmanında tanımlanır — bkz. ADR §67.
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/use_cases/analytics/sub_metrics_use_case.py` | f-string CH sorgusu → parameterized `{cats:Array(String)}` + defensive category filter |
+| `backend/app/use_cases/listings/commands/update_listing.py` | `price <= 0` + `category` validasyonu; `_owns_upload_url()` IDOR koruması |
+| `backend/app/routers/analytics.py` | Tüm analytics endpoint'lerinde tarih parse cache key öncesine alındı; `BadRequestException` eklendi; category whitelist guard |
+| `backend/app/routers/upload.py` | Upload key: `{uuid}.ext` → `listings/{user_id}/{uuid}.ext`; video: `listings/video/{uuid}.mp4` → `listings/video/{user_id}/{uuid}.mp4` |
+| `backend/app/services/ml/ai_proxy_client.py` | `r.keys(...)` → `r.scan_iter(...)` |
+
+---
+
+## ADR §67 — Domain Constants Katmanı: VALID_CATEGORIES / VALID_CONDITIONS (2026-12-14, commit `d9760518`)
+
+### Problem
+
+`VALID_CATEGORIES` ve `VALID_CONDITIONS` üç farklı yerde tanımlıydı:
+
+1. `app/use_cases/listings/commands/create_listing.py` — use case komut katmanı (orijinal tanım)
+2. `app/schemas/stream.py` — schema katmanı (kendi `VALID_CATEGORIES` = listing kategorileri + "chat")
+3. `app/routers/onboarding.py` — router katmanı (yerel `_VALID_CATEGORIES`)
+
+Hem `app/routers/analytics.py` hem `app/use_cases/analytics/sub_metrics_use_case.py` bu sabitleri `create_listing.py`'den import ediyordu. Clean Architecture kuralına göre router ve analytics use case'lerin bir listing use case komutuna bağımlı olmaması gerekir; bu katmanlar arası bağımlılık bir ihlaldir.
+
+### Karar
+
+`app/constants/listing.py` oluşturuldu — domain sabitleri için özel bir modül:
+
+```python
+VALID_CATEGORIES: frozenset[str] = frozenset({
+    "electronics", "vehicles", "real_estate", "fashion",
+    "home", "sports", "books", "other",
+})
+VALID_CONDITIONS: frozenset[str] = frozenset({
+    "new", "like_new", "used", "damaged", "refurbished",
+})
+```
+
+- **`create_listing.py`**: inline set tanımları kaldırıldı, `constants.listing`'ten import edildi. `__all__` ile geçici uyumluluk korunmadı — doğrudan import adresi değiştirildi.
+- **`update_listing.py`**: `create_listing`'ten → `constants.listing`'ten import.
+- **`sub_metrics_use_case.py`**: aynı.
+- **`analytics.py`**: aynı.
+- **`onboarding.py`**: yerel `_VALID_CATEGORIES` kaldırıldı, `constants.listing`'ten import.
+- **`schemas/stream.py`**: yerel `VALID_CATEGORIES` kaldırıldı; `VALID_STREAM_CATEGORIES: frozenset[str] = VALID_CATEGORIES | {"chat"}` olarak yeniden tanımlandı (stream'e özgü "chat" eklentisi korundu).
+
+### Kural
+
+- Domain sabitleri (enum benzeri değer kümeleri) `app/constants/` katmanında tanımlanır.
+- Use case komutları, router'lar veya schema'lar kendi inline set'lerini tanımlamaz; `app/constants/`'tan import eder.
+- `frozenset` kullanımı: sabitlerin yanlışlıkla mutasyona uğramasını önler, `in` operatörü O(1) garantilidir.
+- Stream'e özgü genişletme (`| {"chat"}`) aynı katmanda yapılır; `VALID_STREAM_CATEGORIES = VALID_CATEGORIES | {"chat"}` şeklinde türetme kabul edilebilir.
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/constants/listing.py` | Yeni — `VALID_CATEGORIES`, `VALID_CONDITIONS` frozenset |
+| `backend/app/use_cases/listings/commands/create_listing.py` | Inline set → `constants.listing` import |
+| `backend/app/use_cases/listings/commands/update_listing.py` | `create_listing` import → `constants.listing` import |
+| `backend/app/use_cases/analytics/sub_metrics_use_case.py` | `create_listing` import → `constants.listing` import |
+| `backend/app/routers/analytics.py` | `create_listing` import → `constants.listing` import |
+| `backend/app/routers/onboarding.py` | Yerel `_VALID_CATEGORIES` kaldırıldı → `constants.listing` import |
+| `backend/app/schemas/stream.py` | Yerel `VALID_CATEGORIES` → `VALID_STREAM_CATEGORIES = VALID_CATEGORIES | {"chat"}` |
+
+---
+
+## ADR §68 — Güvenlik: Reflected XSS, OTP Brute-Force, DM Spam (2026-12-14, commit `TBD`)
+
+### Problem
+
+Bağımsız güvenlik incelemesi auth ve mesajlaşma katmanında üç sertleştirme noktası belirledi:
+
+1. **Reflected XSS — Telefon Doğrulama Onay Sayfası** (`auth.py` `_phone_verify_confirm_page`): `GET /api/auth/phone-verify/confirm?token=...&action=...` HTML yanıtında `action` ve `token` parametreleri `html.escape` uygulanmadan f-string ile `<form action="...?action={action}">` ve `<input value="{token}">` içine yazılıyordu. `action="><script>...</script>` ile XSS mümkündü.
+
+2. **`/verify` OTP Deneme Kilidi Eksik** (`auth.py`): E-posta doğrulama koduna yönelik yanlış girişler sayılmıyordu — yalnızca IP bazlı 5/dk slowapi limiti vardı. `reset-password`'daki `reset_fail:{email}` mekanizması `/verify`'da yoktu. Ayrıca `stored_code != data.code` string karşılaştırması zamanlama saldırısına açıktı.
+
+3. **`/messages/send` Kullanıcı Bazlı Rate Limit Eksik** (`messages.py`): `/upload` endpoint'inde `@limiter.limit("30/minute", key_func=get_user_id_or_ip)` vardı; `/send`'de yoktu — bir hesap sınırsız hızda DM spam atabiliyordu.
+
+### Karar
+
+1. **XSS Fix**: `_phone_verify_confirm_page` fonksiyonuna `action_safe = "yes" if action == "yes" else "no"` ve `token_safe = html.escape(token, quote=True)` eklendi. Template'de `{action}` → `{action_safe}`, `{token}` → `{token_safe}`.
+
+2. **OTP Brute-Force**: `/verify` endpoint'ine `verify_fail:{email}` sayacı eklendi (aynı pattern: `redis.incr` → `expire` → `>= 5` olunca kodu sil). `stored_code != data.code` → `not hmac.compare_digest(stored_code, data.code)` (constant-time). Başarılı doğrulamada `fail_key` temizlendi.
+
+3. **DM Spam**: `/messages/send`'e `@limiter.limit("30/minute", key_func=get_user_id_or_ip)` + `request: Request` parametresi eklendi.
+
+### Kural
+
+- HTML endpoint'lerine yansıyan tüm kullanıcı girdileri `html.escape(value, quote=True)` ile escape edilir.
+- Kod karşılaştırmaları `hmac.compare_digest` kullanır — string `==` zamanlama saldırısına açıktır.
+- OTP / doğrulama kodu endpointleri hesap bazlı (`{type}_fail:{email}`) başarısız girişim sayacı taşır; 5 hatada kod silinir.
+- Kullanıcı tarafından tetiklenen tüm yazma endpointleri (`/send`, `/upload`, vb.) kullanıcı bazlı rate limit taşır.
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/routers/auth.py` | `import hmac`, `import html as _html`; `_phone_verify_confirm_page`: `action_safe` + `token_safe`; `/verify`: `hmac.compare_digest` + `verify_fail:{email}` sayacı |
+| `backend/app/routers/messages.py` | `/send`: `@limiter.limit("30/minute")` + `request: Request` |

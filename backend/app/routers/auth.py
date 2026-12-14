@@ -1,4 +1,6 @@
 import contextlib
+import hmac
+import html as _html
 import re
 import secrets
 from datetime import UTC, datetime
@@ -231,8 +233,14 @@ async def register(request: Request, data: UserRegister, db: AsyncSession = Depe
 async def verify(request: Request, data: VerifyEmail, response: Response, db: AsyncSession = Depends(get_db)):
     redis = await get_redis()
     stored_code = await redis.get(f"verify:{data.email}")
+    fail_key = f"verify_fail:{data.email}"
 
-    if not stored_code or stored_code != data.code:
+    if not stored_code or not hmac.compare_digest(stored_code, data.code):
+        if stored_code:
+            attempts = await redis.incr(fail_key)
+            await redis.expire(fail_key, VERIFY_CODE_TTL)
+            if attempts >= 5:
+                await redis.delete(f"verify:{data.email}", fail_key)
         raise BadRequestException(
             _msg(
                 request if "request" in locals() else None,
@@ -241,6 +249,7 @@ async def verify(request: Request, data: VerifyEmail, response: Response, db: As
                 "Kod hatalı veya süresi dolmuş",
             )
         )
+    await redis.delete(fail_key)
 
     result = await db.execute(select(User).where(User.email == data.email))
     user = result.scalar_one_or_none()
@@ -1965,6 +1974,8 @@ async def confirm_phone_verification(
 def _phone_verify_confirm_page(token: str, action: str) -> str:
     """GET ile açılan onay sayfası — kullanıcı butona basana kadar hiçbir şey olmaz.
     JS auto-submit yok: link prefetcher / Mail Privacy Protection koruması."""
+    action_safe = "yes" if action == "yes" else "no"
+    token_safe = _html.escape(token, quote=True)
     if action == "yes":
         icon = "📱"
         heading = "Telefon Numaranızı Doğrulayın"
@@ -2006,8 +2017,8 @@ def _phone_verify_confirm_page(token: str, action: str) -> str:
     <div class="icon">{icon}</div>
     <h2>{heading}</h2>
     <p>{desc}</p>
-    <form method="POST" action="/api/auth/phone-verify/confirm?action={action}">
-      <input type="hidden" name="token" value="{token}">
+    <form method="POST" action="/api/auth/phone-verify/confirm?action={action_safe}">
+      <input type="hidden" name="token" value="{token_safe}">
       <button type="submit" class="btn">{btn_text}</button>
     </form>
   </div>

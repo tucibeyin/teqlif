@@ -184,7 +184,9 @@ async def mark_messages_read(
 
 
 @router.post("/send", response_model=MessageOut)
+@limiter.limit("30/minute", key_func=get_user_id_or_ip)
 async def send_message(
+    request: Request,
     data: SendMessageIn,
     current_user: User = Depends(get_current_user),
     uow: SqlAlchemyUnitOfWork = Depends(get_uow),
