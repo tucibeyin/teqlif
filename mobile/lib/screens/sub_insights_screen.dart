@@ -8,6 +8,7 @@ import '../models/sub_insights_data.dart';
 import '../ui_library/components/filters/teq_filter_bar.dart';
 import '../utils/number_formatter.dart';
 import 'viewmodels/sub_insights_view_model.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 
 class SubInsightsScreen extends ConsumerStatefulWidget {
@@ -26,7 +27,7 @@ class _SubInsightsScreenState extends ConsumerState<SubInsightsScreen> {
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.hasSubscription(widget.userType) && !widget.isEmbedded) {
+    if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.subInsights, widget.userType) && !widget.isEmbedded) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(

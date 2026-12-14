@@ -6,6 +6,7 @@ import '../config/app_colors.dart';
 import '../config/theme.dart';
 import 'viewmodels/sub_stream_analytics_view_model.dart';
 import '../widgets/subscription_paywall.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 
 // ── En İyi Yayın Saati ────────────────────────────────────────────────────
@@ -26,7 +27,7 @@ class _BestStreamTimeScreenState extends ConsumerState<BestStreamTimeScreen> {
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.isTier3OrAbove(widget.userType) && !widget.isEmbedded) {
+    if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.bestStreamTime, widget.userType) && !widget.isEmbedded) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(
@@ -250,7 +251,7 @@ class _ConversionBreakdownScreenState extends ConsumerState<ConversionBreakdownS
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.isTier3OrAbove(widget.userType) && !widget.isEmbedded) {
+    if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.conversionBreakdown, widget.userType) && !widget.isEmbedded) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(

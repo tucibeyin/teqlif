@@ -10,6 +10,7 @@ import 'profile_screen.dart';
 import '../config/app_colors.dart';
 import '../ui_library/components/filters/teq_filter_bar.dart';
 import 'viewmodels/listing_analytics_view_model.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 
 class ListingAnalyticsScreen extends ConsumerStatefulWidget {
@@ -29,7 +30,7 @@ class _ListingAnalyticsScreenState extends ConsumerState<ListingAnalyticsScreen>
   @override
   void initState() {
     super.initState();
-    if (UserTier.hasSubscription(widget.userType)) {
+    if (ToolAccessPolicy.canAccess(ToolAccessPolicy.listingAnalytics, widget.userType)) {
       Future.microtask(() => ref.read(listingAnalyticsProvider.notifier).load());
     }
   }
@@ -51,12 +52,12 @@ class _ListingAnalyticsScreenState extends ConsumerState<ListingAnalyticsScreen>
     
     final bodyContent = state.loading
         ? const Center(child: CircularProgressIndicator())
-        : (state.hasError && UserTier.hasSubscription(widget.userType))
+        : (state.hasError && ToolAccessPolicy.canAccess(ToolAccessPolicy.listingAnalytics, widget.userType))
         ? _buildError(loc, viewModel)
         : Stack(
             children: [
               _buildContent(loc, state, viewModel),
-              if (!UserTier.hasSubscription(widget.userType)) _buildPaywall(context, loc),
+              if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.listingAnalytics, widget.userType)) _buildPaywall(context, loc),
             ],
           );
 

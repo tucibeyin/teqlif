@@ -12,6 +12,7 @@ import 'viewmodels/my_recordings_view_model.dart';
 import 'recording_detail_screen.dart';
 import '../widgets/subscription_paywall.dart';
 import '../widgets/teq_search_field.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 
 class MyRecordingsScreen extends ConsumerStatefulWidget {
@@ -27,7 +28,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.isTier3OrAbove(widget.userType)) {
+    if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.myRecordings, widget.userType)) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(

@@ -7,6 +7,7 @@ import '../ui_library/components/filters/teq_filter_bar.dart';
 import 'viewmodels/live_stream_history_view_model.dart';
 import 'live_stream_analytics_screen.dart';
 import '../widgets/subscription_paywall.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 
 class LiveStreamHistoryScreen extends ConsumerStatefulWidget {
@@ -45,7 +46,7 @@ class _LiveStreamHistoryScreenState extends ConsumerState<LiveStreamHistoryScree
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.isTier3OrAbove(widget.userType) && !widget.isEmbedded) {
+    if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.streamAnalytics, widget.userType) && !widget.isEmbedded) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(

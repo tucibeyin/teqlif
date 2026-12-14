@@ -4,6 +4,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:intl/intl.dart';
 import '../config/app_colors.dart';
 import '../config/theme.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/localization_service.dart';
@@ -157,7 +158,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolSalesTitle'),
                 description: loc.t('subToolSalesDesc'),
                 userType: state.userType,
-                requiredTier: UserTier.tier1,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.subInsights),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SubInsightsScreen(userType: state.userType))),
               ),
               const SizedBox(height: 10),
@@ -167,7 +168,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolListingsTitle'),
                 description: loc.t('subToolListingsDesc'),
                 userType: state.userType,
-                requiredTier: UserTier.tier1,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.listingAnalytics),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ListingAnalyticsScreen(userType: state.userType))),
               ),
               const SizedBox(height: 10),
@@ -177,6 +178,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolConversionTitle'),
                 description: loc.t('subToolConversionDesc'),
                 userType: state.userType,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.conversionBreakdown),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ConversionBreakdownScreen(userType: state.userType))),
               ),
             ],
@@ -197,6 +199,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolMarketTitle'),
                 description: loc.t('subToolMarketDesc'),
                 userType: state.userType,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.marketIntelligence),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => MarketIntelligenceScreen(userType: state.userType)),
@@ -209,6 +212,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolDemandTrendsTitle'),
                 description: loc.t('subToolDemandTrendsDesc'),
                 userType: state.userType,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.demandTrends),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DemandTrendsScreen(userType: state.userType))),
               ),
               const SizedBox(height: 10),
@@ -218,6 +222,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolCompetitorRadarTitle'),
                 description: loc.t('subToolCompetitorRadarDesc'),
                 userType: state.userType,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.competitorRadar),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CompetitorRadarScreen(userType: state.userType))),
               ),
             ],
@@ -239,6 +244,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolBestTimeTitle'),
                 description: loc.t('subToolBestTimeDesc'),
                 userType: state.userType,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.bestStreamTime),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BestStreamTimeScreen(userType: state.userType))),
               ),
               const SizedBox(height: 10),
@@ -248,6 +254,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolStreamAnalyticsTitle'),
                 description: loc.t('subToolStreamAnalyticsDesc'),
                 userType: state.userType,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.streamAnalytics),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveStreamHistoryScreen(userType: state.userType))),
               ),
               const SizedBox(height: 10),
@@ -257,6 +264,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolRetargetingTitle'),
                 description: loc.t('subToolRetargetingDesc'),
                 userType: state.userType,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.retargeting),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RetargetingScreen(initialIndex: 0, userType: state.userType))),
               ),
               const SizedBox(height: 10),
@@ -267,6 +275,7 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
                 title: loc.t('subToolMyRecordingsTitle'),
                 description: loc.t('subToolMyRecordingsDesc'),
                 userType: state.userType,
+                requiredTier: ToolAccessPolicy.requiredTierFor(ToolAccessPolicy.myRecordings),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MyRecordingsScreen(userType: state.userType))),
               ),
             ],

@@ -5,6 +5,7 @@ import "../services/localization_service.dart";
 import 'profile_screen.dart';
 import '../config/app_colors.dart';
 import 'viewmodels/market_intelligence_view_model.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 
 class MarketIntelligenceScreen extends ConsumerStatefulWidget {
@@ -20,7 +21,7 @@ class _MarketIntelligenceScreenState extends ConsumerState<MarketIntelligenceScr
   @override
   void initState() {
     super.initState();
-    if (UserTier.isTier3OrAbove(widget.userType)) {
+    if (ToolAccessPolicy.canAccess(ToolAccessPolicy.marketIntelligence, widget.userType)) {
       Future.microtask(() => ref.read(marketIntelligenceProvider.notifier).load());
     }
   }
@@ -33,12 +34,12 @@ class _MarketIntelligenceScreenState extends ConsumerState<MarketIntelligenceScr
 
     final bodyContent = state.loading
         ? const Center(child: CircularProgressIndicator())
-        : (state.hasError && UserTier.isTier3OrAbove(widget.userType))
+        : (state.hasError && ToolAccessPolicy.canAccess(ToolAccessPolicy.marketIntelligence, widget.userType))
             ? _buildError(loc, viewModel)
             : Stack(
                 children: [
                   _buildContent(loc, state, viewModel),
-                  if (!UserTier.isTier3OrAbove(widget.userType)) _buildPaywall(context, loc),
+                  if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.marketIntelligence, widget.userType)) _buildPaywall(context, loc),
                 ],
               );
 

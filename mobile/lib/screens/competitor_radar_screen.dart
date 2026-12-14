@@ -12,6 +12,7 @@ import 'viewmodels/competitor_radar_view_model.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/image_cache_manager.dart';
 import '../widgets/subscription_paywall.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 
 class CompetitorRadarScreen extends ConsumerWidget {
@@ -23,7 +24,7 @@ class CompetitorRadarScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.hasSubscription(userType) && !isEmbedded) {
+    if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.competitorRadar, userType) && !isEmbedded) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(

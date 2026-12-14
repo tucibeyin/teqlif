@@ -10,6 +10,7 @@ import '../ui_library/components/filters/teq_filter_bar.dart';
 import '../ui_library/components/overlays/teq_toast.dart';
 import 'viewmodels/retargeting_view_model.dart';
 import '../widgets/subscription_paywall.dart';
+import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 
 class RetargetingScreen extends ConsumerStatefulWidget {
@@ -426,7 +427,7 @@ class _RetargetingScreenState extends ConsumerState<RetargetingScreen> {
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.isTier3OrAbove(widget.userType) && !widget.isEmbedded) {
+    if (!ToolAccessPolicy.canAccess(ToolAccessPolicy.retargeting, widget.userType) && !widget.isEmbedded) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(

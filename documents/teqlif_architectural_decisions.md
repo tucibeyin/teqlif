@@ -4629,3 +4629,62 @@ Dört bulgu:
 | `backend/app/routers/wallet.py` | `signedPayload` max_length; `@limiter.limit("60/minute")`; JWS format kontrolü; `try_amount` kaldırıldı |
 | `backend/app/use_cases/wallet/commands/verify_purchase_command.py` | `try_amount` parametresi kaldırıldı; her zaman `_PRODUCT_TRY_PRICES` |
 | `frontend/static/js/hesabim-page.js` | `onclick` → `data-username`/`data-user-id` + event delegation |
+
+## ADR §70 — Subscription Tool Access Control: ToolAccessPolicy (2026-12-14, commit `TBD`)
+
+### Problem
+
+Araç erişim mantığı (hangi araç hangi tier'ı gerektirir) üç farklı yerde tutuluyordu:
+
+1. `subscription_tools_screen.dart` → `_ToolCard.requiredTier` (hardcoded `UserTier.tier1` / `UserTier.tier3`)
+2. Her araç ekranının `build()` metodu → `UserTier.isTier3OrAbove(...)` / `UserTier.hasSubscription(...)` doğrudan çağrısı
+3. Backend router'ları → `require_premium()` / `has_subscription()` guard'ları
+
+Bu duplication şu riskleri yaratıyordu:
+- Bir araç tier'ı değiştiğinde 3 noktada güncelleme gerekiyor
+- `CompetitorRadarScreen` backend'de `require_premium` (tier3+) iken Flutter'da `hasSubscription` (tier1+) kullanıyordu → guard uyumsuzluğu
+- View katmanı doğrudan `UserTier` business logic'ini çağırıyordu → MVVM ihlali
+
+### Karar
+
+`mobile/lib/core/tool_access_policy.dart` oluşturuldu — Flutter tarafında araç→tier mapping için **tek kaynak**.
+
+```dart
+abstract class ToolAccessPolicy {
+  static const subInsights        = 'subInsights';    // tier1+
+  static const listingAnalytics   = 'listingAnalytics'; // tier1+
+  static const conversionBreakdown = 'conversionBreakdown'; // tier3+
+  // ... 10 araç
+
+  static bool canAccess(String toolKey, String userType) =>
+      UserTier.tierLevel(userType) >= UserTier.tierLevel(requiredTierFor(toolKey));
+}
+```
+
+**Neden ViewModel'e değil Core'a?**  
+ViewModels `AutoDisposeNotifier` (family değil) — `userType` almıyorlar. Family'ye dönüştürmek tüm provider'ları etkileyecek kırıcı bir refactor. `ToolAccessPolicy`, `core/` katmanında domain nesnesi olarak yaşar; View policy nesnesini sorgular (business logic değil policy query). Bu MVVM'de kabul edilebilir.
+
+**Bir sonraki adım (ayrı ADR):** Etkilenen ViewModels'i family provider'a dönüştürüp `state.canAccess` expose etmek.
+
+### Kural
+
+- Yeni araç eklendiğinde `ToolAccessPolicy._policy` tablosunu ve ilgili backend route guard'ını birlikte güncelle.
+- Screen'ler `UserTier.isTier3OrAbove` / `UserTier.hasSubscription` yerine `ToolAccessPolicy.canAccess(toolKey, userType)` kullanır.
+- `ToolCard.requiredTier` = `ToolAccessPolicy.requiredTierFor(toolKey)` — hardcoded tier string yasak.
+- `CompetitorRadarScreen` hatası düzeltildi: `hasSubscription` → `canAccess(competitorRadar, ...)` = tier3+.
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `mobile/lib/core/tool_access_policy.dart` | Yeni — 10 araç için tier policy tablosu + `canAccess` / `requiredTierFor` API |
+| `mobile/lib/screens/subscription_tools_screen.dart` | `requiredTier:` hardcoded → `ToolAccessPolicy.requiredTierFor(key)` |
+| `mobile/lib/screens/sub_insights_screen.dart` | `hasSubscription` → `canAccess(subInsights, ...)` |
+| `mobile/lib/screens/listing_analytics_screen.dart` | `hasSubscription` → `canAccess(listingAnalytics, ...)` (3 yer) |
+| `mobile/lib/screens/market_intelligence_screen.dart` | `isTier3OrAbove` → `canAccess(marketIntelligence, ...)` (3 yer) |
+| `mobile/lib/screens/demand_trends_screen.dart` | `_hasSubscription` getter kaldırıldı → `canAccess(demandTrends, ...)` |
+| `mobile/lib/screens/competitor_radar_screen.dart` | `hasSubscription` (hatalı) → `canAccess(competitorRadar, ...)` = tier3+ **bug fix** |
+| `mobile/lib/screens/sub_stream_analytics_screen.dart` | `isTier3OrAbove` → `canAccess(bestStreamTime/conversionBreakdown, ...)` (2 yer) |
+| `mobile/lib/screens/retargeting_screen.dart` | `isTier3OrAbove` → `canAccess(retargeting, ...)` |
+| `mobile/lib/screens/live_stream_history_screen.dart` | `isTier3OrAbove` → `canAccess(streamAnalytics, ...)` |
+| `mobile/lib/screens/my_recordings_screen.dart` | `isTier3OrAbove` → `canAccess(myRecordings, ...)` |
