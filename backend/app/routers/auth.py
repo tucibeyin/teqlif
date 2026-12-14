@@ -1304,8 +1304,11 @@ async def refresh_token(
             "token_type": "bearer",
         }
 
-    # GETDEL: atomik GET + DELETE — token tek kullanımlıktır.
-    raw_data = await redis.getdel(f"refresh:{token}")
+    # GET önce: token varlığını ve içeriğini doğrula — henüz silme.
+    # Yeni tokenler Redis'e yazıldıktan SONRA eski token silinir; böylece
+    # servis restart'ı GETDEL ile setex arasına girip session'ı kalıcı
+    # tüketmez (crash-resilient token rotation).
+    raw_data = await redis.get(f"refresh:{token}")
     if not raw_data:
         raise UnauthorizedException(
             _msg(
@@ -1353,11 +1356,15 @@ async def refresh_token(
 
     new_access = create_access_token(user.id, user.token_version)
     new_refresh = create_refresh_token()
+    # Yeni tokenler önce Redis'e yazılır; ardından eski token atomik olarak silinir.
+    # Bu sıra crash-resilient: restart yeni token'ı zaten kayıtlı bırakır.
     await redis.setex(f"refresh:{new_refresh}", REFRESH_TOKEN_TTL, f"{user.id}:{user.token_version}")
     # Eşzamanlı istekler için 30 saniyelik grace period — üretilen çift cache'lenir.
     await redis.setex(
         f"refresh:used:{token}", 30, _json.dumps({"access_token": new_access, "refresh_token": new_refresh})
     )
+    # Eski token şimdi silinir — yeni çift zaten Redis'te güvende.
+    await redis.delete(f"refresh:{token}")
     set_auth_cookies(response, new_access, new_refresh)
 
     # ForYou filtresi: aktif mobil kullanıcılar da izlenir — günde 1x DB write (throttle)
