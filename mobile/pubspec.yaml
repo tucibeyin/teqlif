@@ -12,7 +12,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.2.0
   shared_preferences: ^2.3.0
-  flutter_secure_storage: ^9.2.4
+  flutter_secure_storage: ^11.2.0
   livekit_client: ^2.14.0
   flutter_webrtc: ^1.2.1
   http_parser: ^4.1.2
@@ -43,25 +43,25 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.0
-  share_plus: ^10.0.0
+  share_plus: ^13.0.0
   app_links: ^6.3.0
   path_provider: ^2.1.4
   hive: ^2.2.3
   hive_flutter: ^1.1.0
-  package_info_plus: ^8.1.0
-  in_app_update: ^4.2.3
+  package_info_plus: ^10.0.0
+  in_app_update: ^5.0.0
   audio_service: ^0.18.18
   audio_session: ^0.2.3
   font_awesome_flutter: ^11.0.0
-  record: ^6.0.0
+  record: ^7.0.0
   audioplayers: ^6.1.0
-  file_picker: ^8.3.6
+  file_picker: ^12.0.0
   open_filex: ^4.3.4
   flutter_local_notifications: ^18.0.1
   flutter_callkit_incoming: ^3.1.3
   flutter_ringtone_player: ^4.0.0+4
   vibration: ^3.2.0
-  proximity_sensor: ^1.4.0
+  proximity_sensor: ^2.0.0
 
   flutter_cache_manager: ">=3.3.1 <4.0.0"
   in_app_purchase: ^3.2.0

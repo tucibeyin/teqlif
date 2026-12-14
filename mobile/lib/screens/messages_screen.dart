@@ -1776,15 +1776,14 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
 
   Future<void> _pickAndSendFile() async {
     final loc = ref.read(localizationProvider);
-    final result = await FilePicker.platform.pickFiles(
-      withData: true,
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: _allowedFileExts,
     );
-    if (result == null || result.files.isEmpty || !mounted) return;
-    final f = result.files.first;
-    final bytes = f.bytes;
-    if (bytes == null) return;
+    if (files.isEmpty || !mounted) return;
+    final f = files.first;
+    final bytes = await f.readAsBytes();
+    if (bytes.isEmpty) return;
     if (bytes.length > MediaConstants.fileMaxBytes) {
       TeqSnackBar.show(message: loc.t("attachFileTooLarge"));
       return;

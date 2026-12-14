@@ -11,7 +11,7 @@ class StorageService {
   static const _refreshTokenKey = 'teqlif_refresh_token';
   // Token ve kimlik bilgileri için güvenli depolama (Keystore/Keychain)
   static final _secureStorage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    aOptions: AndroidOptions(),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
   );
 

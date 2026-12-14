@@ -69,7 +69,7 @@ class CacheService {
   /// denemede null gelirse gerçekten yoktur; yeni anahtar üretilir.
   static Future<List<int>> _getOrCreateEncryptionKey() async {
     const secureStorage = FlutterSecureStorage(
-      aOptions: AndroidOptions(encryptedSharedPreferences: true),
+      aOptions: AndroidOptions(),
       iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
     );
     String? existing;
