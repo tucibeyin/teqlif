@@ -32,7 +32,7 @@ from app.models.user import User
 from app.schemas.analytics import AnalyticsEventCreate, FeedEventBatch, SearchEventCreate
 from app.services import credit_service
 from app.services.credit_service import CreditFeature
-from app.services.subscription.tier import has_subscription
+from app.services.subscription.tier import has_subscription, require_premium
 from app.utils.auth import decode_token, get_current_user
 from app.utils.i18n import _get_t, get_locale
 from app.utils.redis_client import get_redis
@@ -615,6 +615,8 @@ async def market_trends(
     - trending_categories: teklif hacmi en çok artan 3 kategori
     - average_spend_growth: ortalama harcama değişim yüzdesi (önceki 30 güne göre)
     """
+    if not require_premium(current_user.user_type):
+        raise ForbiddenException(code="PRO_REQUIRED")
     try:
         t = _get_t(get_locale(current_user, request))
 
@@ -761,8 +763,8 @@ async def pro_insights(
     """
     from app.use_cases.analytics.sub_insights_use_case import SubInsightsUseCase
 
-    if not has_subscription(current_user.user_type):
-        raise ForbiddenException(code="PRO_REQUIRED")
+    if not require_premium(current_user.user_type):
+        raise ForbiddenException(code="PREMIUM_REQUIRED")
 
     uid = current_user.id
     _locale = get_locale(current_user, request)
@@ -813,6 +815,8 @@ async def best_stream_time(
     Son 90 günlük yayın geçmişini 3'er saatlik bloklara bölerek kategori bazlı analiz eder.
     Gece batch'te precompute edilir, node1 Redis'ten servis edilir (T-1).
     """
+    if not require_premium(current_user.user_type):
+        raise ForbiddenException(code="PRO_REQUIRED")
     uid = current_user.id
     locale = get_locale(current_user, request)
     t = _get_t(locale)
@@ -928,6 +932,8 @@ async def conversion_breakdown(
     Satıcının kategori bazlı açık artırma dönüşüm analizi (son 90 gün).
     Her kategori için: toplam müzayede sayısı, kazanılan, ortalama fiyat, dönüşüm oranı.
     """
+    if not require_premium(current_user.user_type):
+        raise ForbiddenException(code="PRO_REQUIRED")
     uid = current_user.id
     t = _get_t(get_locale(current_user, request))
 
@@ -1756,8 +1762,8 @@ async def get_pro_metrics(
     PRO kullanıcılar için gelişmiş metrikler (T-1).
     Gece batch'te precompute edilir, node1 Redis'ten servis edilir — CH'a dokunmaz.
     """
-    if not has_subscription(current_user.user_type):
-        raise ForbiddenException(code="PRO_REQUIRED")
+    if not require_premium(current_user.user_type):
+        raise ForbiddenException(code="PREMIUM_REQUIRED")
 
     uid = current_user.id
     cache_key = f"cache:sub_metrics:{uid}"
@@ -1797,10 +1803,10 @@ async def competitor_radar(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    PRO: Kullanıcının ilanını pgvector ile benzer aktif ilanlarla karşılaştırır.
+    PREMIUM: Kullanıcının ilanını pgvector ile benzer aktif ilanlarla karşılaştırır.
     Fiyat dağılımı, rakip sayısı ve pozisyon sinyali döner.
     """
-    if not has_subscription(current_user.user_type):
+    if not require_premium(current_user.user_type):
         raise ForbiddenException(code="PRO_REQUIRED")
 
     # ── Cache Check ──────────────────────────────────────────────────────────
@@ -2078,7 +2084,7 @@ async def demand_trends(
     PRO: Son N haftanın search_events verisinden kategori bazlı talep trendi.
     Döner: kategori, haftalık arama sayısı, trend yönü, momentum, arz açığı oranı.
     """
-    if not has_subscription(current_user.user_type):
+    if not require_premium(current_user.user_type):
         raise ForbiddenException(code="PRO_REQUIRED")
 
     try:

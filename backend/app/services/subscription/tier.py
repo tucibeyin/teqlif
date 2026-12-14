@@ -168,6 +168,14 @@ def has_subscription(user_type: str) -> bool:
     return user_type in SUBSCRIPTION_TIERS
 
 
+def require_premium(user_type: str) -> bool:
+    """PREMIUM veya üstü (tier3–tier4) ise True döner.
+
+    PRO/PRO+ (tier1–tier2) erişemeyen araçlar için kapı kontrolü.
+    """
+    return TIER_RANK.get(user_type, 0) >= TIER_RANK[TIER_3]
+
+
 def tier_rank(user_type: str) -> int:
     """Tier sıralaması (0=standard … 4=tier4)."""
     return TIER_RANK.get(user_type, 0)

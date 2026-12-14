@@ -20,7 +20,7 @@ class _MarketIntelligenceScreenState extends ConsumerState<MarketIntelligenceScr
   @override
   void initState() {
     super.initState();
-    if (UserTier.hasSubscription(widget.userType)) {
+    if (UserTier.isTier3OrAbove(widget.userType)) {
       Future.microtask(() => ref.read(marketIntelligenceProvider.notifier).load());
     }
   }
@@ -33,12 +33,12 @@ class _MarketIntelligenceScreenState extends ConsumerState<MarketIntelligenceScr
 
     final bodyContent = state.loading
         ? const Center(child: CircularProgressIndicator())
-        : (state.hasError && UserTier.hasSubscription(widget.userType))
+        : (state.hasError && UserTier.isTier3OrAbove(widget.userType))
             ? _buildError(loc, viewModel)
             : Stack(
                 children: [
                   _buildContent(loc, state, viewModel),
-                  if (!UserTier.hasSubscription(widget.userType)) _buildPaywall(context, loc),
+                  if (!UserTier.isTier3OrAbove(widget.userType)) _buildPaywall(context, loc),
                 ],
               );
 

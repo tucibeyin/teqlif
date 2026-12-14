@@ -45,7 +45,7 @@ class _LiveStreamHistoryScreenState extends ConsumerState<LiveStreamHistoryScree
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.hasSubscription(widget.userType) && !widget.isEmbedded) {
+    if (!UserTier.isTier3OrAbove(widget.userType) && !widget.isEmbedded) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(

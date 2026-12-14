@@ -24,7 +24,7 @@ from app.models.stream import LiveStream
 from app.models.user import User
 from app.schemas.stream import JoinTokenOut, StreamOut, StreamStart, StreamTokenOut, SwipeLiveConfig
 from app.services.like_service import LikeService
-from app.services.subscription.tier import FEED_TOP_TIER_BOOST, TIER_STANDARD, has_subscription, is_top_tier
+from app.services.subscription.tier import FEED_TOP_TIER_BOOST, TIER_STANDARD, is_top_tier, require_premium
 from app.utils.auth import bearer_scheme, decode_token, get_current_user
 
 logger = get_logger(__name__)
@@ -322,7 +322,7 @@ async def get_stream_recording(
         raise HTTPException(status_code=404, detail={"error": {"code": "STREAM_NOT_FOUND"}})
     if stream.host_id != current_user.id:
         raise HTTPException(status_code=403, detail={"error": {"code": "FORBIDDEN"}})
-    if not has_subscription(current_user.user_type):
+    if not require_premium(current_user.user_type):
         raise HTTPException(status_code=403, detail={"error": {"code": "PRO_REQUIRED"}})
 
     # Concat tamamlanmışsa birleşik kayıt önceliklenir; yoksa en son part döner

@@ -27,7 +27,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
 
-    if (!UserTier.hasSubscription(widget.userType)) {
+    if (!UserTier.isTier3OrAbove(widget.userType)) {
       return Scaffold(
         backgroundColor: AppColors.bg(context),
         appBar: AppBar(

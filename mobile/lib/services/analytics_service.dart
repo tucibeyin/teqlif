@@ -153,13 +153,13 @@ class AnalyticsService {
   }
 
   /// Pro satıcı kapsamlı analitik — SWR stream (cache → network).
-  /// Önce Hive cache'den anlık emit, sonra `/api/analytics/pro-insights`'tan taze veri.
+  /// Önce Hive cache'den anlık emit, sonra `/api/analytics/sub-insights`'tan taze veri.
   Stream<ProInsightsData> getProInsights({
     String? startDate,
     String? endDate,
     bool bypassCache = false,
   }) {
-    var url = '${_api.config.baseUrl}/analytics/pro-insights';
+    var url = '${_api.config.baseUrl}/analytics/sub-insights';
     final params = <String>[];
     if (startDate != null) params.add('start_date=$startDate');
     if (endDate != null) params.add('end_date=$endDate');
@@ -177,7 +177,7 @@ class AnalyticsService {
   /// PRO gelişmiş metrikler — SWR stream (cache → network).
   Stream<ProMetrics> getProMetrics({bool bypassCache = false}) =>
       _apiService.get<ProMetrics>(
-        url: '${_api.config.baseUrl}/analytics/pro/metrics',
+        url: '${_api.config.baseUrl}/analytics/sub/metrics',
         cacheKey: StorageService.userScopedKey('pro_metrics'),
         fromJson: (raw) => ProMetrics.fromJson(raw as Map<String, dynamic>),
         bypassCache: bypassCache,

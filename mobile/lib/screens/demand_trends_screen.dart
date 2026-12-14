@@ -14,7 +14,7 @@ class DemandTrendsScreen extends ConsumerWidget {
   final String userType;
   const DemandTrendsScreen({super.key, this.userType = UserTier.standard});
 
-  bool get _hasSubscription => UserTier.hasSubscription(userType);
+  bool get _hasSubscription => UserTier.isTier3OrAbove(userType);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

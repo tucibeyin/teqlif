@@ -27,7 +27,7 @@ from app.models.teqlik_transaction import TeqlikTransaction
 from app.models.user import User
 from app.services import credit_service
 from app.services.credit_service import CreditFeature
-from app.services.subscription.tier import has_subscription
+from app.services.subscription.tier import require_premium
 from app.utils.auth import get_current_user, invalidate_user_session_cache
 from app.utils.redis_client import get_redis
 
@@ -432,10 +432,10 @@ async def retargeting_audience(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    PRO: İlanı görüntüleyen ama satın almayan kullanıcı sayısını döner.
+    PREMIUM: İlanı görüntüleyen ama satın almayan kullanıcı sayısını döner.
     ClickHouse feed_analytics + user_events tablosundan çekilir.
     """
-    if not has_subscription(current_user.user_type):
+    if not require_premium(current_user.user_type):
         raise ForbiddenException(code="PRO_REQUIRED")
 
     listing = await db.scalar(select(Listing).where(Listing.id == listing_id, Listing.user_id == current_user.id))
@@ -544,10 +544,10 @@ async def send_retargeting(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    PRO: İlanı görüntüleyen ama satın almayan kullanıcılara kişiselleştirilmiş bildirim gönderir.
+    PREMIUM: İlanı görüntüleyen ama satın almayan kullanıcılara kişiselleştirilmiş bildirim gönderir.
     1 TEQlik per kişi (blast kredi sayımına dahil edilmez — ayrı bir işlem).
     """
-    if not has_subscription(current_user.user_type):
+    if not require_premium(current_user.user_type):
         raise ForbiddenException(code="PRO_REQUIRED")
 
     listing = await db.scalar(select(Listing).where(Listing.id == body.listing_id, Listing.user_id == current_user.id))

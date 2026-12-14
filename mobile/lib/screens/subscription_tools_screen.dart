@@ -646,7 +646,7 @@ class _ToolCard extends ConsumerWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           child: InkWell(
-            onTap: onTap,
+            onTap: isLocked ? null : onTap,
             splashColor: pressColor,
             highlightColor: pressColor,
             child: Padding(
