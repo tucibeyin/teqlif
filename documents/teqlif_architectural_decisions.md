@@ -4839,3 +4839,42 @@ Kullanıcı filterbar'da tarih seçtiğinde hem listing analitikleri hem de feed
 | `mobile/lib/services/analytics_service.dart` | `getFeedStats(days)` → `getFeedStats(startDate, endDate)` |
 | `mobile/lib/screens/viewmodels/listing_analytics_view_model.dart` | `feedStatsProvider` family → autoDispose, filter bağlantısı |
 | `mobile/lib/screens/listing_analytics_screen.dart` | `_FeedStatsCard` SegmentedButton kaldırıldı; StatefulWidget → Widget |
+
+---
+
+## §74 — Android minSdk 21 → 24 + firebase_core 5.x KGP Fix
+
+**Commit:** 2d91d0a3  
+**Tarih:** Aralık 2026
+
+### Bağlam
+
+`flutter build apk --release` çıktısında 6 adet KGP (Kotlin Gradle Plugin) uyarısı bulunuyordu. Bu uyarılar Flutter'ın gelecek sürümlerinde build hatasına dönüşecek. `firebase_core 5.x` ve `firebase_messaging 17.x`, "Built-in Kotlin" migrasyonunu içeren versiyonlardır — ancak minSdk ≥ 24 (Android 7.0) gerektirir.
+
+### Karar
+
+- `firebase_core ^4.5.0 → ^5.0.0` (5.3.0 çözümlendi)
+- `firebase_messaging ^16.1.2 → ^17.0.0` (17.2.0 çözümlendi)
+- `android/app/build.gradle.kts`: `minSdk = flutter.minSdkVersion` → `minSdk = 24`
+- `pubspec.yaml`: `flutter_launcher_icons.min_sdk_android: 21 → 24`
+
+**Trade-off:** Android 5.0–6.x (API 21–23) desteği kaldırıldı. Türkiye Android marketinde bu segment ~%0.5-1'in altında ve projede sıfıra yakın aktif kullanıcı.
+
+**Kalan KGP uyarıları (düzeltilemiyor):**
+
+| Paket | Neden |
+|-------|-------|
+| `video_compress` | KGP-fix'li sürüm yok |
+| `flutter_webrtc` | KGP-fix'li sürüm livekit_client ile incompatible |
+| `flutter_callkit_incoming` | KGP-fix'li sürüm yok |
+| `flutter_image_compress_common` | KGP-fix'li sürüm yok |
+| `sentry_flutter 10.x` | minSdk 26 + iOS CocoaPods→SPM migration gerektirir; maliyet çok yüksek |
+
+### Etkilenen Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `mobile/pubspec.yaml` | firebase_core + firebase_messaging constraint bump; min_sdk_android 21→24 |
+| `mobile/pubspec.lock` | Bağımlılık güncellemesi |
+| `mobile/android/app/build.gradle.kts` | `minSdk = 24` |
+
