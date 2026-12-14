@@ -764,8 +764,8 @@ async def pro_insights(
     """
     from app.use_cases.analytics.sub_insights_use_case import SubInsightsUseCase
 
-    if not require_premium(current_user.user_type):
-        raise ForbiddenException(code="PREMIUM_REQUIRED")
+    if not has_subscription(current_user.user_type):
+        raise ForbiddenException(code="PRO_REQUIRED")
 
     uid = current_user.id
     _locale = get_locale(current_user, request)
@@ -1764,8 +1764,8 @@ async def get_pro_metrics(
     PRO kullanıcılar için gelişmiş metrikler (T-1).
     Gece batch'te precompute edilir, node1 Redis'ten servis edilir — CH'a dokunmaz.
     """
-    if not require_premium(current_user.user_type):
-        raise ForbiddenException(code="PREMIUM_REQUIRED")
+    if not has_subscription(current_user.user_type):
+        raise ForbiddenException(code="PRO_REQUIRED")
 
     uid = current_user.id
     cache_key = f"cache:sub_metrics:{uid}"
