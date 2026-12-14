@@ -748,6 +748,7 @@ async def market_trends(
     return response_data
 
 
+@router.get("/pro-insights", include_in_schema=False)
 @router.get("/sub-insights")
 async def pro_insights(
     request: Request,
@@ -1752,6 +1753,7 @@ async def demand_radar(
 # ── PRO Metrik Endpointleri ───────────────────────────────────────────────────
 
 
+@router.get("/pro/metrics", include_in_schema=False)
 @router.get("/sub/metrics")
 async def get_pro_metrics(
     request: Request,
