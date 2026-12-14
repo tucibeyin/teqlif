@@ -7,7 +7,7 @@ from app.core.exceptions import BadRequestException, ContentPolicyException, For
 from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.services import storage_service as storage
-from app.use_cases.listings.commands.create_listing import VALID_CONDITIONS
+from app.use_cases.listings.commands.create_listing import VALID_CATEGORIES, VALID_CONDITIONS
 
 logger = get_logger(__name__)
 
@@ -25,6 +25,11 @@ def _parse_url_set(raw) -> set:
         return set(parsed) if isinstance(parsed, list) else set()
     except (json.JSONDecodeError, TypeError):
         return set()
+
+
+def _owns_upload_url(url: str, user_id: int) -> bool:
+    """URL'nin bu kullanıcıya ait upload prefix'ini taşıyıp taşımadığını doğrular."""
+    return url.startswith(f"/uploads/listings/{user_id}/")
 
 
 def _derive_thumb_key(key: str) -> str:
@@ -66,6 +71,12 @@ class UpdateListingCommand:
 
         if title is not None and not title.strip():
             raise BadRequestException(code="LISTING_TITLE_REQUIRED")
+
+        if price is not None and price <= 0:
+            raise BadRequestException(code="INVALID_PRICE")
+
+        if category is not None and category.strip().lower() not in VALID_CATEGORIES:
+            raise BadRequestException(code="INVALID_CATEGORY")
 
         if condition is not None:
             cond = condition.strip().lower()
@@ -115,6 +126,10 @@ class UpdateListingCommand:
                 old_url_set = _parse_url_set(listing.image_urls)
                 new_list = list(image_urls) if image_urls else []
                 new_url_set = set(new_list)
+                # IDOR koruma: yalnızca bu kullanıcının yüklediği URL'ler eklenebilir
+                for url in new_url_set - old_url_set:
+                    if url.startswith("/uploads/") and not _owns_upload_url(url, user_id):
+                        raise ForbiddenException(code="MEDIA_OWNERSHIP_VIOLATION")
                 # Kaldırılan fotoğrafları MinIO'dan silinmek üzere işaretle
                 for url in old_url_set - new_url_set:
                     if url.startswith("/uploads/"):
@@ -134,6 +149,14 @@ class UpdateListingCommand:
 
             if video_url is not _UNSET:
                 old_video = listing.video_url
+                # IDOR koruma: değiştiriliyorsa sahiplik doğrula
+                if (
+                    video_url is not None
+                    and video_url != old_video
+                    and video_url.startswith("/uploads/")
+                    and not _owns_upload_url(video_url, user_id)
+                ):
+                    raise ForbiddenException(code="MEDIA_OWNERSHIP_VIOLATION")
                 listing.video_url = video_url  # None = kaldır, str = güncelle
                 if old_video and old_video != video_url and old_video.startswith("/uploads/"):
                     files_to_delete.append(old_video[len("/uploads/") :])

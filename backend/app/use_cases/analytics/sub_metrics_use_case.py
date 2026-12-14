@@ -3,6 +3,8 @@ import logging
 from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.use_cases.listings.commands.create_listing import VALID_CATEGORIES
+
 logger = logging.getLogger(__name__)
 
 
@@ -64,17 +66,21 @@ class SubMetricsUseCase:
                     avg_dwell = round(float(dwell.result_rows[0][0]), 1)
 
                 # search_visibility
+                # savunma katmanı: DB'den gelen kategoriler VALID_CATEGORIES içinde olmalı
+                categories = [c for c in categories if c in VALID_CATEGORIES]
                 if categories:
-                    cats_str = ",".join(f"'{c}'" for c in categories)
-                    search = await ch.query(f"""
+                    search = await ch.query(
+                        """
                         SELECT category, count(*) AS search_count
                         FROM search_events
-                        WHERE category IN ({cats_str})
+                        WHERE category IN {cats:Array(String)}
                           AND timestamp >= now() - INTERVAL 30 DAY
                         GROUP BY category
                         ORDER BY search_count DESC
                         LIMIT 5
-                    """)
+                        """,
+                        parameters={"cats": categories},
+                    )
                     search_visibility = [{"category": r[0], "search_count": int(r[1])} for r in search.result_rows]
 
                 # best_posting_hour

@@ -110,7 +110,7 @@ async def upload_listing_video(
         raise BadRequestException(code="INVALID_VIDEO_FORMAT")
 
     # Ham videoyu MinIO'ya yükle — FFmpeg işlemi HTTP bağlantısını tutmaz
-    video_key = f"listings/video/{uuid.uuid4().hex}.mp4"
+    video_key = f"listings/video/{current_user.id}/{uuid.uuid4().hex}.mp4"
     video_url = await storage.upload_bytes_async(video_key, data, "video/mp4")
 
     # İlk kareyi sync çıkar (~50-100ms) — mobile anında alır, timing race yok
@@ -154,9 +154,9 @@ async def upload_image(
         raise BadRequestException(code="INVALID_IMAGE_FORMAT")
 
     base_name = uuid.uuid4().hex
-    filename = f"{base_name}.{ext}"
+    filename = f"listings/{current_user.id}/{base_name}.{ext}"
     thumb_ext = "jpg" if ext in ("jpg", "webp", "gif") else "png"
-    thumb_filename = f"{base_name}_thumb.{thumb_ext}"
+    thumb_filename = f"listings/{current_user.id}/{base_name}_thumb.{thumb_ext}"
 
     url = await storage.upload_bytes_async(filename, data, _IMAGE_CONTENT_TYPES[ext])
 

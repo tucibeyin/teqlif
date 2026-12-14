@@ -15,10 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
     AppException,
+    BadRequestException,
     ForbiddenException,
     NotFoundException,
     ServiceException,
 )
+from app.use_cases.listings.commands.create_listing import VALID_CATEGORIES
 from app.database import get_db
 from app.database_clickhouse import get_buffered_user_event_stats, get_clickhouse_client
 from app.models.analytics import AnalyticsEvent
@@ -766,8 +768,11 @@ async def pro_insights(
     _locale = get_locale(current_user, request)
     _t = _get_t(_locale)
 
-    _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
-    _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
+    try:
+        _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
+        _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
+    except ValueError:
+        raise BadRequestException(code="INVALID_DATE_FORMAT")
 
     # ── Cache Check (skip when date filters applied) ─────────────────────────
     redis = None
@@ -1294,8 +1299,15 @@ async def video_roi(
     if not has_subscription(current_user.user_type):
         raise ForbiddenException(code="PRO_REQUIRED")
 
+    try:
+        _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
+        _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
+    except ValueError:
+        raise BadRequestException(code="INVALID_DATE_FORMAT")
+    _cat_safe = category if category in VALID_CATEGORIES else ""
+
     _vroi_redis = None
-    _vroi_cache_key = f"cache:video_roi:{current_user.id}:{start_date or ''}:{end_date or ''}:{category or ''}"
+    _vroi_cache_key = f"cache:video_roi:{current_user.id}:{start_date or ''}:{end_date or ''}:{_cat_safe}"
     try:
         _vroi_redis = await get_redis()
         _vroi_cached = await _vroi_redis.get(_vroi_cache_key)
@@ -1306,8 +1318,6 @@ async def video_roi(
     except Exception:
         _vroi_redis = None
 
-    _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
-    _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
     _ts_cond = (
         f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
         if (_sd and _ed)
@@ -1423,8 +1433,15 @@ async def gallery_stats(
     if not has_subscription(current_user.user_type):
         raise ForbiddenException(code="PRO_REQUIRED")
 
+    try:
+        _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
+        _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
+    except ValueError:
+        raise BadRequestException(code="INVALID_DATE_FORMAT")
+    _cat_safe = category if category in VALID_CATEGORIES else ""
+
     _gs_redis = None
-    _gs_cache_key = f"cache:gallery_stats:{current_user.id}:{start_date or ''}:{end_date or ''}:{category or ''}"
+    _gs_cache_key = f"cache:gallery_stats:{current_user.id}:{start_date or ''}:{end_date or ''}:{_cat_safe}"
     try:
         _gs_redis = await get_redis()
         _gs_cached = await _gs_redis.get(_gs_cache_key)
@@ -1434,9 +1451,6 @@ async def gallery_stats(
             return _gs_json.loads(_gs_cached)
     except Exception:
         _gs_redis = None
-
-    _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
-    _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
     _ts_cond = (
         f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
         if (_sd and _ed)
@@ -1532,8 +1546,15 @@ async def video_performance(
     if not has_subscription(current_user.user_type):
         raise ForbiddenException(code="PRO_REQUIRED")
 
+    try:
+        _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
+        _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
+    except ValueError:
+        raise BadRequestException(code="INVALID_DATE_FORMAT")
+    _cat_safe = category if category in VALID_CATEGORIES else ""
+
     _vp_redis = None
-    _vp_cache_key = f"cache:video_perf:{current_user.id}:{start_date or ''}:{end_date or ''}:{category or ''}"
+    _vp_cache_key = f"cache:video_perf:{current_user.id}:{start_date or ''}:{end_date or ''}:{_cat_safe}"
     try:
         _vp_redis = await get_redis()
         _vp_cached = await _vp_redis.get(_vp_cache_key)
@@ -1543,9 +1564,6 @@ async def video_performance(
             return _vp_json.loads(_vp_cached)
     except Exception:
         _vp_redis = None
-
-    _sd = _dt.strptime(start_date, "%Y-%m-%d") if start_date else None
-    _ed = (_dt.strptime(end_date, "%Y-%m-%d") + _td(days=1)) if end_date else None
     _ts_cond = (
         f"AND timestamp >= '{_sd.strftime('%Y-%m-%d %H:%M:%S')}' AND timestamp < '{_ed.strftime('%Y-%m-%d %H:%M:%S')}'"
         if (_sd and _ed)
@@ -1628,6 +1646,10 @@ async def demand_radar(
     """
     if not has_subscription(current_user.user_type):
         raise ForbiddenException(code="PRO_REQUIRED")
+
+    # Bilinmeyen kategori: arama yoktur, boş filtre gibi davran
+    if category and category not in VALID_CATEGORIES:
+        category = None
 
     try:
         redis = await get_redis()

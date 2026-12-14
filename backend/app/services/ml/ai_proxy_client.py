@@ -45,7 +45,7 @@ async def _discover_ai_proxy_urls() -> list[str]:
     try:
         r = aioredis.from_url(settings.redis_url, decode_responses=True)
         async with r:
-            keys = await r.keys("edge:metrics:*")
+            keys = [k async for k in r.scan_iter("edge:metrics:*")]
             nodes: list[tuple[int, str]] = []  # (priority, url)
             for key in keys:
                 raw = await r.get(key)
