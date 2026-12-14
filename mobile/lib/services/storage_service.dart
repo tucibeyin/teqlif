@@ -276,11 +276,20 @@ class StorageService {
     _cachedUserId = null;
     _cachedAvatarUrl = null;        // CACHE-03: stale avatar sıfırla
     await Future.wait([
-      _secureStorage.deleteAll(),
+      _deleteAllSecure(),
       SharedPreferences.getInstance().then((p) => p.clear()),
       _clearAllLocalBoxes(),
       OfflineQueueService.clear(),  // CACHE-03: başkası adına gönderimi engelle
     ]);
+  }
+
+  /// flutter_secure_storage v9→v11 geçişinde eski EncryptedSharedPreferences
+  /// verisi yeni AES/GCM şemasıyla uyumsuz; deleteAll() askıda kalabilir.
+  /// In-memory cache zaten temizlendiğinden 5s içinde bitmezse sessizce devam edilir.
+  static Future<void> _deleteAllSecure() async {
+    try {
+      await _secureStorage.deleteAll().timeout(const Duration(seconds: 5));
+    } catch (_) {}
   }
 
   static Future<void> _clearAllLocalBoxes() async {
