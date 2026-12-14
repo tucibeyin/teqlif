@@ -298,12 +298,13 @@ class _SubscriptionToolsScreenState extends ConsumerState<SubscriptionToolsScree
     required List<Widget> children,
     bool initiallyExpanded = false,
   }) {
-    return Container(
+    return Material(
       key: widgetKey,
-      decoration: BoxDecoration(
-        color: AppColors.surfaceVariant(context),
+      color: AppColors.surfaceVariant(context),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border(context)),
+        side: BorderSide(color: AppColors.border(context)),
       ),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
