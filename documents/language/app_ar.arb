@@ -181,9 +181,48 @@
   "walletIbanRegistrationSuccess": "تم حفظ IBAN. ستتم معالجة طلبك عند اكتمال تكامل البنك المؤسسي.",
   "walletIbanRejected": "تم رفض طلب السحب. تم إعادة teqlik إلى حسابك.",
   "walletQueueNumber": "#{id} في الصف",
-  "@walletQueueNumber": [["placeholders", [["id", [["type", "int"]]]]]],
+  "@walletQueueNumber": [
+    [
+      "placeholders",
+      [
+        [
+          "id",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletPendingEarningsDesc": "{amount} teqlik — متاح بعد {days} أيام",
-  "@walletPendingEarningsDesc": [["placeholders", [["amount", [["type", "int"]]], ["days", [["type", "int"]]]]]],
+  "@walletPendingEarningsDesc": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ],
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletStartStreamCta": "ابدأ البث",
   "walletEarningsTitle": "أرباح الهدايا",
   "walletRestorePrompt": "اضغط لاستعادة اشتراكك",
@@ -196,7 +235,22 @@
   "walletNoEarningsYet": "لا توجد أرباح هدايا بعد. ابدأ البث لكسب teqlik.",
   "notifPendingEarningsTitle": "لديك أرباح teqlik معلقة!",
   "notifPendingEarningsBody": "{amount} teqlik في انتظار التحقق من الحساب.",
-  "@notifPendingEarningsBody": [["placeholders", [["amount", [["type", "int"]]]]]],
+  "@notifPendingEarningsBody": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletConvertLegalNotice": "الخيار C: سيتم تحويل رصيدك المتاح إلى teqlik ولا يمكن سحبه نقداً مرة أخرى. تأكيد؟",
   "walletIbanLegalNote": "سيتم التحويل إلى IBAN الخاص بك عند اكتمال تكامل البنك المؤسسي.",
   "walletMasakNotice": "وفقاً للوائح التنظيمية، تتم المدفوعات فقط من حساب بنكي مؤسسي إلى الحساب الشخصي لصاحب IBAN.",
@@ -206,7 +260,6 @@
   "walletAllLabel": "الكل",
   "walletTxnIapPurchase": "تم شراء teqlik",
   "walletTxnProMonthly": "اشتراك PRO الشهري",
-
   "walletTxnProAnnual": "اشتراك PRO السنوي",
   "walletTxnProBiannual": "اشتراك PRO لـ 6 أشهر",
   "walletTxnProSubscription": "اشتراك PRO",
@@ -4939,13 +4992,13 @@
       ]
     ]
   ],
-  "callParticipantJoined": "{name} انضم إلى المكالمة",
+  "callParticipantJoined": "انضم {username} إلى المكالمة",
   "@callParticipantJoined": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -4956,13 +5009,13 @@
       ]
     ]
   ],
-  "callParticipantLeft": "{name} غادر المكالمة",
+  "callParticipantLeft": "غادر {username} المكالمة",
   "@callParticipantLeft": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -5046,13 +5099,13 @@
     ]
   ],
   "callRemoveParticipantTitle": "إزالة من المكالمة",
-  "callRemoveParticipantConfirm": "هل تريد إزالة {name} من المكالمة؟",
+  "callRemoveParticipantConfirm": "هل تريد إزالة {username} من المكالمة؟",
   "@callRemoveParticipantConfirm": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -6758,18 +6811,87 @@
   "creditGateAiDescTitle": "وصف بالذكاء الاصطناعي",
   "creditGateReactivationTitle": "إعادة نشر الإعلان",
   "creditGateFreeRemaining": "لديك {remaining} / {total} رصيد مجاني هذه الفترة",
-  "@creditGateFreeRemaining": [["placeholders", [["remaining", [["type", "int"]]], ["total", [["type", "int"]]]]]],
+  "@creditGateFreeRemaining": [
+    [
+      "placeholders",
+      [
+        [
+          "remaining",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ],
+        [
+          "total",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateWithinWindow": "نافذة 30 يوماً — هذا الإجراء مجاني",
   "creditGateStandardPaid": "لا توجد رصيد مجاني للأعضاء العاديين",
   "creditGateProExhausted": "لقد استخدمت جميع الـ {total} رصيد المجاني هذه الفترة",
-  "@creditGateProExhausted": [["placeholders", [["total", [["type", "int"]]]]]],
+  "@creditGateProExhausted": [
+    [
+      "placeholders",
+      [
+        [
+          "total",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateCostLabel": "التكلفة",
   "creditGateFree": "مجاني",
   "creditGateCostValue": "{cost} teqlik",
-  "@creditGateCostValue": [["placeholders", [["cost", [["type", "int"]]]]]],
+  "@creditGateCostValue": [
+    [
+      "placeholders",
+      [
+        [
+          "cost",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateBalanceLabel": "رصيدك",
   "creditGateBalanceValue": "{balance} teqlik",
-  "@creditGateBalanceValue": [["placeholders", [["balance", [["type", "int"]]]]]],
+  "@creditGateBalanceValue": [
+    [
+      "placeholders",
+      [
+        [
+          "balance",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateInsufficientBalance": "رصيد غير كافٍ. أضف teqlik للمتابعة.",
   "creditGateConfirm": "تأكيد",
   "creditGateGoToWallet": "إلى المحفظة",
@@ -6777,11 +6899,56 @@
   "walletHeroPrivilegesBtn": "مزاياي",
   "walletEarningsProBadge": "👑 {rate}%",
   "walletProDaysBadge": "PRO · {days} أيام",
-  "@walletProDaysBadge": [["placeholders", [["days", [["type", "int"]]]]]],
+  "@walletProDaysBadge": [
+    [
+      "placeholders",
+      [
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProRenewalDate": "التجديد: {date}",
-  "@walletProRenewalDate": [["placeholders", [["date", [["type", "String"]]]]]],
+  "@walletProRenewalDate": [
+    [
+      "placeholders",
+      [
+        [
+          "date",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProDaysRemaining": "متبقٍ {days} أيام",
-  "@walletProDaysRemaining": [["placeholders", [["days", [["type", "int"]]]]]],
+  "@walletProDaysRemaining": [
+    [
+      "placeholders",
+      [
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProDaysUnit": "أيام متبقية",
   "walletProManageAppStore": "إدارة في App Store",
   "walletProMonthlyCreditsTitle": "الرصيد الشهري",
@@ -6790,11 +6957,26 @@
   "walletProCommissionLabel": "عمولة المنصة",
   "walletProCommissionNote": "حصري للأعضاء",
   "walletProTopPlanTitle": "أعلى خطة نشطة!",
-  "walletProTopPlanDesc": "لديك جميع المزايا مع PRO السنوي.",
+  "walletProTopPlanDesc": "تمتع بجميع مزايا PREMIUM.",
   "walletProUpgradeTitle": "ترقية خطتك",
   "walletProUpgradeNote": "يحسب iOS السعر المتناسب للترقيات تلقائياً.",
   "walletProUpgradeSaving": "توفير {percent}%",
-  "@walletProUpgradeSaving": [["placeholders", [["percent", [["type", "int"]]]]]],
+  "@walletProUpgradeSaving": [
+    [
+      "placeholders",
+      [
+        [
+          "percent",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "subMonthlyFull": "PRO شهري",
   "subQuarterlyFull": "PRO 3 أشهر",
   "subBiannualFull": "PRO 6 أشهر",
@@ -6808,7 +6990,6 @@
   "walletNegativeBalanceNote": "رصيد سالب بسبب الاسترداد",
   "tooltipGridView": "عرض الشبكة",
   "tooltipListView": "عرض القائمة",
-
   "tierLabelPro": "PRO",
   "tierLabelProPlus": "PRO +",
   "tierLabelPremium": "PREMIUM",
@@ -6817,7 +6998,6 @@
   "tierProPlusDesc": "90% حصة هدايا · 180 ساعة/شهر · 720p",
   "tierPremiumDesc": "100% حصة هدايا · 360 ساعة/شهر · 1080p",
   "tierPremiumPlusDesc": "100% حصة هدايا · بث غير محدود · 1080p",
-
   "subStreamHoursTitle": "مدة البث",
   "subStreamHoursInfoTitle": "ما هي مدة البث؟",
   "subStreamHoursInfoDesc": "يعرض إجمالي وقت البث المباشر المتاح لك هذا الشهر. يتحدد الحد الأقصى وفقًا لخطة اشتراكك ويتجدد في بداية كل شهر.",
@@ -6829,28 +7009,30 @@
   "liveStreamQualityLabel": "جودة البث",
   "streamMonthlyLimitReached": "وصلت إلى الحد الشهري للبث.",
   "streamMonthlyLimitDesc": "انتهت ساعات البث الشهرية لخطتك. تُجدَّد في الدورة التالية أو قم بترقية خطتك.",
-
-  "walletProTopPlanDesc": "تمتع بجميع مزايا PREMIUM.",
   "subStatusTierBadge": "عضو {tier}",
   "@proStatusTierBadge": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
-
   "subAutoRenewOff": "التجديد التلقائي معطّل",
   "subPendingDowngrade": "في انتظار التخفيض إلى {tier}",
   "@proPendingDowngrade": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
-
   "tierLabelNormal": "عادي",
   "streamHoursLeft": "تبقّى {hours} هذا الشهر",
   "@streamHoursLeft": {
     "placeholders": {
-      "hours": {"type": "int"}
+      "hours": {
+        "type": "int"
+      }
     }
   },
   "upgradeToPro": "الترقية إلى PRO",
@@ -6864,7 +7046,9 @@
   "subHubCommission": "{rate}٪ من أرباحك",
   "@proHubCommission": {
     "placeholders": {
-      "rate": {"type": "int"}
+      "rate": {
+        "type": "int"
+      }
     }
   },
   "streamQuality540p": "540p · قياسي",
@@ -6877,7 +7061,9 @@
   "streamQualityLocked": "يتطلب {tier} لهذه الجودة",
   "@streamQualityLocked": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
   "recordingNetEarnings": "صافي الأرباح",
@@ -6885,8 +7071,12 @@
   "recordingFomoLine": "مع {tier} كنت ستكسب {amount} أكثر",
   "@recordingFomoLine": {
     "placeholders": {
-      "tier": {"type": "String"},
-      "amount": {"type": "String"}
+      "tier": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "membershipBadgeLabel": "العضوية",
@@ -6931,7 +7121,22 @@
   "walletTeqlikSeePackagesBtn": "عرض باقات teqlik",
   "walletTeqlikPacksTitle": "باقات teqlik",
   "walletTeqlikBuyAmount": "شراء {amount} teqlik",
-  "@walletTeqlikBuyAmount": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletTeqlikBuyAmount": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletTeqlikPacksSubtitle": "اشترِ بأمان عبر App Store",
   "walletTeqlikIapNote": "مشتريات teqlik رسوم لمرة واحدة. ليست اشتراكًا.",
   "walletRestoreBtn": "استعادة المشتريات",
@@ -6939,10 +7144,40 @@
   "walletTeqlikMoreDesc": "شاهد البث، أرسل هدايا، عزز محتواك\nواستخدم أدوات الذكاء الاصطناعي",
   "walletTeqlikUseCasesHeader": "ماذا يمكنك أن تفعل بـ teqlik؟",
   "walletTeqlikPurchasedTxn": "تم شراء {amount} teqlik",
-  "@walletTeqlikPurchasedTxn": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletTeqlikPurchasedTxn": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletEarningsPending": "أرباحك قيد المعالجة",
   "walletEarningsAvailable": "{amount} teqlik جاهزة للاستخدام",
-  "@walletEarningsAvailable": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletEarningsAvailable": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletEarnings7DayNote": "سيُضاف إلى حسابك خلال 7 أيام",
   "iapPackBadgePopular": "الأكثر شيوعًا",
   "iapPackBadgeBestValue": "الأفضل قيمة",
@@ -6984,13 +7219,6 @@
   "raidOverlayNoStreams": "لا يوجد بث آخر نشط الآن",
   "raidOverlayStreamEnded": "انتهى هذا البث. شكراً! 👋",
   "raidOverlayRaidBtn": "غارة!",
-  "callParticipantJoined": "انضم {username} إلى المكالمة",
-  "@callParticipantJoined": [["placeholders", [["username", [["type", "String"]]]]]],
-  "callParticipantLeft": "غادر {username} المكالمة",
-  "@callParticipantLeft": [["placeholders", [["username", [["type", "String"]]]]]],
-  "callRemoveParticipantTitle": "إزالة من المكالمة",
-  "callRemoveParticipantConfirm": "هل تريد إزالة {username} من المكالمة؟",
-  "@callRemoveParticipantConfirm": [["placeholders", [["username", [["type", "String"]]]]]],
   "callRemoveParticipantAction": "إزالة",
   "callNoParticipantsFound": "لم يُعثر على أحد",
   "callStatusBusy": "مشغول",
@@ -7001,7 +7229,22 @@
   "ratingsReplyBtn": "رد",
   "ratingsReplyHint": "اكتب ردك...",
   "ratingsEditedBadge": "تم التعديل ({count}x)",
-  "@ratingsEditedBadge": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@ratingsEditedBadge": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "ratingLabel1": "سيء جداً",
   "ratingLabel2": "سيء",
   "ratingLabel3": "متوسط",
@@ -7019,12 +7262,123 @@
   "featureProOnly": "هذه الميزة متاحة فقط للمستخدمين PRO.",
   "genericLoadError": "تعذّر تحميل البيانات.",
   "timeAgoMinutes": "منذ {count} د",
-  "@timeAgoMinutes": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoMinutes": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "timeAgoHours": "منذ {count} س",
-  "@timeAgoHours": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoHours": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "timeAgoDays": "منذ {count} ي",
-  "@timeAgoDays": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoDays": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "liveLeaveStageBtn": "✕ مغادرة المسرح",
   "recordingOrderCount": "{count} طلبات",
-  "@recordingOrderCount": [["placeholders", [["count", [["type", "String"]]]]]]
+  "@recordingOrderCount": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "proToolSalesTitle": "تقرير المبيعات والجمهور",
+  "proToolListingsTitle": "تحليلات الإعلانات",
+  "proToolBestTimeTitle": "أفضل وقت للبث",
+  "proToolConversionTitle": "تحليل التحويلات",
+  "proToolMarketTitle": "معلومات السوق",
+  "proToolStreamHistoryTitle": "بثوثي السابقة",
+  "proToolStreamHistoryEmpty": "لا توجد بثوث مكتملة بعد.",
+  "proSectionOverview": "نظرة عامة",
+  "proSectionFunnel": "قمع المبيعات",
+  "proSectionTips": "نصائح ذكية",
+  "proSectionHotLeads": "العملاء المحتملون",
+  "proSectionPriceIntel": "معلومات الأسعار",
+  "proSectionStreamPerf": "أداء البث",
+  "proSectionPeakHours": "ساعات الذروة",
+  "proSectionAIMetrics": "مقاييس الذكاء الاصطناعي",
+  "proKpiRevenue30d": "الإيرادات (30 يوم)",
+  "proKpiSales": "المبيعات",
+  "proKpiItemUnit": "عنصر",
+  "proKpiLast30d": "آخر 30 يومًا",
+  "proKpiBids": "العطاءات",
+  "proKpiBidUnit": "عطاء",
+  "proKpiActiveListings": "الإعلانات النشطة",
+  "proKpiListingUnit": "إعلان",
+  "proKpiTotalUnit": "الإجمالي",
+  "proFunnelViews": "مشاهدات",
+  "proFunnelDwells": "التفاعل",
+  "proFunnelHesitation": "التردد",
+  "proFunnelBid": "عطاء",
+  "proFunnelSale": "بيع",
+  "proFunnelViewToBid": "مشاهدة ← عطاء",
+  "proFunnelBidToSale": "عطاء ← بيع",
+  "proHotLeadsDesc": "هؤلاء شاهدوا إعلاناتك ولم يشتروا بعد.",
+  "proPriceIntelDesc": "كيف تقارن أسعارك بالمنافسين؟ لا تفوّت الفرص.",
+  "proPeakHoursDesc": "ابثّ خلال هذه الساعات للوصول إلى المزيد من المشترين.",
+  "proNoStreams": "لا توجد بثوث مكتملة بعد.",
+  "proStreamTotal": "إجمالي البثوث",
+  "proStreamThisMonth": "هذا الشهر",
+  "proStreamAvgViewers": "متوسط المشاهدين",
+  "proStreamPeak": "ذروة المشاهدين",
+  "proStreamAvgDuration": "متوسط {dur} د",
+  "proStreamRowStats": "{viewers} مشاهد · {bids} عطاء · {dur} د",
+  "proEngagements": "تفاعل",
+  "proMetricAvgDwell": "متوسط وقت التأمل",
+  "proMetricBestHour": "أفضل ساعة مشاهدة",
+  "proMetricReturnViewers": "المشاهدون العائدون",
+  "proMetricSearchVisibility": "ظهور البحث",
+  "proSearchCount": "بُحث {count} مرة",
+  "proShowAll": "عرض {count} آخرين",
+  "proShowLess": "عرض أقل",
+  "proLoadError": "فشل تحميل البيانات:",
+  "proLoadFailed": "فشل تحميل البيانات."
 }

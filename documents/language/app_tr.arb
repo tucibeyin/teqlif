@@ -209,9 +209,48 @@
   "walletIbanRegistrationSuccess": "IBAN kaydedildi. Kurumsal banka entegrasyonu tamamlandığında işleminiz başlayacak.",
   "walletIbanRejected": "Çekim talebiniz reddedildi. teqlik hesabınıza iade edildi.",
   "walletQueueNumber": "#{id} Sıra",
-  "@walletQueueNumber": [["placeholders", [["id", [["type", "int"]]]]]],
+  "@walletQueueNumber": [
+    [
+      "placeholders",
+      [
+        [
+          "id",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletPendingEarningsDesc": "{amount} teqlik — {days} gün sonra serbest",
-  "@walletPendingEarningsDesc": [["placeholders", [["amount", [["type", "int"]]], ["days", [["type", "int"]]]]]],
+  "@walletPendingEarningsDesc": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ],
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletStartStreamCta": "Yayın Başlat",
   "walletEarningsTitle": "HEDİYE KAZANCINIZ",
   "walletRestorePrompt": "Aboneliğini geri yüklemek için dokun",
@@ -224,7 +263,22 @@
   "walletNoEarningsYet": "Henüz hediye kazancı yok. Yayın başlatarak teqlik kazanın.",
   "notifPendingEarningsTitle": "Bekleyen teqlik kazancın var!",
   "notifPendingEarningsBody": "{amount} teqlik kazancın hesabını doğrulaman bekleniyor.",
-  "@notifPendingEarningsBody": [["placeholders", [["amount", [["type", "int"]]]]]],
+  "@notifPendingEarningsBody": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletConvertLegalNotice": "Seçenek C: available bakiyeniz teqlik'e dönüştürülecek ve bir daha nakde çevrilemez. Onaylıyor musunuz?",
   "walletIbanLegalNote": "Kurumsal banka entegrasyonu tamamlandığında IBAN'ınıza transfer yapılacak.",
   "walletMasakNotice": "MASAK düzenlemeleri gereği ödeme yalnızca şirket banka hesabından IBAN sahibinin kişisel hesabına yapılır. Üçüncü taraf IBAN kabul edilmez.",
@@ -234,7 +288,6 @@
   "walletAllLabel": "Tamamı",
   "walletTxnIapPurchase": "teqlik satın alındı",
   "walletTxnProMonthly": "Aylık PRO Aboneliği",
-
   "walletTxnProAnnual": "Yıllık PRO Aboneliği",
   "walletTxnProBiannual": "6 Aylık PRO Aboneliği",
   "walletTxnProSubscription": "PRO Aboneliği",
@@ -262,7 +315,7 @@
   "subCreditAiDesc": "Yapay zeka ile ilan açıklaması",
   "subCreditReactivation": "Yeniden Yayınla",
   "subCreditReactivationDesc": "Süresi dolan ilanı yeniden yayına alma",
-  "subPopularBadge": "POPÜLER",
+  "subPopularBadge": "Popüler",
   "subStartBtn": "Üyeliği Başlat",
   "subCtaTier1": "PRO'ya Geç",
   "subCtaTier2": "PRO+'a Geç",
@@ -271,7 +324,6 @@
   "subUpgradeButton": "Planı Yükselt",
   "subUpgradeSheetTitle": "Planını Yükselt",
   "subUpgradeSheetSubtitle": "Daha yüksek bir plana geç, daha fazla tasarruf et.",
-  "subPopularBadge": "Popüler",
   "subPlanBadgeBest": "En İyi Değer",
   "subRestorePurchases": "Satın Alımları Geri Yükle",
   "subAutoRenewNotice": "Abonelik, iptal edilmezse otomatik olarak yenilenir. Mevcut dönem bitmeden en az 24 saat önce iptal edilebilir.",
@@ -4937,13 +4989,13 @@
       ]
     ]
   ],
-  "callParticipantJoined": "{name} aramaya katıldı",
+  "callParticipantJoined": "{username} aramaya katıldı",
   "@callParticipantJoined": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -4954,13 +5006,13 @@
       ]
     ]
   ],
-  "callParticipantLeft": "{name} aramadan ayrıldı",
+  "callParticipantLeft": "{username} aramadan ayrıldı",
   "@callParticipantLeft": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -5044,13 +5096,13 @@
     ]
   ],
   "callRemoveParticipantTitle": "Aramadan Çıkar",
-  "callRemoveParticipantConfirm": "{name} kişisini aramadan çıkarmak istiyor musunuz?",
+  "callRemoveParticipantConfirm": "{username} kişisini aramadan çıkarmak istiyor musunuz?",
   "@callRemoveParticipantConfirm": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -6759,18 +6811,87 @@
   "creditGateAiDescTitle": "Yapay Zeka Açıklama",
   "creditGateReactivationTitle": "İlanı Yeniden Yayınla",
   "creditGateFreeRemaining": "Bu dönem {remaining} / {total} ücretsiz hakkın var",
-  "@creditGateFreeRemaining": [["placeholders", [["remaining", [["type", "int"]]], ["total", [["type", "int"]]]]]],
+  "@creditGateFreeRemaining": [
+    [
+      "placeholders",
+      [
+        [
+          "remaining",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ],
+        [
+          "total",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateWithinWindow": "30 gün penceresi — bu işlem ücretsiz",
   "creditGateStandardPaid": "Standart üyelerde ücretsiz hak bulunmaz",
   "creditGateProExhausted": "Bu dönem {total} ücretsiz hakkının tamamını kullandın",
-  "@creditGateProExhausted": [["placeholders", [["total", [["type", "int"]]]]]],
+  "@creditGateProExhausted": [
+    [
+      "placeholders",
+      [
+        [
+          "total",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateCostLabel": "Maliyet",
   "creditGateFree": "Ücretsiz",
   "creditGateCostValue": "{cost} teqlik",
-  "@creditGateCostValue": [["placeholders", [["cost", [["type", "int"]]]]]],
+  "@creditGateCostValue": [
+    [
+      "placeholders",
+      [
+        [
+          "cost",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateBalanceLabel": "Bakiyeniz",
   "creditGateBalanceValue": "{balance} teqlik",
-  "@creditGateBalanceValue": [["placeholders", [["balance", [["type", "int"]]]]]],
+  "@creditGateBalanceValue": [
+    [
+      "placeholders",
+      [
+        [
+          "balance",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateInsufficientBalance": "Yetersiz bakiye. Devam etmek için teqlik yükleyin.",
   "creditGateConfirm": "Onayla",
   "creditGateGoToWallet": "Cüzdana Git",
@@ -6778,11 +6899,56 @@
   "walletHeroPrivilegesBtn": "Ayrıcalıklarım",
   "walletEarningsProBadge": "👑 %{rate}",
   "walletProDaysBadge": "PRO · {days} gün",
-  "@walletProDaysBadge": [["placeholders", [["days", [["type", "int"]]]]]],
+  "@walletProDaysBadge": [
+    [
+      "placeholders",
+      [
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProRenewalDate": "Yenileme: {date}",
-  "@walletProRenewalDate": [["placeholders", [["date", [["type", "String"]]]]]],
+  "@walletProRenewalDate": [
+    [
+      "placeholders",
+      [
+        [
+          "date",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProDaysRemaining": "{days} gün kaldı",
-  "@walletProDaysRemaining": [["placeholders", [["days", [["type", "int"]]]]]],
+  "@walletProDaysRemaining": [
+    [
+      "placeholders",
+      [
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProDaysUnit": "gün kaldı",
   "walletProManageAppStore": "App Store'da Yönet",
   "walletProMonthlyCreditsTitle": "Aylık Krediler",
@@ -6791,11 +6957,26 @@
   "walletProCommissionLabel": "Platform komisyonu",
   "walletProCommissionNote": "Üyeliğe özel",
   "walletProTopPlanTitle": "En yüksek plan aktif!",
-  "walletProTopPlanDesc": "Yıllık PRO ile tüm ayrıcalıklara sahipsin.",
+  "walletProTopPlanDesc": "PREMIUM üyeliğiyle tüm ayrıcalıklara sahipsin.",
   "walletProUpgradeTitle": "Planını Yükselt",
   "walletProUpgradeNote": "iOS daha yüksek plana geçişte fark ücretini otomatik hesaplar.",
   "walletProUpgradeSaving": "%{percent} tasarruf",
-  "@walletProUpgradeSaving": [["placeholders", [["percent", [["type", "int"]]]]]],
+  "@walletProUpgradeSaving": [
+    [
+      "placeholders",
+      [
+        [
+          "percent",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "subMonthlyFull": "Aylık PRO",
   "subQuarterlyFull": "3 Aylık PRO",
   "subBiannualFull": "6 Aylık PRO",
@@ -6809,7 +6990,6 @@
   "walletNegativeBalanceNote": "İade sebebiyle negatif bakiye",
   "tooltipGridView": "Izgara Görünümü",
   "tooltipListView": "Liste Görünümü",
-
   "tierLabelPro": "PRO",
   "tierLabelProPlus": "PRO +",
   "tierLabelPremium": "PREMIUM",
@@ -6818,7 +6998,6 @@
   "tierProPlusDesc": "%90 hediye payı · 180 saat/ay yayın · 720p",
   "tierPremiumDesc": "%100 hediye payı · 360 saat/ay yayın · 1080p",
   "tierPremiumPlusDesc": "%100 hediye payı · Sınırsız yayın · 1080p",
-
   "subStreamHoursTitle": "Yayın Süresi",
   "subStreamHoursInfoTitle": "Yayın Süresi Nedir?",
   "subStreamHoursInfoDesc": "Her ay kullanabileceğiniz toplam canlı yayın sürenizi gösterir. Süre, üyelik planınıza göre belirlenir ve her ay başında yenilenir.",
@@ -6830,28 +7009,30 @@
   "liveStreamQualityLabel": "Yayın Kalitesi",
   "streamMonthlyLimitReached": "Aylık yayın süre limitine ulaştınız.",
   "streamMonthlyLimitDesc": "Mevcut planınızın aylık yayın hakkı doldu. Yeni dönemde otomatik sıfırlanır ya da planınızı yükseltebilirsiniz.",
-
-  "walletProTopPlanDesc": "PREMIUM üyeliğiyle tüm ayrıcalıklara sahipsin.",
   "subStatusTierBadge": "{tier} Kullanıcı",
   "@proStatusTierBadge": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
-
   "subAutoRenewOff": "Otomatik yenileme kapalı",
   "subPendingDowngrade": "{tier} planına geçiş bekliyor",
   "@proPendingDowngrade": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
-
   "tierLabelNormal": "standart",
   "streamHoursLeft": "Bu ay {hours} kaldı",
   "@streamHoursLeft": {
     "placeholders": {
-      "hours": {"type": "int"}
+      "hours": {
+        "type": "int"
+      }
     }
   },
   "upgradeToPro": "PRO'ya Geç",
@@ -6865,7 +7046,9 @@
   "subHubCommission": "Kazancınızın %{rate}'i sizin",
   "@proHubCommission": {
     "placeholders": {
-      "rate": {"type": "int"}
+      "rate": {
+        "type": "int"
+      }
     }
   },
   "streamQuality540p": "540p · Standart",
@@ -6878,7 +7061,9 @@
   "streamQualityLocked": "Bu kalite için {tier} gerekli",
   "@streamQualityLocked": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
   "recordingNetEarnings": "Net Kazanç",
@@ -6886,8 +7071,12 @@
   "recordingFomoLine": "{tier}'a geçseydiniz {amount} daha kazanırdınız",
   "@recordingFomoLine": {
     "placeholders": {
-      "tier": {"type": "String"},
-      "amount": {"type": "String"}
+      "tier": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "membershipBadgeLabel": "ÜYELİK",
@@ -6932,7 +7121,22 @@
   "walletTeqlikSeePackagesBtn": "teqlik Paketlerini Gör",
   "walletTeqlikPacksTitle": "teqlik Paketleri",
   "walletTeqlikBuyAmount": "{amount} teqlik Al",
-  "@walletTeqlikBuyAmount": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletTeqlikBuyAmount": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletTeqlikPacksSubtitle": "App Store üzerinden güvenle satın al",
   "walletTeqlikIapNote": "teqlik satın alımları tek seferlik ücretlendirilir. Abonelik değildir.",
   "walletRestoreBtn": "Satın alımları geri yükle",
@@ -6940,10 +7144,40 @@
   "walletTeqlikMoreDesc": "Yayın izle, hediye gönder, içeriklerini\nbooost'la ve yapay zekayı kullan",
   "walletTeqlikUseCasesHeader": "teqlik ile neler yapabilirsin?",
   "walletTeqlikPurchasedTxn": "{amount} teqlik satın alındı",
-  "@walletTeqlikPurchasedTxn": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletTeqlikPurchasedTxn": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletEarningsPending": "kazancın işlemde",
   "walletEarningsAvailable": "{amount} teqlik kullanıma hazır",
-  "@walletEarningsAvailable": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletEarningsAvailable": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletEarnings7DayNote": "7 gün sonra hesabına aktarılır",
   "iapPackBadgePopular": "Popüler",
   "iapPackBadgeBestValue": "En İyi",
@@ -6985,13 +7219,6 @@
   "raidOverlayNoStreams": "Şu an başka aktif yayın yok",
   "raidOverlayStreamEnded": "Bu yayın sona erdi. Teşekkürler! 👋",
   "raidOverlayRaidBtn": "Baskın Yap!",
-  "callParticipantJoined": "{username} aramaya katıldı",
-  "@callParticipantJoined": [["placeholders", [["username", [["type", "String"]]]]]],
-  "callParticipantLeft": "{username} aramadan ayrıldı",
-  "@callParticipantLeft": [["placeholders", [["username", [["type", "String"]]]]]],
-  "callRemoveParticipantTitle": "Aramadan Çıkar",
-  "callRemoveParticipantConfirm": "{username} kişisini aramadan çıkarmak istiyor musunuz?",
-  "@callRemoveParticipantConfirm": [["placeholders", [["username", [["type", "String"]]]]]],
   "callRemoveParticipantAction": "Çıkar",
   "callNoParticipantsFound": "Kimse bulunamadı",
   "callStatusBusy": "Meşgul",
@@ -7002,7 +7229,22 @@
   "ratingsReplyBtn": "Yanıtla",
   "ratingsReplyHint": "Yanıtınızı yazın...",
   "ratingsEditedBadge": "Düzenlendi ({count}x)",
-  "@ratingsEditedBadge": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@ratingsEditedBadge": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "ratingLabel1": "Çok kötü",
   "ratingLabel2": "Kötü",
   "ratingLabel3": "Orta",
@@ -7020,12 +7262,123 @@
   "featureProOnly": "Bu özellik yalnızca PRO kullanıcılara açıktır.",
   "genericLoadError": "Veri yüklenemedi.",
   "timeAgoMinutes": "{count}d önce",
-  "@timeAgoMinutes": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoMinutes": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "timeAgoHours": "{count}s önce",
-  "@timeAgoHours": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoHours": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "timeAgoDays": "{count}g önce",
-  "@timeAgoDays": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoDays": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "liveLeaveStageBtn": "✕ Sahneden Çık",
   "recordingOrderCount": "{count} alım",
-  "@recordingOrderCount": [["placeholders", [["count", [["type", "String"]]]]]]
+  "@recordingOrderCount": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "proToolSalesTitle": "Satış ve Kitle Raporu",
+  "proToolListingsTitle": "İlan Analizleri",
+  "proToolBestTimeTitle": "En İyi Yayın Saati",
+  "proToolConversionTitle": "Dönüşüm Analizi",
+  "proToolMarketTitle": "Pazar Bilgisi",
+  "proToolStreamHistoryTitle": "Geçmiş Yayınlarım",
+  "proToolStreamHistoryEmpty": "Henüz tamamlanmış bir yayınınız yok.",
+  "proSectionOverview": "Genel Bakış",
+  "proSectionFunnel": "Satış Hunisi",
+  "proSectionTips": "Akıllı İpuçları",
+  "proSectionHotLeads": "Sıcak Adaylar",
+  "proSectionPriceIntel": "Fiyat İstihbaratı",
+  "proSectionStreamPerf": "Yayın Performansı",
+  "proSectionPeakHours": "Zirve Saatler",
+  "proSectionAIMetrics": "AI Metrikleri",
+  "proKpiRevenue30d": "Son 30 Gün Gelir",
+  "proKpiSales": "Satışlar",
+  "proKpiItemUnit": "ürün",
+  "proKpiLast30d": "Son 30 gün",
+  "proKpiBids": "Teklifler",
+  "proKpiBidUnit": "teklif",
+  "proKpiActiveListings": "Aktif İlanlar",
+  "proKpiListingUnit": "ilan",
+  "proKpiTotalUnit": "toplam",
+  "proFunnelViews": "Görüntülemeler",
+  "proFunnelDwells": "İlgilenme",
+  "proFunnelHesitation": "Kararsızlık",
+  "proFunnelBid": "Teklif",
+  "proFunnelSale": "Satış",
+  "proFunnelViewToBid": "Görüntülemeden Teklife",
+  "proFunnelBidToSale": "Tekliften Satışa",
+  "proHotLeadsDesc": "Bu kişiler ilanlarınızı inceledi ama henüz satın almadı.",
+  "proPriceIntelDesc": "Fiyatınız rakiplere kıyasla nerede? Fırsatları kaçırmayın.",
+  "proPeakHoursDesc": "Bu saatlerde yayına çıkarak daha fazla alıcıya ulaşın.",
+  "proNoStreams": "Henüz tamamlanmış yayın yok.",
+  "proStreamTotal": "Toplam Yayın",
+  "proStreamThisMonth": "Bu Ay",
+  "proStreamAvgViewers": "Ort. İzleyici",
+  "proStreamPeak": "Zirve İzleyici",
+  "proStreamAvgDuration": "Ort. {dur} dk",
+  "proStreamRowStats": "{viewers} izleyici · {bids} teklif · {dur} dk",
+  "proEngagements": "etkileşim",
+  "proMetricAvgDwell": "Ort. Bekleme Süresi",
+  "proMetricBestHour": "En Çok Görüntülenme Saati",
+  "proMetricReturnViewers": "Geri Dönen İzleyici",
+  "proMetricSearchVisibility": "Arama Görünürlüğü",
+  "proSearchCount": "{count} kez arandı",
+  "proShowAll": "{count} tanesini daha gör",
+  "proShowLess": "Daha az gör",
+  "proLoadError": "Veri yüklenemedi:",
+  "proLoadFailed": "Veri yüklenemedi."
 }

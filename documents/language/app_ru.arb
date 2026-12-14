@@ -1944,9 +1944,48 @@
   "walletIbanRegistrationSuccess": "IBAN сохранён. Вывод будет обработан после завершения банковской интеграции.",
   "walletIbanRejected": "Запрос на вывод отклонён. teqlik возвращён на ваш счёт.",
   "walletQueueNumber": "#{id} в очереди",
-  "@walletQueueNumber": [["placeholders", [["id", [["type", "int"]]]]]],
+  "@walletQueueNumber": [
+    [
+      "placeholders",
+      [
+        [
+          "id",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletPendingEarningsDesc": "{amount} teqlik — доступно через {days} дн.",
-  "@walletPendingEarningsDesc": [["placeholders", [["amount", [["type", "int"]]], ["days", [["type", "int"]]]]]],
+  "@walletPendingEarningsDesc": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ],
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletStartStreamCta": "Начать трансляцию",
   "walletEarningsTitle": "ДОХОД ОТ ПОДАРКОВ",
   "walletRestorePrompt": "Нажмите, чтобы восстановить подписку",
@@ -1959,7 +1998,22 @@
   "walletNoEarningsYet": "Дохода от подарков пока нет. Начните трансляцию, чтобы зарабатывать teqlik.",
   "notifPendingEarningsTitle": "У вас есть ожидающие заработки teqlik!",
   "notifPendingEarningsBody": "{amount} teqlik ожидает верификации аккаунта.",
-  "@notifPendingEarningsBody": [["placeholders", [["amount", [["type", "int"]]]]]],
+  "@notifPendingEarningsBody": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletConvertLegalNotice": "Вариант C: ваш доступный баланс будет конвертирован в teqlik и не может быть снят снова. Подтвердить?",
   "walletIbanLegalNote": "Перевод на ваш IBAN будет выполнен после завершения банковской интеграции.",
   "walletMasakNotice": "В соответствии с требованиями законодательства платежи осуществляются только с корпоративного счёта на личный счёт владельца IBAN.",
@@ -1969,7 +2023,6 @@
   "walletAllLabel": "Всё",
   "walletTxnIapPurchase": "teqlik куплен",
   "walletTxnProMonthly": "Ежемесячная подписка PRO",
-
   "walletTxnProAnnual": "Годовая подписка PRO",
   "walletTxnProBiannual": "Подписка PRO на 6 месяцев",
   "walletTxnProSubscription": "Подписка PRO",
@@ -4939,13 +4992,13 @@
       ]
     ]
   ],
-  "callParticipantJoined": "{name} присоединился к звонку",
+  "callParticipantJoined": "{username} присоединился к звонку",
   "@callParticipantJoined": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -4956,13 +5009,13 @@
       ]
     ]
   ],
-  "callParticipantLeft": "{name} покинул звонок",
+  "callParticipantLeft": "{username} покинул звонок",
   "@callParticipantLeft": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -5046,13 +5099,13 @@
     ]
   ],
   "callRemoveParticipantTitle": "Удалить из звонка",
-  "callRemoveParticipantConfirm": "Удалить {name} из звонка?",
+  "callRemoveParticipantConfirm": "Вы хотите удалить {username} из звонка?",
   "@callRemoveParticipantConfirm": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -6758,18 +6811,87 @@
   "creditGateAiDescTitle": "ИИ-описание",
   "creditGateReactivationTitle": "Возобновить объявление",
   "creditGateFreeRemaining": "У вас {remaining} / {total} бесплатных кредитов в этом периоде",
-  "@creditGateFreeRemaining": [["placeholders", [["remaining", [["type", "int"]]], ["total", [["type", "int"]]]]]],
+  "@creditGateFreeRemaining": [
+    [
+      "placeholders",
+      [
+        [
+          "remaining",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ],
+        [
+          "total",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateWithinWindow": "30-дневное окно — это действие бесплатно",
   "creditGateStandardPaid": "Бесплатных кредитов для стандартных участников нет",
   "creditGateProExhausted": "Вы использовали все {total} бесплатных кредитов в этом периоде",
-  "@creditGateProExhausted": [["placeholders", [["total", [["type", "int"]]]]]],
+  "@creditGateProExhausted": [
+    [
+      "placeholders",
+      [
+        [
+          "total",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateCostLabel": "Стоимость",
   "creditGateFree": "Бесплатно",
   "creditGateCostValue": "{cost} teqlik",
-  "@creditGateCostValue": [["placeholders", [["cost", [["type", "int"]]]]]],
+  "@creditGateCostValue": [
+    [
+      "placeholders",
+      [
+        [
+          "cost",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateBalanceLabel": "Ваш баланс",
   "creditGateBalanceValue": "{balance} teqlik",
-  "@creditGateBalanceValue": [["placeholders", [["balance", [["type", "int"]]]]]],
+  "@creditGateBalanceValue": [
+    [
+      "placeholders",
+      [
+        [
+          "balance",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateInsufficientBalance": "Недостаточно баланса. Пополните teqlik для продолжения.",
   "creditGateConfirm": "Подтвердить",
   "creditGateGoToWallet": "В кошелёк",
@@ -6777,11 +6899,56 @@
   "walletHeroPrivilegesBtn": "Мои привилегии",
   "walletEarningsProBadge": "👑 {rate}%",
   "walletProDaysBadge": "PRO · {days} дн.",
-  "@walletProDaysBadge": [["placeholders", [["days", [["type", "int"]]]]]],
+  "@walletProDaysBadge": [
+    [
+      "placeholders",
+      [
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProRenewalDate": "Продление: {date}",
-  "@walletProRenewalDate": [["placeholders", [["date", [["type", "String"]]]]]],
+  "@walletProRenewalDate": [
+    [
+      "placeholders",
+      [
+        [
+          "date",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProDaysRemaining": "Осталось {days} дн.",
-  "@walletProDaysRemaining": [["placeholders", [["days", [["type", "int"]]]]]],
+  "@walletProDaysRemaining": [
+    [
+      "placeholders",
+      [
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProDaysUnit": "дней осталось",
   "walletProManageAppStore": "Управление в App Store",
   "walletProMonthlyCreditsTitle": "Ежемесячные кредиты",
@@ -6790,11 +6957,26 @@
   "walletProCommissionLabel": "Комиссия платформы",
   "walletProCommissionNote": "Только для участников",
   "walletProTopPlanTitle": "Высший план активен!",
-  "walletProTopPlanDesc": "С годовым PRO у вас все привилегии.",
+  "walletProTopPlanDesc": "У вас все привилегии PREMIUM.",
   "walletProUpgradeTitle": "Обновить план",
   "walletProUpgradeNote": "iOS автоматически рассчитывает пропорциональную цену при обновлении.",
   "walletProUpgradeSaving": "Экономия {percent}%",
-  "@walletProUpgradeSaving": [["placeholders", [["percent", [["type", "int"]]]]]],
+  "@walletProUpgradeSaving": [
+    [
+      "placeholders",
+      [
+        [
+          "percent",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "subMonthlyFull": "Ежемесячный PRO",
   "subQuarterlyFull": "3-месячный PRO",
   "subBiannualFull": "6-месячный PRO",
@@ -6808,7 +6990,6 @@
   "walletNegativeBalanceNote": "Отрицательный баланс из-за возврата",
   "tooltipGridView": "Сетка",
   "tooltipListView": "Список",
-
   "tierLabelPro": "PRO",
   "tierLabelProPlus": "PRO +",
   "tierLabelPremium": "PREMIUM",
@@ -6817,7 +6998,6 @@
   "tierProPlusDesc": "90% доля подарков · 180 ч/мес · 720p",
   "tierPremiumDesc": "100% доля подарков · 360 ч/мес · 1080p",
   "tierPremiumPlusDesc": "100% доля подарков · Безлимитный стрим · 1080p",
-
   "subStreamHoursTitle": "Длительность трансляции",
   "subStreamHoursInfoTitle": "Что такое длительность трансляции?",
   "subStreamHoursInfoDesc": "Показывает общее доступное время прямых эфиров на месяц. Лимит определяется вашим планом подписки и обновляется в начале каждого месяца.",
@@ -6829,28 +7009,30 @@
   "liveStreamQualityLabel": "Качество трансляции",
   "streamMonthlyLimitReached": "Достигнут месячный лимит трансляций.",
   "streamMonthlyLimitDesc": "Исчерпан лимит часов трансляций по вашему тарифу. Обнуляется в следующем периоде или обновите тариф.",
-
-  "walletProTopPlanDesc": "У вас все привилегии PREMIUM.",
   "subStatusTierBadge": "Участник {tier}",
   "@proStatusTierBadge": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
-
   "subAutoRenewOff": "Автопродление отключено",
   "subPendingDowngrade": "Ожидается переход на {tier}",
   "@proPendingDowngrade": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
-
   "tierLabelNormal": "стандарт",
   "streamHoursLeft": "Осталось {hours} в этом месяце",
   "@streamHoursLeft": {
     "placeholders": {
-      "hours": {"type": "int"}
+      "hours": {
+        "type": "int"
+      }
     }
   },
   "upgradeToPro": "Перейти на PRO",
@@ -6864,7 +7046,9 @@
   "subHubCommission": "{rate}% дохода — ваш",
   "@proHubCommission": {
     "placeholders": {
-      "rate": {"type": "int"}
+      "rate": {
+        "type": "int"
+      }
     }
   },
   "streamQuality540p": "540p · Стандарт",
@@ -6877,7 +7061,9 @@
   "streamQualityLocked": "Для этого качества требуется {tier}",
   "@streamQualityLocked": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
   "recordingNetEarnings": "Чистый доход",
@@ -6885,8 +7071,12 @@
   "recordingFomoLine": "С {tier} вы бы заработали на {amount} больше",
   "@recordingFomoLine": {
     "placeholders": {
-      "tier": {"type": "String"},
-      "amount": {"type": "String"}
+      "tier": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "membershipBadgeLabel": "ЧЛЕНСТВО",
@@ -6931,7 +7121,22 @@
   "walletTeqlikSeePackagesBtn": "Пакеты teqlik",
   "walletTeqlikPacksTitle": "Пакеты teqlik",
   "walletTeqlikBuyAmount": "Купить {amount} teqlik",
-  "@walletTeqlikBuyAmount": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletTeqlikBuyAmount": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletTeqlikPacksSubtitle": "Безопасная покупка через App Store",
   "walletTeqlikIapNote": "Покупки teqlik — разовые платежи. Не подписка.",
   "walletRestoreBtn": "Восстановить покупки",
@@ -6939,10 +7144,40 @@
   "walletTeqlikMoreDesc": "Смотри стримы, дари подарки, бусти\nконтент и используй ИИ-инструменты",
   "walletTeqlikUseCasesHeader": "Что можно сделать с teqlik?",
   "walletTeqlikPurchasedTxn": "Куплено {amount} teqlik",
-  "@walletTeqlikPurchasedTxn": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletTeqlikPurchasedTxn": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletEarningsPending": "доходы в обработке",
   "walletEarningsAvailable": "{amount} teqlik готовы к использованию",
-  "@walletEarningsAvailable": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletEarningsAvailable": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletEarnings7DayNote": "Будет зачислено на счёт через 7 дней",
   "iapPackBadgePopular": "Популярный",
   "iapPackBadgeBestValue": "Лучшее предложение",
@@ -6984,13 +7219,6 @@
   "raidOverlayNoStreams": "Сейчас нет других активных трансляций",
   "raidOverlayStreamEnded": "Эта трансляция завершена. Спасибо! 👋",
   "raidOverlayRaidBtn": "Рейд!",
-  "callParticipantJoined": "{username} присоединился к звонку",
-  "@callParticipantJoined": [["placeholders", [["username", [["type", "String"]]]]]],
-  "callParticipantLeft": "{username} покинул звонок",
-  "@callParticipantLeft": [["placeholders", [["username", [["type", "String"]]]]]],
-  "callRemoveParticipantTitle": "Удалить из звонка",
-  "callRemoveParticipantConfirm": "Вы хотите удалить {username} из звонка?",
-  "@callRemoveParticipantConfirm": [["placeholders", [["username", [["type", "String"]]]]]],
   "callRemoveParticipantAction": "Удалить",
   "callNoParticipantsFound": "Никого не найдено",
   "callStatusBusy": "Занято",
@@ -7001,7 +7229,22 @@
   "ratingsReplyBtn": "Ответить",
   "ratingsReplyHint": "Напишите ответ...",
   "ratingsEditedBadge": "Изменено ({count}x)",
-  "@ratingsEditedBadge": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@ratingsEditedBadge": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "ratingLabel1": "Очень плохо",
   "ratingLabel2": "Плохо",
   "ratingLabel3": "Нормально",
@@ -7019,12 +7262,123 @@
   "featureProOnly": "Эта функция доступна только пользователям PRO.",
   "genericLoadError": "Данные не удалось загрузить.",
   "timeAgoMinutes": "{count} мин назад",
-  "@timeAgoMinutes": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoMinutes": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "timeAgoHours": "{count} ч назад",
-  "@timeAgoHours": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoHours": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "timeAgoDays": "{count} дн. назад",
-  "@timeAgoDays": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoDays": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "liveLeaveStageBtn": "✕ Покинуть сцену",
   "recordingOrderCount": "{count} покупок",
-  "@recordingOrderCount": [["placeholders", [["count", [["type", "String"]]]]]]
+  "@recordingOrderCount": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "proToolSalesTitle": "Отчёт о продажах и аудитории",
+  "proToolListingsTitle": "Аналитика объявлений",
+  "proToolBestTimeTitle": "Лучшее время для трансляции",
+  "proToolConversionTitle": "Анализ конверсий",
+  "proToolMarketTitle": "Анализ рынка",
+  "proToolStreamHistoryTitle": "Мои прошлые трансляции",
+  "proToolStreamHistoryEmpty": "Завершённых трансляций пока нет.",
+  "proSectionOverview": "Обзор",
+  "proSectionFunnel": "Воронка продаж",
+  "proSectionTips": "Умные подсказки",
+  "proSectionHotLeads": "Горячие лиды",
+  "proSectionPriceIntel": "Анализ цен",
+  "proSectionStreamPerf": "Эффективность трансляций",
+  "proSectionPeakHours": "Пиковые часы",
+  "proSectionAIMetrics": "AI-метрики",
+  "proKpiRevenue30d": "Доход за 30 дней",
+  "proKpiSales": "Продажи",
+  "proKpiItemUnit": "товар",
+  "proKpiLast30d": "Последние 30 дней",
+  "proKpiBids": "Ставки",
+  "proKpiBidUnit": "ставка",
+  "proKpiActiveListings": "Активные объявления",
+  "proKpiListingUnit": "объявл.",
+  "proKpiTotalUnit": "итого",
+  "proFunnelViews": "Просмотры",
+  "proFunnelDwells": "Вовлечённость",
+  "proFunnelHesitation": "Колебание",
+  "proFunnelBid": "Ставка",
+  "proFunnelSale": "Продажа",
+  "proFunnelViewToBid": "Просмотр → Ставка",
+  "proFunnelBidToSale": "Ставка → Продажа",
+  "proHotLeadsDesc": "Эти люди просматривали ваши объявления, но ещё не купили.",
+  "proPriceIntelDesc": "Как ваша цена сравнивается с конкурентами? Не упустите возможности.",
+  "proPeakHoursDesc": "Выходите в эфир в эти часы, чтобы охватить больше покупателей.",
+  "proNoStreams": "Завершённых трансляций пока нет.",
+  "proStreamTotal": "Всего трансляций",
+  "proStreamThisMonth": "В этом месяце",
+  "proStreamAvgViewers": "Сред. зрители",
+  "proStreamPeak": "Пиковые зрители",
+  "proStreamAvgDuration": "Сред. {dur} мин",
+  "proStreamRowStats": "{viewers} зрит. · {bids} ставок · {dur} мин",
+  "proEngagements": "взаимодействий",
+  "proMetricAvgDwell": "Сред. время просмотра",
+  "proMetricBestHour": "Лучший час для просмотров",
+  "proMetricReturnViewers": "Вернувшиеся зрители",
+  "proMetricSearchVisibility": "Видимость в поиске",
+  "proSearchCount": "искали {count} раз",
+  "proShowAll": "Показать ещё {count}",
+  "proShowLess": "Скрыть",
+  "proLoadError": "Не удалось загрузить данные:",
+  "proLoadFailed": "Не удалось загрузить данные."
 }

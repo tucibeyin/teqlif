@@ -201,9 +201,48 @@
   "walletIbanRegistrationSuccess": "IBAN gespeichert. Deine Auszahlung wird bearbeitet, sobald die Bankintegration abgeschlossen ist.",
   "walletIbanRejected": "Dein Auszahlungsantrag wurde abgelehnt. teqlik wurde auf dein Konto zurückgebucht.",
   "walletQueueNumber": "#{id} in der Warteschlange",
-  "@walletQueueNumber": [["placeholders", [["id", [["type", "int"]]]]]],
+  "@walletQueueNumber": [
+    [
+      "placeholders",
+      [
+        [
+          "id",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletPendingEarningsDesc": "{amount} teqlik — verfügbar in {days} Tagen",
-  "@walletPendingEarningsDesc": [["placeholders", [["amount", [["type", "int"]]], ["days", [["type", "int"]]]]]],
+  "@walletPendingEarningsDesc": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ],
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletStartStreamCta": "Stream starten",
   "walletEarningsTitle": "GESCHENKEINNAHMEN",
   "walletRestorePrompt": "Tippe, um dein Abonnement wiederherzustellen",
@@ -216,7 +255,22 @@
   "walletNoEarningsYet": "Noch keine Geschenkeinnahmen. Starte einen Stream, um teqlik zu verdienen.",
   "notifPendingEarningsTitle": "Du hast ausstehende teqlik-Einnahmen!",
   "notifPendingEarningsBody": "{amount} teqlik wartet auf Kontoverifizierung.",
-  "@notifPendingEarningsBody": [["placeholders", [["amount", [["type", "int"]]]]]],
+  "@notifPendingEarningsBody": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletConvertLegalNotice": "Option C: Dein verfügbares Guthaben wird in teqlik umgewandelt und kann nicht mehr ausgezahlt werden. Bestätigen?",
   "walletIbanLegalNote": "Die Überweisung erfolgt auf deine IBAN, sobald die Bankintegration abgeschlossen ist.",
   "walletMasakNotice": "Gemäß den gesetzlichen Anforderungen erfolgen Zahlungen nur von einem Firmenkonto auf das persönliche Konto des IBAN-Inhabers.",
@@ -226,7 +280,6 @@
   "walletAllLabel": "Alles",
   "walletTxnIapPurchase": "teqlik gekauft",
   "walletTxnProMonthly": "Monatliches PRO-Abo",
-
   "walletTxnProAnnual": "Jährliches PRO-Abo",
   "walletTxnProBiannual": "6-Monats-PRO-Abo",
   "walletTxnProSubscription": "PRO-Abonnement",
@@ -5008,13 +5061,13 @@
       ]
     ]
   ],
-  "callParticipantJoined": "{name} ist dem Anruf beigetreten",
+  "callParticipantJoined": "{username} ist dem Anruf beigetreten",
   "@callParticipantJoined": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -5025,13 +5078,13 @@
       ]
     ]
   ],
-  "callParticipantLeft": "{name} hat den Anruf verlassen",
+  "callParticipantLeft": "{username} hat den Anruf verlassen",
   "@callParticipantLeft": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -5115,13 +5168,13 @@
     ]
   ],
   "callRemoveParticipantTitle": "Aus Anruf entfernen",
-  "callRemoveParticipantConfirm": "{name} aus dem Anruf entfernen?",
+  "callRemoveParticipantConfirm": "Möchtest du {username} aus dem Anruf entfernen?",
   "@callRemoveParticipantConfirm": [
     [
       "placeholders",
       [
         [
-          "name",
+          "username",
           [
             [
               "type",
@@ -6830,18 +6883,87 @@
   "creditGateAiDescTitle": "KI-Beschreibung",
   "creditGateReactivationTitle": "Inserat reaktivieren",
   "creditGateFreeRemaining": "Sie haben {remaining} / {total} kostenlose Credits in diesem Zeitraum",
-  "@creditGateFreeRemaining": [["placeholders", [["remaining", [["type", "int"]]], ["total", [["type", "int"]]]]]],
+  "@creditGateFreeRemaining": [
+    [
+      "placeholders",
+      [
+        [
+          "remaining",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ],
+        [
+          "total",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateWithinWindow": "30-Tage-Fenster — diese Aktion ist kostenlos",
   "creditGateStandardPaid": "Keine kostenlosen Credits für Standard-Mitglieder",
   "creditGateProExhausted": "Sie haben alle {total} kostenlosen Credits in diesem Zeitraum verwendet",
-  "@creditGateProExhausted": [["placeholders", [["total", [["type", "int"]]]]]],
+  "@creditGateProExhausted": [
+    [
+      "placeholders",
+      [
+        [
+          "total",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateCostLabel": "Kosten",
   "creditGateFree": "Kostenlos",
   "creditGateCostValue": "{cost} teqlik",
-  "@creditGateCostValue": [["placeholders", [["cost", [["type", "int"]]]]]],
+  "@creditGateCostValue": [
+    [
+      "placeholders",
+      [
+        [
+          "cost",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateBalanceLabel": "Ihr Guthaben",
   "creditGateBalanceValue": "{balance} teqlik",
-  "@creditGateBalanceValue": [["placeholders", [["balance", [["type", "int"]]]]]],
+  "@creditGateBalanceValue": [
+    [
+      "placeholders",
+      [
+        [
+          "balance",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "creditGateInsufficientBalance": "Unzureichendes Guthaben. Laden Sie teqlik auf, um fortzufahren.",
   "creditGateConfirm": "Bestätigen",
   "creditGateGoToWallet": "Zur Geldbörse",
@@ -6849,11 +6971,56 @@
   "walletHeroPrivilegesBtn": "Meine Vorteile",
   "walletEarningsProBadge": "👑 {rate}%",
   "walletProDaysBadge": "PRO · {days} Tage",
-  "@walletProDaysBadge": [["placeholders", [["days", [["type", "int"]]]]]],
+  "@walletProDaysBadge": [
+    [
+      "placeholders",
+      [
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProRenewalDate": "Verlängerung: {date}",
-  "@walletProRenewalDate": [["placeholders", [["date", [["type", "String"]]]]]],
+  "@walletProRenewalDate": [
+    [
+      "placeholders",
+      [
+        [
+          "date",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProDaysRemaining": "Noch {days} Tage",
-  "@walletProDaysRemaining": [["placeholders", [["days", [["type", "int"]]]]]],
+  "@walletProDaysRemaining": [
+    [
+      "placeholders",
+      [
+        [
+          "days",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletProDaysUnit": "Tage übrig",
   "walletProManageAppStore": "Im App Store verwalten",
   "walletProMonthlyCreditsTitle": "Monatliche Credits",
@@ -6862,11 +7029,26 @@
   "walletProCommissionLabel": "Plattformprovision",
   "walletProCommissionNote": "Nur für Mitglieder",
   "walletProTopPlanTitle": "Höchster Plan aktiv!",
-  "walletProTopPlanDesc": "Mit Jahres-PRO hast du alle Vorteile.",
+  "walletProTopPlanDesc": "Sie haben alle PREMIUM-Vorteile.",
   "walletProUpgradeTitle": "Plan upgraden",
   "walletProUpgradeNote": "iOS berechnet den anteiligen Preis für Upgrades automatisch.",
   "walletProUpgradeSaving": "{percent}% Ersparnis",
-  "@walletProUpgradeSaving": [["placeholders", [["percent", [["type", "int"]]]]]],
+  "@walletProUpgradeSaving": [
+    [
+      "placeholders",
+      [
+        [
+          "percent",
+          [
+            [
+              "type",
+              "int"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "subMonthlyFull": "Monatliches PRO",
   "subQuarterlyFull": "3-Monats PRO",
   "subBiannualFull": "6-Monats PRO",
@@ -6880,7 +7062,6 @@
   "walletNegativeBalanceNote": "Negatives Guthaben durch Rückerstattung",
   "tooltipGridView": "Rasteransicht",
   "tooltipListView": "Listenansicht",
-
   "tierLabelPro": "PRO",
   "tierLabelProPlus": "PRO +",
   "tierLabelPremium": "PREMIUM",
@@ -6889,7 +7070,6 @@
   "tierProPlusDesc": "90% Geschenkanteil · 180 Std./Monat · 720p",
   "tierPremiumDesc": "100% Geschenkanteil · 360 Std./Monat · 1080p",
   "tierPremiumPlusDesc": "100% Geschenkanteil · Unbegrenzt streamen · 1080p",
-
   "subStreamHoursTitle": "Stream-Dauer",
   "subStreamHoursInfoTitle": "Was ist die Stream-Dauer?",
   "subStreamHoursInfoDesc": "Zeigt deine verfügbare Live-Streaming-Zeit für den Monat. Das Limit richtet sich nach deinem Mitgliedschaftsplan und wird jeden Monat zurückgesetzt.",
@@ -6901,28 +7081,30 @@
   "liveStreamQualityLabel": "Stream-Qualität",
   "streamMonthlyLimitReached": "Monatliches Streaming-Limit erreicht.",
   "streamMonthlyLimitDesc": "Die monatlichen Streaming-Stunden Ihres Tarifs sind aufgebraucht. Zurückgesetzt im nächsten Abrechnungszeitraum oder Tarif upgraden.",
-
-  "walletProTopPlanDesc": "Sie haben alle PREMIUM-Vorteile.",
   "subStatusTierBadge": "{tier} Mitglied",
   "@proStatusTierBadge": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
-
   "subAutoRenewOff": "Automatische Verlängerung deaktiviert",
   "subPendingDowngrade": "Downgrade auf {tier} ausstehend",
   "@proPendingDowngrade": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
-
   "tierLabelNormal": "standard",
   "streamHoursLeft": "Noch {hours} diesen Monat",
   "@streamHoursLeft": {
     "placeholders": {
-      "hours": {"type": "int"}
+      "hours": {
+        "type": "int"
+      }
     }
   },
   "upgradeToPro": "Zu PRO wechseln",
@@ -6936,7 +7118,9 @@
   "subHubCommission": "{rate}% deiner Einnahmen gehören dir",
   "@proHubCommission": {
     "placeholders": {
-      "rate": {"type": "int"}
+      "rate": {
+        "type": "int"
+      }
     }
   },
   "streamQuality540p": "540p · Standard",
@@ -6949,7 +7133,9 @@
   "streamQualityLocked": "{tier} erforderlich für diese Qualität",
   "@streamQualityLocked": {
     "placeholders": {
-      "tier": {"type": "String"}
+      "tier": {
+        "type": "String"
+      }
     }
   },
   "recordingNetEarnings": "Nettogewinn",
@@ -6957,8 +7143,12 @@
   "recordingFomoLine": "Mit {tier} hättest du {amount} mehr verdient",
   "@recordingFomoLine": {
     "placeholders": {
-      "tier": {"type": "String"},
-      "amount": {"type": "String"}
+      "tier": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "membershipBadgeLabel": "MITGLIEDSCHAFT",
@@ -7003,7 +7193,22 @@
   "walletTeqlikSeePackagesBtn": "teqlik-Pakete ansehen",
   "walletTeqlikPacksTitle": "teqlik-Pakete",
   "walletTeqlikBuyAmount": "{amount} teqlik kaufen",
-  "@walletTeqlikBuyAmount": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletTeqlikBuyAmount": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletTeqlikPacksSubtitle": "Sicher über App Store kaufen",
   "walletTeqlikIapNote": "teqlik-Käufe sind Einmalzahlungen. Kein Abonnement.",
   "walletRestoreBtn": "Käufe wiederherstellen",
@@ -7011,10 +7216,40 @@
   "walletTeqlikMoreDesc": "Streams ansehen, Geschenke senden,\nInhalte boosten und KI-Tools nutzen",
   "walletTeqlikUseCasesHeader": "Was kannst du mit teqlik machen?",
   "walletTeqlikPurchasedTxn": "{amount} teqlik gekauft",
-  "@walletTeqlikPurchasedTxn": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletTeqlikPurchasedTxn": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletEarningsPending": "Einnahmen in Bearbeitung",
   "walletEarningsAvailable": "{amount} teqlik bereit zur Nutzung",
-  "@walletEarningsAvailable": [["placeholders", [["amount", [["type", "String"]]]]]],
+  "@walletEarningsAvailable": [
+    [
+      "placeholders",
+      [
+        [
+          "amount",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "walletEarnings7DayNote": "Wird in 7 Tagen Ihrem Konto gutgeschrieben",
   "iapPackBadgePopular": "Beliebt",
   "iapPackBadgeBestValue": "Bestes Angebot",
@@ -7056,13 +7291,6 @@
   "raidOverlayNoStreams": "Gerade kein anderer aktiver Stream",
   "raidOverlayStreamEnded": "Dieser Stream ist beendet. Danke! 👋",
   "raidOverlayRaidBtn": "Raiden!",
-  "callParticipantJoined": "{username} ist dem Anruf beigetreten",
-  "@callParticipantJoined": [["placeholders", [["username", [["type", "String"]]]]]],
-  "callParticipantLeft": "{username} hat den Anruf verlassen",
-  "@callParticipantLeft": [["placeholders", [["username", [["type", "String"]]]]]],
-  "callRemoveParticipantTitle": "Aus Anruf entfernen",
-  "callRemoveParticipantConfirm": "Möchtest du {username} aus dem Anruf entfernen?",
-  "@callRemoveParticipantConfirm": [["placeholders", [["username", [["type", "String"]]]]]],
   "callRemoveParticipantAction": "Entfernen",
   "callNoParticipantsFound": "Niemand gefunden",
   "callStatusBusy": "Besetzt",
@@ -7073,7 +7301,22 @@
   "ratingsReplyBtn": "Antworten",
   "ratingsReplyHint": "Schreibe deine Antwort...",
   "ratingsEditedBadge": "Bearbeitet ({count}x)",
-  "@ratingsEditedBadge": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@ratingsEditedBadge": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "ratingLabel1": "Sehr schlecht",
   "ratingLabel2": "Schlecht",
   "ratingLabel3": "Mittelmäßig",
@@ -7091,12 +7334,123 @@
   "featureProOnly": "Diese Funktion ist nur für PRO-Nutzer verfügbar.",
   "genericLoadError": "Daten konnten nicht geladen werden.",
   "timeAgoMinutes": "vor {count} Min.",
-  "@timeAgoMinutes": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoMinutes": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "timeAgoHours": "vor {count} Std.",
-  "@timeAgoHours": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoHours": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "timeAgoDays": "vor {count} T.",
-  "@timeAgoDays": [["placeholders", [["count", [["type", "String"]]]]]],
+  "@timeAgoDays": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
   "liveLeaveStageBtn": "✕ Bühne verlassen",
   "recordingOrderCount": "{count} Käufe",
-  "@recordingOrderCount": [["placeholders", [["count", [["type", "String"]]]]]]
+  "@recordingOrderCount": [
+    [
+      "placeholders",
+      [
+        [
+          "count",
+          [
+            [
+              "type",
+              "String"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "proToolSalesTitle": "Verkaufs- und Zielgruppenbericht",
+  "proToolListingsTitle": "Inserate-Analytik",
+  "proToolBestTimeTitle": "Beste Sendezeit",
+  "proToolConversionTitle": "Konversionsanalyse",
+  "proToolMarketTitle": "Marktintelligenz",
+  "proToolStreamHistoryTitle": "Meine vergangenen Streams",
+  "proToolStreamHistoryEmpty": "Noch keine abgeschlossenen Streams.",
+  "proSectionOverview": "Übersicht",
+  "proSectionFunnel": "Verkaufstrichter",
+  "proSectionTips": "Smarte Tipps",
+  "proSectionHotLeads": "Heiße Leads",
+  "proSectionPriceIntel": "Preisintelligenz",
+  "proSectionStreamPerf": "Stream-Leistung",
+  "proSectionPeakHours": "Spitzenstunden",
+  "proSectionAIMetrics": "KI-Metriken",
+  "proKpiRevenue30d": "Umsatz (30T)",
+  "proKpiSales": "Verkäufe",
+  "proKpiItemUnit": "Artikel",
+  "proKpiLast30d": "Letzte 30 Tage",
+  "proKpiBids": "Gebote",
+  "proKpiBidUnit": "Gebot",
+  "proKpiActiveListings": "Aktive Inserate",
+  "proKpiListingUnit": "Inserat",
+  "proKpiTotalUnit": "gesamt",
+  "proFunnelViews": "Aufrufe",
+  "proFunnelDwells": "Interessen",
+  "proFunnelHesitation": "Zögern",
+  "proFunnelBid": "Gebot",
+  "proFunnelSale": "Verkauf",
+  "proFunnelViewToBid": "Aufruf → Gebot",
+  "proFunnelBidToSale": "Gebot → Verkauf",
+  "proHotLeadsDesc": "Diese Personen haben Ihre Inserate angesehen, aber noch nicht gekauft.",
+  "proPriceIntelDesc": "Wie schneidet Ihr Preis im Vergleich zu Mitbewerbern ab?",
+  "proPeakHoursDesc": "Gehen Sie zu diesen Zeiten live, um mehr Käufer zu erreichen.",
+  "proNoStreams": "Noch keine abgeschlossenen Streams.",
+  "proStreamTotal": "Streams gesamt",
+  "proStreamThisMonth": "Diesen Monat",
+  "proStreamAvgViewers": "Ø Zuschauer",
+  "proStreamPeak": "Max. Zuschauer",
+  "proStreamAvgDuration": "Ø {dur} min",
+  "proStreamRowStats": "{viewers} Zuschauer · {bids} Gebote · {dur} min",
+  "proEngagements": "Interaktionen",
+  "proMetricAvgDwell": "Ø Verweildauer",
+  "proMetricBestHour": "Beste Anzeigenstunde",
+  "proMetricReturnViewers": "Wiederkehrende Zuschauer",
+  "proMetricSearchVisibility": "Suchsichtbarkeit",
+  "proSearchCount": "{count}× gesucht",
+  "proShowAll": "Weitere {count} anzeigen",
+  "proShowLess": "Weniger anzeigen",
+  "proLoadError": "Daten konnten nicht geladen werden:",
+  "proLoadFailed": "Daten konnten nicht geladen werden."
 }
