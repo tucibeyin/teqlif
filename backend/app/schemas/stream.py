@@ -2,9 +2,10 @@ from datetime import datetime
 
 from pydantic import BaseModel, field_validator
 
+from app.constants.listing import VALID_CATEGORIES
 from app.schemas.user import UserMiniOut
 
-VALID_CATEGORIES = {"electronics", "fashion", "home", "vehicles", "sports", "books", "real_estate", "other", "chat"}
+VALID_STREAM_CATEGORIES: frozenset[str] = VALID_CATEGORIES | {"chat"}
 
 
 class StreamStart(BaseModel):
@@ -26,8 +27,8 @@ class StreamStart(BaseModel):
     @classmethod
     def category_valid(cls, v: str) -> str:
         v = v.strip().lower()
-        if v not in VALID_CATEGORIES:
-            raise ValueError(f"Geçersiz kategori. Geçerli değerler: {', '.join(VALID_CATEGORIES)}")
+        if v not in VALID_STREAM_CATEGORIES:
+            raise ValueError(f"Geçersiz kategori. Geçerli değerler: {', '.join(VALID_STREAM_CATEGORIES)}")
         return v
 
 

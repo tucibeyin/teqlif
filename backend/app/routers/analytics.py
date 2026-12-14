@@ -20,7 +20,7 @@ from app.core.exceptions import (
     NotFoundException,
     ServiceException,
 )
-from app.use_cases.listings.commands.create_listing import VALID_CATEGORIES
+from app.constants.listing import VALID_CATEGORIES
 from app.database import get_db
 from app.database_clickhouse import get_buffered_user_event_stats, get_clickhouse_client
 from app.models.analytics import AnalyticsEvent

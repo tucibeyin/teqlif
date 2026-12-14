@@ -7,9 +7,9 @@ from app.models.enums import ListingStatus
 
 logger = get_logger(__name__)
 
-VALID_CATEGORIES = {"electronics", "vehicles", "real_estate", "fashion", "home", "sports", "books", "other"}
+from app.constants.listing import VALID_CATEGORIES, VALID_CONDITIONS
 
-VALID_CONDITIONS = {"new", "like_new", "used", "damaged", "refurbished"}
+__all__ = ["VALID_CATEGORIES", "VALID_CONDITIONS"]
 
 
 class CreateListingCommand:

@@ -7,7 +7,7 @@ from app.core.exceptions import BadRequestException, ContentPolicyException, For
 from app.core.logger import fire_and_forget, get_logger
 from app.core.uow import AbstractUnitOfWork
 from app.services import storage_service as storage
-from app.use_cases.listings.commands.create_listing import VALID_CATEGORIES, VALID_CONDITIONS
+from app.constants.listing import VALID_CATEGORIES, VALID_CONDITIONS
 
 logger = get_logger(__name__)
 

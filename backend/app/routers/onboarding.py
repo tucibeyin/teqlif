@@ -15,20 +15,11 @@ from app.database import get_db
 from app.models.user import User
 from app.models.user_interest import UserInterest
 from app.utils.auth import get_current_user, invalidate_user_session_cache
+from app.constants.listing import VALID_CATEGORIES
 from app.utils.redis_client import get_redis
 
 router = APIRouter(prefix="/api/onboarding", tags=["onboarding"])
 
-_VALID_CATEGORIES = {
-    "electronics",
-    "vehicles",
-    "real_estate",
-    "fashion",
-    "sports",
-    "books",
-    "home",
-    "other",
-}
 _ONBOARDING_SCORE = 0.70
 
 
@@ -38,7 +29,7 @@ class OnboardingPayload(BaseModel):
     @field_validator("categories")
     @classmethod
     def validate_categories(cls, v: list[str]) -> list[str]:
-        valid = [c for c in v if c in _VALID_CATEGORIES]
+        valid = [c for c in v if c in VALID_CATEGORIES]
         if not valid:
             raise ValueError("INVALID_CATEGORY")
         return valid[:5]

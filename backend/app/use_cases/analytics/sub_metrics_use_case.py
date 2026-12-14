@@ -3,7 +3,7 @@ import logging
 from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.use_cases.listings.commands.create_listing import VALID_CATEGORIES
+from app.constants.listing import VALID_CATEGORIES
 
 logger = logging.getLogger(__name__)
 
