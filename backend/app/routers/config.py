@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ForbiddenException
-from app.core.read_cache import cache_get, cache_set
+from app.core.read_cache import cache_get, cache_set, invalidate_cache
 from app.database import get_db
 from app.models.app_config import AppConfig
 from app.models.user import User
@@ -98,4 +98,5 @@ async def update_version_config(
             db.add(cfg)
 
     await db.commit()
+    await invalidate_cache("app_config")
     return {"message": "Version config updated."}
