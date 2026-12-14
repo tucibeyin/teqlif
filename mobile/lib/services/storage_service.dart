@@ -96,6 +96,23 @@ class StorageService {
     }
   }
 
+  /// Token'ın [thresholdMinutes] içinde dolup dolmayacağını kontrol eder.
+  /// Proaktif refresh kararı için kullanılır; parse başarısız olursa false döner.
+  static bool isTokenExpiringSoon(String token, {int thresholdMinutes = 5}) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return false;
+      final payload = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
+      final map = jsonDecode(payload) as Map<String, dynamic>;
+      final exp = map['exp'];
+      if (exp == null) return false;
+      final expiry = DateTime.fromMillisecondsSinceEpoch((exp as int) * 1000, isUtc: true);
+      return DateTime.now().toUtc().isAfter(expiry.subtract(Duration(minutes: thresholdMinutes)));
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Mevcut oturumdaki kullanıcının ID'sini döner; gerekirse token'ı diskten yükler.
   static Future<int?> getCurrentUserId() async {
     if (_cachedUserId != null) return _cachedUserId;

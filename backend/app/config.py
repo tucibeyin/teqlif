@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379"
     secret_key: str = ""
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    access_token_expire_minutes: int = 60
     upload_dir: str = "/var/www/teqlif.com/uploads"
     mail_sender_name: str = "teqlif"
     mail_noreply_teqlif_password: str = ""

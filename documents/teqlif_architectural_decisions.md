@@ -4748,3 +4748,51 @@ Mevcut `auto_close_stream_if_host_absent_task` **LiveKit disconnect** sinyaline 
 | `mobile/lib/services/stream_service.dart` | `reportHostBackground()` ve `reportHostForeground()` eklendi |
 | `backend/app/routers/streams.py` | `host-background` ve `host-foreground` endpoint'leri eklendi |
 | `backend/app/worker.py` | `auto_close_if_host_still_bg_task` eklendi ve `functions` listesine kayıt edildi |
+
+## ADR §72 — Session Persistence: Endüstriyel Token TTL ve Proaktif Refresh
+
+**Tarih:** 2026-12-15  
+**Durum:** Uygulandı
+
+### Problem
+
+Kullanıcılar her yeni build kurulumunda ya da uzun süre uygulamayı açmadıktan sonra yeniden giriş yapmak zorunda kalıyordu. Üç ayrı katmanda eksiklik vardı:
+
+1. **Access token süresi kısa (30 dk):** Kullanıcı uygulamayı 30+ dakika arka planda bırakıp döndüğünde ilk API isteği 401 → reactive refresh → retry zinciri oluşuyordu. Görünmez gecikme ve nadir ağ hatalarında kullanıcı logout oluyordu.
+2. **Refresh token süresi kısa (30 gün):** 30 günden fazla uygulamayı açmayan kullanıcı logout oluyordu. Endüstri standardı 60-90 gün.
+3. **Proaktif refresh yok:** App resume'da token kontrolü yapılmıyordu; sadece reactive (401 gelince) refresh vardı.
+
+### Karar
+
+**Backend token TTL'leri güncellendi:**
+- Access token: 30 dk → **60 dk** (Instagram/Spotify standardı)
+- Refresh token: 30 gün → **60 gün** (mevcut aktif kullanıcıların büyük çoğunluğunu kapsar)
+
+**Mobile proaktif refresh eklendi:**
+- `StorageService.isTokenExpiringSoon(token, {thresholdMinutes: 5})`: Token 5 dk içinde dolacaksa `true` döner.
+- `main_screen.dart` → `didChangeAppLifecycleState(resumed)`: Her ön plana dönüşte `_maybeProactiveTokenRefresh()` çağrılır. Token 5 dk içinde dolacaksa arka planda `tryRefresh()` tetiklenir (fire-and-forget, UI bloke olmaz).
+
+### Neden Bu Değerler?
+
+| Parametre | Eski | Yeni | Endüstri Standardı |
+|-----------|------|------|---------------------|
+| Access token | 30 dk | 60 dk | 1-2 saat |
+| Refresh token | 30 gün | 60 gün | 60-90 gün |
+| Proaktif eşik | — | 5 dk | 5-10 dk |
+
+60 dk access: Güvenlik (kısa ömür) ile UX (gereksiz network round-trip önleme) dengesi. 60 gün refresh: Türkiye'deki ortalama uygulama açma sıklığı (~2-3 haftada bir pasif kullanıcılar dahil) gözetildi; 90 gün güvenlik riski daha yüksek.
+
+### Mimari Notlar
+
+- Mevcut oturumlar etkilenmez; yeni login'lerde uzun TTL verilir.
+- Refresh rotation zaten aktif: her refresh'te yeni çift üretilir, eski token Redis'ten silinir.
+- `security/tokens.py` → `TokenManager` production'da kullanılmıyor (`utils/auth.py` asıl yol); TTL sabitleri orada güncellenmedi.
+
+### Etkilenen Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/config.py` | `access_token_expire_minutes: 30 → 60` |
+| `backend/app/utils/auth.py` | `REFRESH_TOKEN_TTL: 30 gün → 60 gün` |
+| `mobile/lib/services/storage_service.dart` | `isTokenExpiringSoon()` eklendi |
+| `mobile/lib/screens/main_screen.dart` | `_maybeProactiveTokenRefresh()` eklendi, resume'da çağrılıyor |

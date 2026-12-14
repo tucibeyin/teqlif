@@ -206,6 +206,15 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     // CACHE-23: resume'da arka planda değişmiş olabilecek listing cache'ini temizle.
     CacheService.clearEntitiesByType('listing').ignore();
     _sessionStart = DateTime.now();
+    _maybeProactiveTokenRefresh();
+  }
+
+  Future<void> _maybeProactiveTokenRefresh() async {
+    final token = await StorageService.getToken();
+    if (token == null) return;
+    if (StorageService.isTokenExpiringSoon(token)) {
+      ref.read(authServiceProvider).tryRefresh().ignore();
+    }
   }
   
   void handleLifecyclePausedOrDetached(String currentTabName) {

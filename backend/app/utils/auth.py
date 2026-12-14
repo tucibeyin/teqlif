@@ -15,7 +15,7 @@ from app.database import get_db
 from app.models.enums import UserStatus
 from app.schemas.user import CurrentUserDTO
 
-REFRESH_TOKEN_TTL = 60 * 60 * 24 * 30  # 30 gün (saniye)
+REFRESH_TOKEN_TTL = 60 * 60 * 24 * 60  # 60 gün (saniye)
 
 # ── Cookie sabitleri ──────────────────────────────────────────────────────────
 ACCESS_COOKIE = "access_token"
