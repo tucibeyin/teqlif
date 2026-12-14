@@ -248,14 +248,17 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - `/etc/systemd/system/node-exporter.service.d/override.conf` — `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'i ekler.
 - `teqlif-smart-collect.timer` (her 15 dk) → `common/scripts/smart_collect.sh` (root, sudo) → `/var/lib/node_exporter/textfile_collector/smartmon.prom` → node-exporter → Prometheus. İzlenen: NVMe SMART passed, available_spare, percentage_used, media_errors, temperature.
 
-**Uygulama Güvenliği (ADR §66/§67):**
+**Uygulama Güvenliği (ADR §66/§67/§68/§69):**
 - **ClickHouse Parameterized Query** — `sub_metrics_use_case.py`: f-string CH sorgusu kaldırıldı; `{cats:Array(String)}` + `parameters={"cats": list}` kullanılıyor. İnjection imkânsız.
-- **MinIO IDOR Koruması** — Upload path: `listings/{user_id}/{uuid}.ext` (image/thumb), `listings/video/{user_id}/{uuid}.mp4` (video). `UpdateListing` yeni URL'lerin user_id prefix'ine sahip olduğunu doğrular; sahip değilse `ForbiddenException(MEDIA_OWNERSHIP_VIOLATION)`.
+- **MinIO IDOR Koruması** — Upload path: `listings/{user_id}/{uuid}.ext` (image/thumb), `listings/video/{user_id}/{uuid}.mp4` (video). `UpdateListing` yeni URL'lerin user_id prefix'ine sahip olduğunu doğrular; sahip değilse `ForbiddenException(MEDIA_OWNERSHIP_VIOLATION)` (ADR §66). `app/utils/media.py::owns_upload_url()` utility ile `create_listing` ve `update_listing` her iki command'da image/video URL'leri doğrulanıyor; `..` path traversal reddediliyor (ADR §69).
 - **Redis Cache Key Flood** — Analytics endpoint'lerinde (`video_roi`, `gallery_stats`, `video_perf`, `demand_radar`, `sub_insights`) tarih parse işlemi cache key oluşturulmadan önce yapılıyor; geçersiz tarih `400 BadRequest`.
 - **scan_iter** — `ai_proxy_client.py`: `r.keys(...)` → `r.scan_iter(...)`, non-blocking.
 - **Domain Constants** — `app/constants/listing.py`: `VALID_CATEGORIES` ve `VALID_CONDITIONS` frozenset olarak tek noktada tanımlı. Tüm katmanlar buradan import eder (ADR §67).
 - **Auth XSS + OTP** — `_phone_verify_confirm_page`: `action`/`token` → `html.escape`; `/verify`: `hmac.compare_digest` + `verify_fail:{email}` 5-girişim kilidi (ADR §68).
 - **DM rate limit** — `/messages/send`: `@limiter.limit("30/minute", key_func=get_user_id_or_ip)` eklendi (ADR §68).
+- **Store Notifications DoS** — `StoreNotificationRequest.signedPayload` max 65536 karakter; `@limiter.limit("60/minute")`; JWS format kontrolü (`.` sayısı < 2 ise erken return) (ADR §69).
+- **try_amount client bypass** — `PurchaseVerifyRequest` modelinden `try_amount` kaldırıldı; `VerifyPurchaseCommand` her zaman sunucu tarafı `_PRODUCT_TRY_PRICES` tablosuna bakıyor (ADR §69).
+- **CSP inline onclick** — `hesabim-page.js`: `onclick="unblockUser(...)"` → `data-username`/`data-user-id` attribute + event delegation `addEventListener('click', ...)` (ADR §69).
 
 ---
 
