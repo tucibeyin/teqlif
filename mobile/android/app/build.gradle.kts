@@ -10,7 +10,6 @@ if (keystorePropertiesFile.exists()) {
 
 plugins {
     id("com.android.application")
-    id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
 }
@@ -36,10 +35,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         applicationId = "com.teqlif.teqlif_mobile"
         minSdk = flutter.minSdkVersion
@@ -52,10 +47,16 @@ android {
         release {
             // 3. BURASI KRİTİK: Debug yerine az önce oluşturduğumuz "release" anahtarını bağlıyoruz
             signingConfig = signingConfigs.getByName("release")
-            
+
             isMinifyEnabled = false
             isShrinkResources = false
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
