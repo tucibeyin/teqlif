@@ -315,7 +315,6 @@ class _TeqFilterBarState extends ConsumerState<TeqFilterBar> {
                         Row(
                           children: [
                             Expanded(
-                              flex: 2,
                               child: TeqButton(
                                 text: loc.tOr('filterAdd', '+ Filtre Ekle'),
                                 onPressed: () async {
