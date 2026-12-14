@@ -4796,3 +4796,46 @@ Kullanıcılar her yeni build kurulumunda ya da uzun süre uygulamayı açmadık
 | `backend/app/utils/auth.py` | `REFRESH_TOKEN_TTL: 30 gün → 60 gün` |
 | `mobile/lib/services/storage_service.dart` | `isTokenExpiringSoon()` eklendi |
 | `mobile/lib/screens/main_screen.dart` | `_maybeProactiveTokenRefresh()` eklendi, resume'da çağrılıyor |
+
+## ADR §73 — İlan Analizleri: Tekrarlayan Zaman Kontrolünü Kaldır
+
+**Tarih:** 2026-12-15  
+**Durum:** Uygulandı
+
+### Problem
+
+"İlan Analizleri" ekranında iki ayrı zaman aralığı kontrolü vardı:
+
+1. `TeqFilterBar` → `dateFrom`/`dateTo` tarih aralığı seçici (listing analitik verileri için)
+2. `_FeedStatsCard` → 7G / 30G / 90G `SegmentedButton` (feed performans verileri için)
+
+Bu durum üç sorun yaratıyordu:
+- **DRY ihlali:** Kullanıcı aynı ekranda iki farklı zaman kontrolüyle muhatap oluyordu.
+- **Layout bozukluğu:** `SegmentedButton` + başlık tek bir `Row`'da dar ekranlarda overflow yaratıyordu.
+- **Tutarsız UX:** Tarih filtresi değiştiğinde listing verileri güncelleniyor ama feed stats değişmiyordu; kullanıcı için karmaşık bir bağımlılık modeli.
+
+### Karar
+
+**7G / 30G / 90G butonları kaldırıldı.** `_FeedStatsCard`, `listingAnalyticsProvider`'ın filtresi ile senkronize edildi:
+
+- `feedStatsProvider` → `FutureProvider.family<..., int>` → **`FutureProvider.autoDispose`**
+- Provider içinde `ref.watch(listingAnalyticsProvider).filter` izleniyor; `dateFrom`/`dateTo` varsa API'ye gönderiliyor, yoksa backend 30 günlük varsayılan kullanıyor.
+- `_FeedStatsCard` → `ConsumerStatefulWidget` → **`ConsumerWidget`** (kendi state'i kalmadı).
+
+Backend `GET /analytics/my-feed-stats`:
+- `days: int` → opsiyonel, default 30, sadece tarih yoksa kullanılır.
+- `start_date: date | None` ve `end_date: date | None` eklendi.
+- ClickHouse sorgusu: tarih varsa `timestamp >= start_date AND timestamp < end_date + 1 gün`, yoksa `timestamp >= now() - INTERVAL 30 DAY`.
+
+### Sonuç
+
+Kullanıcı filterbar'da tarih seçtiğinde hem listing analitikleri hem de feed performans kartı aynı aralıkla güncellenir. Tarih seçilmezse feed stats son 30 günü gösterir (endüstri standardı varsayılan).
+
+### Etkilenen Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/routers/analytics.py` | `my_feed_stats` endpoint'e `start_date`/`end_date` parametresi |
+| `mobile/lib/services/analytics_service.dart` | `getFeedStats(days)` → `getFeedStats(startDate, endDate)` |
+| `mobile/lib/screens/viewmodels/listing_analytics_view_model.dart` | `feedStatsProvider` family → autoDispose, filter bağlantısı |
+| `mobile/lib/screens/listing_analytics_screen.dart` | `_FeedStatsCard` SegmentedButton kaldırıldı; StatefulWidget → Widget |

@@ -265,14 +265,16 @@ class AnalyticsService {
   }
 
   /// Feed istatistikleri → `GET /api/analytics/my-feed-stats?days=7|30`
-  Future<Map<String, dynamic>?> getFeedStats({int days = 7}) async {
+  Future<Map<String, dynamic>?> getFeedStats({String? startDate, String? endDate}) async {
     try {
       final token = await StorageService.getToken();
       if (token == null) return null;
-      final resp = await http.get(
-        Uri.parse('${_api.config.baseUrl}/analytics/my-feed-stats?days=$days'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
+      final params = <String, String>{
+        if (startDate != null) 'start_date': startDate,
+        if (endDate != null) 'end_date': endDate,
+      };
+      final uri = Uri.parse('${_api.config.baseUrl}/analytics/my-feed-stats').replace(queryParameters: params.isEmpty ? null : params);
+      final resp = await http.get(uri, headers: {'Authorization': 'Bearer $token'});
       if (resp.statusCode == 200) return await compute(jsonDecode, resp.body) as Map<String, dynamic>;
     } catch (_) {}
     return null;

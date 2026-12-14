@@ -2,9 +2,7 @@ import asyncio
 import contextlib
 import json
 import logging
-from datetime import UTC
-from datetime import datetime as _dt
-from datetime import timedelta as _td
+from datetime import UTC, date as _date, datetime as _dt, timedelta as _td
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
@@ -1103,7 +1101,9 @@ async def ingest_swipe_live_events(
 @router.get("/my-feed-stats")
 async def my_feed_stats(
     request: Request,
-    days: int = Query(default=7, ge=1, le=90),
+    days: int = Query(default=30, ge=1, le=365),
+    start_date: _date | None = Query(default=None),
+    end_date: _date | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1132,6 +1132,10 @@ async def my_feed_stats(
     try:
         ch = await get_clickhouse_client()
         placeholders = ", ".join(f"'{lid}'" for lid in listing_ids)
+        if start_date and end_date:
+            time_filter = f"timestamp >= '{start_date}' AND timestamp < '{end_date + _td(days=1)}'"
+        else:
+            time_filter = f"timestamp >= now() - INTERVAL {days} DAY"
         query = f"""
             SELECT
                 listing_id,
@@ -1141,7 +1145,7 @@ async def my_feed_stats(
                 if(impressions > 0, round(clicks / impressions * 100, 1), 0)   AS ctr,
                 round(avgIf(dwell_time_ms, event_type IN ('impression','skip')), 0) AS avg_dwell_ms
             FROM feed_analytics
-            WHERE timestamp >= now() - INTERVAL {days} DAY
+            WHERE {time_filter}
               AND listing_id IN ({placeholders})
             GROUP BY listing_id
             ORDER BY impressions DESC

@@ -180,6 +180,9 @@ final listingAnalyticsProvider = NotifierProvider.autoDispose<ListingAnalyticsVi
   () => ListingAnalyticsViewModel(),
 );
 
-final feedStatsProvider = FutureProvider.family.autoDispose<Map<String, dynamic>?, int>((ref, days) async {
-  return ref.read(analyticsServiceProvider).getFeedStats(days: days);
+final feedStatsProvider = FutureProvider.autoDispose<Map<String, dynamic>?>((ref) async {
+  final filter = ref.watch(listingAnalyticsProvider).filter;
+  final sd = filter.dateFrom?.toIso8601String().substring(0, 10);
+  final ed = filter.dateTo?.toIso8601String().substring(0, 10);
+  return ref.read(analyticsServiceProvider).getFeedStats(startDate: sd, endDate: ed);
 });

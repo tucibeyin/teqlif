@@ -730,20 +730,13 @@ class _EmptyState extends ConsumerWidget {
   }
 }
 
-class _FeedStatsCard extends ConsumerStatefulWidget {
+class _FeedStatsCard extends ConsumerWidget {
   const _FeedStatsCard();
 
   @override
-  ConsumerState<_FeedStatsCard> createState() => _FeedStatsCardState();
-}
-
-class _FeedStatsCardState extends ConsumerState<_FeedStatsCard> {
-  int _days = 7;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final loc = ref.watch(localizationProvider);
-    final async = ref.watch(feedStatsProvider(_days));
+    final async = ref.watch(feedStatsProvider);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -753,27 +746,9 @@ class _FeedStatsCardState extends ConsumerState<_FeedStatsCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  loc.tOr('feedStatsTitle', 'Feed Performansı'),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 7, label: Text('7G')),
-                    ButtonSegment(value: 30, label: Text('30G')),
-                    ButtonSegment(value: 90, label: Text('90G')),
-                  ],
-                  selected: {_days},
-                  onSelectionChanged: (s) => setState(() => _days = s.first),
-                  style: ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ],
+            Text(
+              loc.tOr('feedStatsTitle', 'Feed Performansı'),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
             const SizedBox(height: 12),
             async.when(
