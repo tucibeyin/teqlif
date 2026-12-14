@@ -7,13 +7,13 @@ User=tucibeyin
 ExecStart=/usr/local/bin/prometheus \
   --config.file=/var/www/teqlif.com/deploy/scale/V2.1/nodeMonitor/config/teqlif/prometheus.yml \
   --storage.tsdb.path=/opt/monitor/teqlif/prometheus/data \
-  --storage.tsdb.retention.time=21d \
-  --storage.tsdb.retention.size=1GB \
+  --storage.tsdb.retention.time=30d \
+  --storage.tsdb.retention.size=10GB \
   --web.listen-address=10.10.0.99:9090 \
   --web.enable-lifecycle
 Restart=always
 RestartSec=5
-MemoryMax=600M
+MemoryMax=800M
 
 [Install]
 WantedBy=multi-user.target
