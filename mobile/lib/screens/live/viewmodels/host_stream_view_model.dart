@@ -62,6 +62,9 @@ class HostStreamViewModel extends ChangeNotifier {
   // confirmLive başarıyla çağrıldığında stream_id buraya yazılır.
   // Aynı stream_id ile tekrar çağrılırsa confirmLive atlanır (idempotency guard).
   int? _confirmedStreamId;
+  // Arka plana geçmeden önce kameranın açık olup olmadığını saklar.
+  // recheckPermissionsAfterResume()'da doğru duruma restore etmek için kullanılır.
+  bool _cameraWasEnabledBeforeBackground = false;
 
   // ── Navigasyon callback'leri (View tarafından initState'de set edilir) ─────────
   void Function(int streamId, String title)? onNavigateToReport;
@@ -421,23 +424,38 @@ class HostStreamViewModel extends ChangeNotifier {
   }
 
   // ── Arka plan yönetimi ─────────────────────────────────────────────────────────
+
+  /// Uygulama arka plana geçtiğinde çağrılır.
+  /// Kamerayı kapatır; önceki durumu resume'da restore etmek üzere saklar.
+  /// Ses intentionally kapatılmaz — GSM araması aktifken ses iletimi devam etmeli.
   Future<void> handleBackground(TranslationPack loc) async {
-    if (!cameraEnabled) return;
-    try { await room?.localParticipant?.setCameraEnabled(false); } catch (_) {}
-    cameraEnabled = false;
-    localVideoTrack = null;
-    _notify();
-    TeqToast.warning(loc.tOr(
-      'hostCameraDisabledBackground',
-      'Uygulama arka plana geçti — kamera duraklatıldı',
-    ));
+    _cameraWasEnabledBeforeBackground = cameraEnabled;
+    if (cameraEnabled) {
+      try { await room?.localParticipant?.setCameraEnabled(false); } catch (_) {}
+      cameraEnabled = false;
+      localVideoTrack = null;
+      _notify();
+      TeqToast.warning(loc.tOr(
+        'hostCameraDisabledBackground',
+        'Uygulama arka plana geçti — kamera duraklatıldı',
+      ));
+    }
+    // Backend'e background sinyali: yayın 2 dk geçtiyse otomatik kapatma sayacı başlar.
+    if (_token != null) {
+      _stream.reportHostBackground(_token!.streamId).ignore();
+    }
   }
 
-  /// Ön plana dönünce izin durumunu kontrol eder, gerekirse kamera track'ini yeniler.
+  /// Ön plana dönünce izin durumunu kontrol eder, kamera ve mikrofon track'lerini yeniler.
   Future<void> recheckPermissionsAfterResume(bool wasBackgrounded, TranslationPack loc) async {
     final camStatus = await Permission.camera.status;
     final micStatus = await Permission.microphone.status;
     if (_disposed) return;
+
+    // Backend'e foreground sinyali gönder (otomatik kapatma sayacını iptal eder).
+    if (wasBackgrounded && _token != null) {
+      _stream.reportHostForeground(_token!.streamId).ignore();
+    }
 
     if (!camStatus.isGranted && cameraEnabled) {
       cameraEnabled = false;
@@ -454,9 +472,34 @@ class HostStreamViewModel extends ChangeNotifier {
       TeqToast.warning(loc.tOr('permMicRevoked', 'Mikrofon izni kaldırıldı'));
     }
 
-    // iOS kamera donmasına karşı: arka plandan döndükten sonra disable→enable cycle
-    if (wasBackgrounded && cameraEnabled && camStatus.isGranted) {
-      await restartCameraTrack();
+    if (wasBackgrounded) {
+      // Kamera: arka plandan önce açıksa restore et.
+      if (_cameraWasEnabledBeforeBackground && camStatus.isGranted) {
+        if (!cameraEnabled) {
+          cameraEnabled = true;
+          _notify();
+        }
+        await restartCameraTrack();
+      }
+      // Mikrofon: iOS audio session interrupt sonrası track donmuş olabilir; cycle ile canlandır.
+      if (micEnabled && micStatus.isGranted) {
+        await restartMicTrack();
+      }
+    }
+  }
+
+  /// iOS audio session interrupt sonrası donmuş mikrofon track'ini canlandırır.
+  Future<void> restartMicTrack() async {
+    if (room == null || _disposed) return;
+    try {
+      await room!.localParticipant?.setMicrophoneEnabled(false);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await room!.localParticipant?.setMicrophoneEnabled(
+        true,
+        audioCaptureOptions: const AudioCaptureOptions(echoCancellation: true, noiseSuppression: true),
+      );
+    } catch (e) {
+      _log.captureException(e, tag: 'HostStream.restartMic');
     }
   }
 

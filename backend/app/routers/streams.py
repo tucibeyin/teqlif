@@ -301,6 +301,75 @@ async def end_stream(
     return await EndStreamCommand(uow).execute(stream_id, current_user)
 
 
+# ── Host arka plan / ön plan sinyalleri ───────────────────────────────────────
+
+_HOST_BG_GRACE_SECONDS = 120  # 2 dk arka planda kalırsa yayın otomatik kapanır
+_MIN_STREAM_AGE_SECONDS = 120  # Yeni başlatılan yayınlar için erken kapatmayı engeller
+
+
+@router.post("/{stream_id}/host-background", status_code=status.HTTP_204_NO_CONTENT)
+async def host_background(
+    stream_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Host uygulamayı arka plana aldığında çağrılır.
+
+    Yayın en az 2 dk canlıysa arka-plan timestamp'i Redis'e yazar ve
+    ARQ worker'ına 2 dk sonra otomatik kapatma görevi zamanlar.
+    Yeni başlayan yayınlarda (< 2 dk) görev zamanlanmaz.
+    """
+    import time
+    from datetime import timedelta
+
+    from app.core.task_queue import get_pool
+    from app.utils.redis_client import get_redis
+
+    stream = await db.get(LiveStream, stream_id)
+    if not stream or not stream.is_live or stream.host_id != current_user.id:
+        return
+
+    now_ts = time.time()
+    stream_age = now_ts - stream.started_at.timestamp() if stream.started_at else 0
+    if stream_age < _MIN_STREAM_AGE_SECONDS:
+        return  # Yayın çok yeni — erken kapatmayı engelle
+
+    redis = await get_redis()
+    bg_key = f"live:host_bg_at:{stream_id}"
+    await redis.set(bg_key, str(now_ts), ex=_HOST_BG_GRACE_SECONDS + 60)
+
+    pool = get_pool()
+    if pool:
+        await pool.enqueue_job(
+            "auto_close_if_host_still_bg_task",
+            stream_id,
+            now_ts,
+            _defer_by=timedelta(seconds=_HOST_BG_GRACE_SECONDS),
+            _job_id=f"bg_close_{stream_id}_{int(now_ts)}",
+        )
+
+
+@router.post("/{stream_id}/host-foreground", status_code=status.HTTP_204_NO_CONTENT)
+async def host_foreground(
+    stream_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Host ön plana döndüğünde çağrılır.
+
+    Redis'teki arka-plan timestamp anahtarını siler → ARQ task çalıştığında
+    anahtar yoksa kapatma işlemini atlar.
+    """
+    from app.utils.redis_client import get_redis
+
+    stream = await db.get(LiveStream, stream_id)
+    if not stream or stream.host_id != current_user.id:
+        return
+
+    redis = await get_redis()
+    await redis.delete(f"live:host_bg_at:{stream_id}")
+
+
 @router.get("/{stream_id}/recording")
 async def get_stream_recording(
     stream_id: int,

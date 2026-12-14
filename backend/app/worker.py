@@ -2859,6 +2859,67 @@ async def auto_close_stream_if_host_absent_task(
         raise
 
 
+async def auto_close_if_host_still_bg_task(
+    ctx: dict,
+    stream_id: int,
+    bg_started_at: float,
+) -> None:
+    """
+    Host arka plana geçtikten 2 dk sonra çalışır.
+    Redis'te live:host_bg_at:{stream_id} anahtarı hâlâ varsa ve bg_started_at eşleşiyorsa
+    yayını kapatır. Host ön plana dönmüşse endpoint bu anahtarı silmiş olur → iptal eder.
+    """
+    try:
+        from app.database import AsyncSessionLocal
+        from app.use_cases.streams.commands.force_close_stream import force_close_stream
+        from app.utils.redis_client import get_redis
+
+        redis = await get_redis()
+        stored_raw = await redis.get(f"live:host_bg_at:{stream_id}")
+        if not stored_raw:
+            logger.info(
+                "[Worker] Host arka plandan döndü — otomatik kapatma iptal | stream_id=%s",
+                stream_id,
+            )
+            return
+
+        # Aynı arka-plan oturumu mu?  (host tekrar giripse farklı timestamp olur)
+        if abs(float(stored_raw) - bg_started_at) > 5:
+            logger.info(
+                "[Worker] Farklı arka-plan oturumu — kapatma iptal | stream_id=%s", stream_id
+            )
+            return
+
+        async with AsyncSessionLocal() as db:
+            from sqlalchemy import select
+
+            from app.models.stream import LiveStream
+
+            result = await db.execute(
+                select(LiveStream).where(LiveStream.id == stream_id, LiveStream.is_live)
+            )
+            stream = result.scalar_one_or_none()
+            if not stream:
+                return
+
+            logger.warning(
+                "[Worker] Host 2 dk arka planda kaldı — yayın otomatik kapatılıyor | stream_id=%s",
+                stream_id,
+            )
+            await force_close_stream(db, stream.room_name)
+            await redis.delete(f"live:host_bg_at:{stream_id}")
+
+    except Exception as exc:
+        logger.error(
+            "[Worker] auto_close_if_host_still_bg hatası | stream_id=%s | %s",
+            stream_id,
+            exc,
+            exc_info=True,
+        )
+        capture_exception(exc)
+        raise
+
+
 async def invite_timeout_task(ctx: dict, call_id: int, invitee_id: int, participant_id: int) -> None:
     """
     30 saniye sonra hâlâ 'invited' durumundaysa participant'ı 'timeout' yapar
@@ -5848,6 +5909,7 @@ class WorkerSettings:
         cleanup_stale_streams_task,
         retry_failed_chat_dumps_task,
         auto_close_stream_if_host_absent_task,
+        auto_close_if_host_still_bg_task,
         delayed_close_stream_task,
         delayed_call_timeout_task,
         invite_timeout_task,

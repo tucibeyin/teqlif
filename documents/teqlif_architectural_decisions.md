@@ -4688,3 +4688,63 @@ ViewModels `AutoDisposeNotifier` (family değil) — `userType` almıyorlar. Fam
 | `mobile/lib/screens/retargeting_screen.dart` | `isTier3OrAbove` → `canAccess(retargeting, ...)` |
 | `mobile/lib/screens/live_stream_history_screen.dart` | `isTier3OrAbove` → `canAccess(streamAnalytics, ...)` |
 | `mobile/lib/screens/my_recordings_screen.dart` | `isTier3OrAbove` → `canAccess(myRecordings, ...)` |
+
+
+---
+
+## §71 — Canlı Yayın Arka Plan Yönetimi: Kamera/Ses Dondurma Düzeltmesi + Otomatik Yayın Kapatma
+
+**Tarih:** 2026-12-14  
+**Durum:** Uygulandı
+
+### Problem
+
+Yayıncı yayın sırasında uygulamayı arka plana aldığında (GSM araması, uygulama değiştirme):
+
+1. **Kamera donması (iOS):** `handleBackground()` kamerayı kapatıp `cameraEnabled = false` setliyordu. `recheckPermissionsAfterResume()` guard'ı `wasBackgrounded && cameraEnabled && ...` şeklindeydi; ön plana dönünce `cameraEnabled` zaten `false` olduğundan restart cycle'ı hiç çalışmıyordu → kamera açık görünüyordu ama görüntü gitmiyor.
+
+2. **Ses donması (iOS):** iOS audio session, uygulama arka plana geçince interrupt eder. Ses track'i LiveKit seviyesinde `enabled = true` kalır ama OS tarafı dondurulur. `setMicrophoneEnabled` toggle'ı olmadan ses kaynağı hiç kurtarılmıyordu.
+
+3. **Ölü yayın (auto-close gecikmesi):** iOS, WebRTC bağlantısını arka planda dakikalarca ayakta tutar. `participant_left` webhook gecikiyor → mevcut 120 sn grace period bu gecikmeden sonra başlıyor → host telefona bakıp dönmeden yayın sonlanmıyor.
+
+### Karar
+
+#### Flutter ViewModel (`host_stream_view_model.dart`)
+
+- `_cameraWasEnabledBeforeBackground` alanı eklendi — arka plandan önce kameranın durumunu saklar.
+- `handleBackground()`: kamera kapatılmadan önce `_cameraWasEnabledBeforeBackground = cameraEnabled` saklanır; `_stream.reportHostBackground(streamId)` fire-and-forget çağrısı yapılır.
+- `recheckPermissionsAfterResume()`: `cameraEnabled` yerine `_cameraWasEnabledBeforeBackground` guard'ı; `cameraEnabled = true` restore; `restartCameraTrack()` çağrısı; `restartMicTrack()` yeni çağrısı; `_stream.reportHostForeground(streamId)` çağrısı.
+- `restartMicTrack()` yeni metod: `setMicrophoneEnabled(false)` → 300 ms → `setMicrophoneEnabled(true, AudioCaptureOptions(...))` ile iOS audio session freeze çözülür.
+
+#### Flutter `StreamService`
+
+- `reportHostBackground(int streamId)`: fire-and-forget, hata sessizce yutulur.
+- `reportHostForeground(int streamId)`: fire-and-forget, hata sessizce yutulur.
+
+#### Backend `routers/streams.py`
+
+- `POST /{stream_id}/host-background`: yayın ≥ 2 dk canlıysa `live:host_bg_at:{stream_id}` Redis anahtarı yazar; `auto_close_if_host_still_bg_task`'ı 120 sn defer ile ARQ kuyruğuna ekler. Yeni yayınlarda (< 2 dk) görev zamanlanmaz.
+- `POST /{stream_id}/host-foreground`: `live:host_bg_at:{stream_id}` anahtarını siler → çalışan ARQ task kapatmayı atlar.
+
+#### Backend `worker.py`
+
+- `auto_close_if_host_still_bg_task(stream_id, bg_started_at)`: Redis anahtarı yoksa iptal eder; timestamp farkı > 5 sn ise farklı oturum olarak iptal eder; hâlâ canlıysa `force_close_stream` ile kapatır. `functions` listesine kayıt edildi.
+
+### Neden iki ayrı mekanizma?
+
+Mevcut `auto_close_stream_if_host_absent_task` **LiveKit disconnect** sinyaline dayanır (gecikmeli). Yeni `auto_close_if_host_still_bg_task` **mobil uygulama lifecycle** sinyaline dayanır (anında). İkisi bağımsız — birinin gecikmesi diğerini etkilemez. Her ikisi de Redis tabanlı iptal mekanizmasına sahiptir.
+
+### Kural
+
+- Yeni track donma senaryolarında (iOS version değişiklikleri vb.) `restartMicTrack` / `restartCameraTrack` pattern'ini izle: disable → 300 ms → enable cycle.
+- `reportHostBackground` yalnızca `_token != null` olduğunda (yayın başlatılmış) çağrılır.
+- Otomatik kapatma yalnızca `stream_age >= 120 sn` için tetiklenir — test/demo yayınlarını korur.
+
+### Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `mobile/lib/screens/live/viewmodels/host_stream_view_model.dart` | `_cameraWasEnabledBeforeBackground` alanı; `handleBackground()` güncellendi; `recheckPermissionsAfterResume()` guard düzeltildi; `restartMicTrack()` eklendi |
+| `mobile/lib/services/stream_service.dart` | `reportHostBackground()` ve `reportHostForeground()` eklendi |
+| `backend/app/routers/streams.py` | `host-background` ve `host-foreground` endpoint'leri eklendi |
+| `backend/app/worker.py` | `auto_close_if_host_still_bg_task` eklendi ve `functions` listesine kayıt edildi |

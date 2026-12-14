@@ -360,6 +360,30 @@ class StreamService {
     return [];
   }
 
+  /// Host uygulamayı arka plana aldığında backend'e sinyal gönderir.
+  /// Backend: yayın ≥2 dk ise otomatik kapatma sayacını başlatır.
+  /// Fire-and-forget — hata sessizce yutulur.
+  Future<void> reportHostBackground(int streamId) async {
+    try {
+      await http.post(
+        Uri.parse('${_api.config.baseUrl}/streams/$streamId/host-background'),
+        headers: await _headers(),
+      ).timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
+  /// Host ön plana döndüğünde backend'e sinyal gönderir.
+  /// Backend: bekleyen otomatik kapatma sayacını iptal eder.
+  /// Fire-and-forget — hata sessizce yutulur.
+  Future<void> reportHostForeground(int streamId) async {
+    try {
+      await http.post(
+        Uri.parse('${_api.config.baseUrl}/streams/$streamId/host-foreground'),
+        headers: await _headers(),
+      ).timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
   /// SwipeLive davranış eventlerini batch olarak gönderir. Fire-and-forget.
   Future<void> sendSwipeLiveEvents(
       List<Map<String, dynamic>> events) async {
