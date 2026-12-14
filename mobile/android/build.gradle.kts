@@ -20,6 +20,17 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// AGP 9.x: eski plugin paketleri compileSdk'yı hardcode ediyor (örn. 34).
+// flutter_plugin_android_lifecycle compileSdk 36 gerektirdiğinden tüm
+// kütüphane subproject'lerine minimum 36 uygulanır.
+subprojects {
+    afterEvaluate {
+        extensions.findByType<com.android.build.api.dsl.LibraryExtension>()?.apply {
+            if (compileSdk != null && compileSdk!! < 36) compileSdk = 36
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
