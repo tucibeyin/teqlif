@@ -18,7 +18,6 @@ import '../../../services/ws_service.dart';
 import '../../../services/notif_ws_service.dart';
 import '../../../services/call_service.dart';
 import 'home_view_model.dart';
-import 'notification_settings_view_model.dart';
 import '../../../widgets/in_app_notif_banner.dart';
 
 enum MainNavigationEvent {
@@ -241,9 +240,6 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     if (type.isEmpty || _kCallTypes.contains(type)) return;
     final title = data['title'] as String? ?? '';
     if (title.isEmpty) return;
-    final bannerEnabled =
-        ref.read(notificationSettingsProvider).valueOrNull?.inAppBannerEnabled ?? true;
-    if (!bannerEnabled) return;
     ref.read(inAppNotifProvider.notifier).show(InAppNotif(
       id: 0,
       notifType: type,
