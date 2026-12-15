@@ -64,12 +64,12 @@ scrape_configs:
       - targets: ['10.10.0.101:9100']
         labels: { node: node101, role: offsite-backup }
 
-  # ── 2gAI Hub-and-Spoke düğümleri (EU Hosting/Lab & US Lab) ────────────
+  # ── 2gAI Hub-and-Spoke düğümleri (EU Hosting & US Lab) ────────────────
 
-  - job_name: 'nodeDE'
+  - job_name: 'nodeD'
     static_configs:
-      - targets: ['10.10.0.22:9100']
-        labels: { node: nodeDE, role: hosting-lab }
+      - targets: ['10.10.0.21:9100']
+        labels: { node: nodeD, role: hosting }
 
   - job_name: 'nodeUSA'
     static_configs:
