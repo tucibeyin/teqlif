@@ -1372,20 +1372,21 @@ class _ViewersSheetState extends ConsumerState<_ViewersSheet> {
                 itemCount: viewers.length,
                 itemBuilder: (_, i) {
                   final v = viewers[i];
-                  final initial =
-                      v.username.isNotEmpty ? v.username[0].toUpperCase() : '?';
                   final timeAgo = _formatTime(context, v.viewedAt);
                   return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: kPrimaryLight.withValues(alpha: 0.25),
-                      child: Text(
-                        initial,
-                        style: const TextStyle(
-                          color: kPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                    onTap: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push(MaterialPageRoute(
+                        builder: (_) => PublicProfileScreen(
+                          username: v.username,
+                          userId: v.userId,
                         ),
-                      ),
+                      ));
+                    },
+                    leading: _SheetAvatar(
+                      username: v.username,
+                      thumbUrl: v.profileImageThumbUrl,
                     ),
                     title: Text(
                       v.username,
@@ -1529,20 +1530,21 @@ class _LikersSheetState extends ConsumerState<_LikersSheet> {
                 itemCount: likers.length,
                 itemBuilder: (_, i) {
                   final l = likers[i];
-                  final initial =
-                      l.username.isNotEmpty ? l.username[0].toUpperCase() : '?';
                   final timeAgo = _formatLikeTime(context, l.likedAt);
                   return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: kPrimaryLight.withValues(alpha: 0.25),
-                      child: Text(
-                        initial,
-                        style: const TextStyle(
-                          color: kPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                    onTap: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push(MaterialPageRoute(
+                        builder: (_) => PublicProfileScreen(
+                          username: l.username,
+                          userId: l.userId,
                         ),
-                      ),
+                      ));
+                    },
+                    leading: _SheetAvatar(
+                      username: l.username,
+                      thumbUrl: l.profileImageThumbUrl,
                     ),
                     title: Text(
                       l.username,
@@ -1582,6 +1584,55 @@ class _LikersSheetState extends ConsumerState<_LikersSheet> {
     if (diff.inHours < 1) return loc.tOr('timeAgoMinutes', '${diff.inMinutes}d önce').replaceAll('{count}', '${diff.inMinutes}');
     if (diff.inDays < 1) return loc.tOr('timeAgoHours', '${diff.inHours}s önce').replaceAll('{count}', '${diff.inHours}');
     return loc.tOr('timeAgoDays', '${diff.inDays}g önce').replaceAll('{count}', '${diff.inDays}');
+  }
+}
+
+// ── Sheet satırlarında avatar ─────────────────────────────────────────────────
+
+class _SheetAvatar extends ConsumerWidget {
+  final String username;
+  final String? thumbUrl;
+
+  const _SheetAvatar({required this.username, this.thumbUrl});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final resolved = thumbUrl != null
+        ? ref.read(apiClientProvider).imgUrl(thumbUrl!)
+        : null;
+    final initial = username.isNotEmpty ? username[0].toUpperCase() : '?';
+
+    return CircleAvatar(
+      radius: 22,
+      backgroundColor: kPrimaryLight.withValues(alpha: 0.25),
+      child: resolved != null
+          ? ClipOval(
+              child: CachedNetworkImage(
+                imageUrl: resolved,
+                cacheKey: TeqlifCacheManager.avatarCacheKey(username, resolved),
+                cacheManager: TeqlifCacheManager(),
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+                errorWidget: (_, _, _) => Text(
+                  initial,
+                  style: const TextStyle(
+                    color: kPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            )
+          : Text(
+              initial,
+              style: const TextStyle(
+                color: kPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+            ),
+    );
   }
 }
 
