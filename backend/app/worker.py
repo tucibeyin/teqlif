@@ -273,10 +273,11 @@ async def send_stream_started_notifications(
     """
     Takipçilere 'yayın başladı' bildirimi gönderir.
 
-    1. Tüm takipçileri tek JOIN sorgusuyla çek (id + fcm_token).
+    1. Takipçileri notification_prefs ile çek; stream_started=False olanları filtrele.
     2. DB'ye toplu notification INSERT (tek sorgu).
     3. Redis pipeline ile hangi kullanıcıların WS bağlantısı aktif olduğunu tespit et.
-    4. Online takipçiler → WS broadcast (in-app banner).
+    4. Online + in_app_banner_enabled=True → WS (in-app banner).
+       Online + in_app_banner_enabled=False → FCM (kullanıcı banner'ı kapattı).
     5. Offline takipçiler → FCM multicast.
     """
     try:
@@ -293,22 +294,32 @@ async def send_stream_started_notifications(
         from app.models.notification import Notification
         from app.models.user import User
         from app.models.user_device import UserDevice
+        from app.schemas.user import DEFAULT_NOTIF_PREFS
         from app.utils.redis_client import get_redis
 
         notif_title = f"@{username} yayında!"
         notif_body = stream_title or ""
 
-        # 1. Tüm takipçileri çek
+        # 1. Takipçileri notification_prefs ile birlikte çek
         async with AsyncSessionLocal() as db:
             rows = (
                 await db.execute(
-                    select(User.id).join(Follow, Follow.follower_id == User.id).where(Follow.followed_id == host_id)
+                    select(User.id, User.notification_prefs)
+                    .join(Follow, Follow.follower_id == User.id)
+                    .where(Follow.followed_id == host_id)
                 )
             ).all()
 
-        follower_ids = [r[0] for r in rows]
+        # stream_started tercihini kapat → bildirim gönderme
+        follower_data = [
+            (r[0], r[1] or {}) for r in rows
+            if {**DEFAULT_NOTIF_PREFS, **(r[1] or {})}.get("stream_started", True)
+        ]
+        prefs_by_uid = {uid: prefs for uid, prefs in follower_data}
+        follower_ids = list(prefs_by_uid.keys())
+
         if not follower_ids:
-            logger.info("[Worker] stream_started: takipçi yok | stream=%d", stream_id)
+            logger.info("[Worker] stream_started: bildirim alacak takipçi yok | stream=%d", stream_id)
             return
 
         # 2. DB'ye toplu notification INSERT
@@ -343,7 +354,7 @@ async def send_stream_started_notifications(
         except Exception as exc:
             logger.warning("[Worker] stream_started: Redis online check başarısız | %s", exc)
 
-        # 4. Online takipçiler → WS in-app banner
+        # 4. Online takipçiler → WS (in-app banner) veya FCM (banner kapalıysa)
         # publish() Redis Stream üzerinden tüm worker/API süreçlerine yayar;
         # broadcast_local() sadece aynı süreci hedefler (arq ≠ uvicorn süreci).
         ws_payload = {
@@ -356,17 +367,22 @@ async def send_stream_started_notifications(
             "username": username,
         }
         ws_sent = 0
+        banner_off_ids: list[int] = []  # online ama banner kapalı → FCM'e düşer
         for uid in online_ids:
-            await ws_manager.publish("dm_broadcast", f"notif:{uid}", ws_payload)
-            ws_sent += 1
+            merged = {**DEFAULT_NOTIF_PREFS, **prefs_by_uid.get(uid, {})}
+            if merged.get("in_app_banner_enabled", True):
+                await ws_manager.publish("dm_broadcast", f"notif:{uid}", ws_payload)
+                ws_sent += 1
+            else:
+                banner_off_ids.append(uid)
 
-        # 5. Offline takipçiler → FCM multicast
-        offline_ids = [uid for uid in follower_ids if uid not in online_ids]
+        # 5. Offline + banner kapalı online → FCM multicast
+        fcm_target_ids = [uid for uid in follower_ids if uid not in online_ids] + banner_off_ids
         fcm_success = fcm_failure = 0
-        if offline_ids:
+        if fcm_target_ids:
             async with AsyncSessionLocal() as db:
                 token_rows = (
-                    await db.execute(select(UserDevice.fcm_token).where(UserDevice.user_id.in_(offline_ids)))
+                    await db.execute(select(UserDevice.fcm_token).where(UserDevice.user_id.in_(fcm_target_ids)))
                 ).all()
             tokens = [r[0] for r in token_rows if r[0]]
             if tokens:
@@ -380,8 +396,9 @@ async def send_stream_started_notifications(
                 fcm_success, fcm_failure = result["success"], result["failure"]
 
         logger.info(
-            "[Worker] stream_started | stream=%d followers=%d online=%d ws_sent=%d fcm_success=%d fcm_failure=%d",
+            "[Worker] stream_started | stream=%d followers=%d opted_in=%d online=%d ws_sent=%d fcm_success=%d fcm_failure=%d",
             stream_id,
+            len(rows),
             len(follower_ids),
             len(online_ids),
             ws_sent,
