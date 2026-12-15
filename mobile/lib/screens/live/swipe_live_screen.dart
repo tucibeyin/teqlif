@@ -1827,6 +1827,7 @@ class _SwipeLivePageState extends ConsumerState<_SwipeLivePage>
         child: VideoTrackRenderer(
           widget.session.hostVideoTrack!,
           fit: VideoViewFit.contain,
+          mirrorMode: VideoViewMirrorMode.mirror,
         ),
       );
     }
