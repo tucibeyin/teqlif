@@ -35,7 +35,7 @@ class StoryViewerViewModel extends AsyncNotifier<StoryViewerState> {
 
   Future<Map<String, dynamic>> toggleLike(int storyId) async {
     final result = await ref.read(storyServiceProvider).toggleLike(storyId);
-    ref.read(appEventBusProvider).emit(StoryLikeUpdatedEvent(
+    ref.read(appEventBusProvider).fire(StoryLikeUpdatedEvent(
       storyId: storyId,
       isLiked: result['is_liked'] as bool,
       likesCount: result['likes_count'] as int,

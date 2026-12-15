@@ -175,6 +175,9 @@ class AppEventBus {
   /// Belirli bir event tipini filtreleyen akış.
   Stream<T> on<T extends AppEvent>() => stream.where((e) => e is T).cast<T>();
 
+  /// Domain kodu tarafından event yayınlamak için kullanılır.
+  void fire(AppEvent event) => _controller.add(event);
+
   void dispose() {
     _notifSub?.cancel();
     _wsSub?.cancel();
