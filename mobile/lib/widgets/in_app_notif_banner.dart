@@ -47,8 +47,20 @@ class InAppNotif {
         'type': notifType,
         if (streamId != null) 'stream_id': streamId.toString(),
         if (listingId != null) 'listing_id': listingId.toString(),
-        if (relatedId != null) 'sender_id': relatedId.toString(),
         if (senderUsername != null) 'sender_username': senderUsername,
+        // type-specific deeplink IDs
+        if (notifType == 'message' && relatedId != null)
+          'sender_id': relatedId.toString(),
+        if (notifType == 'auction_won' && relatedId != null)
+          'auction_id': relatedId.toString(),
+        if (notifType == 'direct_sale_purchased' && relatedId != null)
+          'order_id': relatedId.toString(),
+        // generic fallback for types that use sender_id via listingId/streamId helpers
+        if (notifType != 'message' &&
+            notifType != 'auction_won' &&
+            notifType != 'direct_sale_purchased' &&
+            relatedId != null)
+          'sender_id': relatedId.toString(),
       };
 }
 

@@ -47,6 +47,7 @@ import '../core/app_exception.dart';
 import '../core/error_mapper.dart';
 import '../utils/error_helper.dart';
 import '../core/media_constants.dart';
+import '../services/auth_service.dart';
 import '../services/call_service.dart';
 import '../ui_library/components/inputs/teq_text_field.dart';
 import '../ui_library/components/overlays/teq_snackbar.dart';
@@ -961,6 +962,18 @@ class _NotificationsTabState extends ConsumerState<_NotificationsTab> {
     };
   }
 
+  Future<void> _navigateToPurchaseDetail(String type, int id) async {
+    final purchases = await ref.read(authServiceProvider).getMyPurchases();
+    if (!mounted) return;
+    final match = purchases.where((p) => p['id'] == id && p['type'] == type).firstOrNull;
+    if (match != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => PurchaseDetailScreen(purchase: match)),
+      );
+    }
+  }
+
   Future<void> _navigate(Map<String, dynamic> notif) async {
     final type = notif['type'] as String? ?? '';
     final relatedId = notif['related_id'] as int?;
@@ -1020,7 +1033,6 @@ class _NotificationsTabState extends ConsumerState<_NotificationsTab> {
           );
         }
       case 'listing_deactivated':
-      case 'auction_won':
       case 'price_drop_alert':
       case 'churn_airdrop':
       case 'churn_airdrop_buyer':
@@ -1032,6 +1044,14 @@ class _NotificationsTabState extends ConsumerState<_NotificationsTab> {
               builder: (_) => ListingDeepLinkLoader(listingId: relatedId),
             ),
           );
+        }
+      case 'auction_won':
+        if (relatedId != null) {
+          await _navigateToPurchaseDetail('auction', relatedId);
+        }
+      case 'direct_sale_purchased':
+        if (relatedId != null) {
+          await _navigateToPurchaseDetail('direct', relatedId);
         }
       case 'message':
         if (relatedId != null) {

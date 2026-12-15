@@ -740,6 +740,7 @@ async def purchase_sale(sale_id: int, data: DirectSalePurchaseIn, user: User, uo
                         "body_key": "notifDirectSalePurchasedBody",
                         "body_params": {"item": sale.title, "price": f"{unit_price:.0f} TL"},
                     },
+                    "related_id": order.id,
                     "sale_id": sale_id,
                     "order_id": order.id,
                 },
