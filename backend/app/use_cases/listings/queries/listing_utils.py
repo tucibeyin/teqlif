@@ -213,7 +213,7 @@ async def fetch_live_story_status(
     if not user_ids:
         return {}
 
-    from app.services.user_status_cache import get_cached_status_bulk, _write_status
+    from app.services.user_status_cache import get_cached_status_bulk, set_cached_status_bulk
     from app.models.story import Story
     from app.models.stream import LiveStream
 
@@ -249,7 +249,8 @@ async def fetch_live_story_status(
     ).scalars().all()
     story_set: set[int] = set(story_rows)
 
-    # ── 3. PG sonuçlarını Redis'e yaz (arka planda) ──────────────────────────────
+    # ── 3. PG sonuçlarını Redis'e yaz — tek pipeline (O(1) round trip) ──────────
+    miss_statuses: dict[int, dict] = {}
     for uid in miss_ids:
         status = {
             "is_live": uid in live_map,
@@ -257,10 +258,8 @@ async def fetch_live_story_status(
             "active_stream_id": live_map.get(uid),
         }
         cache_hits[uid] = status
-        try:
-            await _write_status(uid, status)
-        except Exception:
-            pass
+        miss_statuses[uid] = status
+    await set_cached_status_bulk(miss_statuses)
 
     return {
         uid: cache_hits.get(uid, {"is_live": False, "has_story": False, "active_stream_id": None})

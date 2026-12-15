@@ -52,6 +52,22 @@ async def get_cached_status(uid: int) -> dict | None:
         return None
 
 
+async def set_cached_status_bulk(statuses: dict[int, dict]) -> None:
+    """Birden fazla kullanıcı durumunu tek Redis pipeline ile yazar."""
+    if not statuses:
+        return
+    try:
+        from app.utils.redis_client import get_redis
+
+        redis = await get_redis()
+        async with redis.pipeline(transaction=False) as pipe:
+            for uid, status in statuses.items():
+                pipe.set(f"user:status:{uid}", json.dumps(status), ex=_STATUS_TTL)
+            await pipe.execute()
+    except Exception as exc:
+        logger.warning("[UserStatusCache] bulk write failed: %s", exc)
+
+
 async def get_cached_status_bulk(uids: list[int]) -> dict[int, dict]:
     """Redis'ten birden fazla kullanıcı durumunu batch olarak döner. Miss → eksik."""
     if not uids:
@@ -147,13 +163,17 @@ async def _push_to_followers(uid: int, payload: dict) -> None:
     """
     Kullanıcının takipçilerine user_status_changed WS mesajı gönderir.
     Sadece online (notif WS bağlı) takipçilere publish edilir.
+
+    O(1) Redis: local subscriber check (I/O yok) → MGET batch → pipeline XADD.
     """
     try:
         from sqlalchemy import select
 
+        from app.core.stream_listener import STREAM_MAXLEN
         from app.core.ws_manager import ws_manager
         from app.database import AsyncSessionLocal
         from app.models.follow import Follow
+        from app.utils.redis_client import get_redis
 
         async with AsyncSessionLocal() as db:
             follower_ids = (
@@ -171,15 +191,41 @@ async def _push_to_followers(uid: int, payload: dict) -> None:
         from app.constants.ws_types import USER_STATUS_CHANGED
 
         ws_payload = {"type": USER_STATUS_CHANGED, **payload}
-        sent = 0
+
+        # 1. Local check (I/O yok): bu worker'da bağlı takipçiler
+        local_online: list[int] = []
+        need_check: list[int] = []
         for fid in follower_ids:
-            if await ws_manager.is_notif_online(fid):
-                await ws_manager.publish(_DM_CHANNEL, f"notif:{fid}", ws_payload)
-                sent += 1
+            if ws_manager.subscriber_count(f"notif:{fid}") > 0:
+                local_online.append(fid)
+            else:
+                need_check.append(fid)
+
+        # 2. Diğer worker'larda online olanlar için tek MGET (O(1) round trip)
+        remote_online: list[int] = []
+        redis = await get_redis()
+        if need_check:
+            vals = await redis.mget(*[f"ws_notif_online:{fid}" for fid in need_check])
+            remote_online = [fid for fid, v in zip(need_check, vals) if v]
+
+        online_fids = local_online + remote_online
+        if not online_fids:
+            logger.debug(
+                "[UserStatusCache] push uid=%d followers=%d ws_sent=0",
+                uid, len(follower_ids),
+            )
+            return
+
+        # 3. Pipeline XADD — tüm online takipçilere tek Redis round trip
+        async with redis.pipeline(transaction=False) as pipe:
+            for fid in online_fids:
+                data = json.dumps({"_topic": f"notif:{fid}", **ws_payload})
+                pipe.xadd(_DM_CHANNEL, {"data": data}, maxlen=STREAM_MAXLEN, approximate=True)
+            await pipe.execute()
 
         logger.debug(
             "[UserStatusCache] push uid=%d followers=%d ws_sent=%d",
-            uid, len(follower_ids), sent,
+            uid, len(follower_ids), len(online_fids),
         )
     except Exception as exc:
         logger.warning("[UserStatusCache] push_to_followers failed uid=%d: %s", uid, exc)

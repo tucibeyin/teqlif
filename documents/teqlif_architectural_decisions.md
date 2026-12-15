@@ -4895,7 +4895,8 @@ Avatar bileşenleri `is_live` ve `has_story` durumunu HTTP endpoint'ten alıyord
 - `_push_full_snapshot(uid, fallback)` → `_write_status` sonrası tam Redis snapshot'ı okuyup takipçilere push eder (partial payload clobber önlenir)
 - Trigger noktaları: `on_stream_started`, `on_stream_ended`, `on_story_ready`, `on_story_removed`
 - `story_service.py`: fotoğraf hikayeleri, `cleanup_expired_stories`, `delete_story` → `on_story_ready`/`on_story_removed` hook'ları eklendi
-- Push: `ws_manager.publish(dm_broadcast, notif:{follower_id}, {type: user_status_changed, ...})` — sadece online takipçilere
+- Push: `_push_to_followers` — **O(1) Redis**: local `subscriber_count` check (I/O yok) → MGET batch (tek round trip) → pipeline XADD (tek round trip)
+- `set_cached_status_bulk(statuses)`: public API; `listing_utils.py` cache-miss yazımları için tek pipeline write (private `_write_status` import kaldırıldı)
 
 **Mobile:**
 - `UserStatusRepository`: singleton, `Map<int, UserStatus>` in-memory store
@@ -4903,7 +4904,7 @@ Avatar bileşenleri `is_live` ve `has_story` durumunu HTTP endpoint'ten alıyord
   - `applyWsUpdate()`: WS push gelince günceller; `is_live=false` → `activeStreamId=null` (dead-value fix)
   - `clear()`: logout'ta temizler
 - `userStatusProvider`: `StreamProvider.autoDispose.family<UserStatus, int>` — bellek sızıntısı giderildi
-- `TeqAvatar`: `userId` verildiğinde repository'yi izler; WS push → rebuild → glow animasyonu `ref.listen` ile tetiklenir (build() side-effect yok)
+- `TeqAvatar`: `userId` verildiğinde repository'yi izler; WS push → rebuild → glow animasyonu `ref.listen` ile tetiklenir (build() side-effect yok); `build()` doğrudan `ref.watch(...).valueOrNull` kullanır — `_effectiveIsLive`/`_effectiveHasStory` getter'lar kaldırıldı (single-source)
 
 **TTL clobber çözümü:** 300s TTL dolmuşsa Lua'nın `{is_live:false, has_story:false}` varsayılanı yanlış push üretir (ör. 10dk canlı yayındayken hikaye atılınca `is_live:false` gider). `_write_status` önce `redis.exists` denetler; miss ise `_fetch_status_from_db` ile `LiveStream.is_live` + `Story.status=ready` sorgusundan gerçek tabanı çeker ve `NX=True` ile önbelleğe alır; sonra Lua patch'i güvenle uygular.
 
