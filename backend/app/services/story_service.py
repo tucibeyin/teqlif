@@ -521,6 +521,8 @@ class StoryService:
             except Exception as exc:
                 logger.warning("[STORY] get_my_stories view count batch başarısız | %s", exc)
 
+        like_counts, _ = await LikeService.batch_story_likes(self.db, story_ids, user_id)
+
         items = [
             StoryItemOut(
                 id=s.id,
@@ -531,6 +533,7 @@ class StoryService:
                 created_at=s.created_at,
                 stream_id=None,
                 status=s.status,
+                likes_count=like_counts.get(s.id, 0),
                 views_count=vc_map.get(s.id, 0),
             )
             for s in stories
