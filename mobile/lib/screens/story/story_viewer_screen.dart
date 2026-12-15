@@ -481,8 +481,9 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
   }
 
   /// Çift tıklamada büyüyüp kaybolan kalp animasyonu oynatır.
-  /// Henüz beğenilmemişse otomatik beğenir.
+  /// Henüz beğenilmemişse otomatik beğenir. Hikaye sahibi kendi hikayesini beğenemez.
   Future<void> _triggerHeartAnimation() async {
+    if (_isMine) return;
     if (!_currentIsLiked) _toggleStoryLike();
     _heartAnimCtrl?.stop();
     _heartAnimCtrl?.dispose();
@@ -990,18 +991,18 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            onTap: _toggleStoryLike,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  _currentIsLiked ? Icons.favorite : Icons.favorite_border,
-                  color: _currentIsLiked ? Colors.red : Colors.white,
-                  size: 28,
-                  shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
-                ),
-                if (_currentLikesCount > 0) ...[
+          if (_isMine) ...[
+            // Hikaye sahibi: beğeni sayısını göster (etkileşimsiz), 0 ise hiç gösterme
+            if (_currentLikesCount > 0) ...[
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.favorite,
+                    color: Colors.red,
+                    size: 28,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+                  ),
                   const SizedBox(height: 3),
                   Text(
                     '$_currentLikesCount',
@@ -1013,11 +1014,10 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
                     ),
                   ),
                 ],
-              ],
-            ),
-          ),
-          if (_isMine) ...[
-            const SizedBox(height: 10),
+              ),
+              const SizedBox(height: 10),
+            ],
+            // Kim Gördü? butonu
             GestureDetector(
               onTap: _showViewersSheet,
               child: Column(
@@ -1039,6 +1039,34 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
                       shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
                     ),
                   ),
+                ],
+              ),
+            ),
+          ] else ...[
+            // Diğer kullanıcılar: etkileşimli beğeni butonu
+            GestureDetector(
+              onTap: _toggleStoryLike,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _currentIsLiked ? Icons.favorite : Icons.favorite_border,
+                    color: _currentIsLiked ? Colors.red : Colors.white,
+                    size: 28,
+                    shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
+                  ),
+                  if (_currentLikesCount > 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      '$_currentLikesCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

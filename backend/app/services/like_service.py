@@ -25,7 +25,7 @@ import contextlib
 from sqlalchemy import distinct, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import DatabaseException, NotFoundException
+from app.core.exceptions import BadRequestException, DatabaseException, NotFoundException
 from app.core.logger import capture_exception, fire_and_forget, get_logger
 from app.models.enums import ListingStatus
 from app.models.like import ListingLike, StoryLike
@@ -131,6 +131,9 @@ class LikeService:
         if not row:
             raise NotFoundException(code="STORY_NOT_FOUND")
         story_owner_id: int = row.user_id
+
+        if story_owner_id == user_id:
+            raise ValidationException(code="SELF_LIKE_NOT_ALLOWED")
 
         existing = await self.db.scalar(
             select(StoryLike).where(
