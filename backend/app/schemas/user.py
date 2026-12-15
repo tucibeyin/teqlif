@@ -173,6 +173,7 @@ DEFAULT_NOTIF_PREFS = {
     "receive_blast_notifications": True,
     "analytics_opt_out": False,
     "block_calls_while_live": True,
+    "in_app_banner_enabled": True,
 }
 
 
@@ -196,6 +197,7 @@ class NotificationPrefs(BaseModel):
     receive_blast_notifications: bool = True
     analytics_opt_out: bool = False
     block_calls_while_live: bool = True
+    in_app_banner_enabled: bool = True
 
 
 class ChangePasswordConfirm(BaseModel):

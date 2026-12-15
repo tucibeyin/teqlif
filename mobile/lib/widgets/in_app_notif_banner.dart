@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_colors.dart';
 import '../screens/viewmodels/main_view_model.dart';
+import '../screens/viewmodels/notification_settings_view_model.dart';
 import '../services/notif_ws_service.dart';
 import '../services/push_notification_service.dart';
 
@@ -100,8 +101,10 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
 
   void _onWsMessage(Map<String, dynamic> data) {
     if (data['type'] != 'notification') return;
-    // Also emit to PushNotificationService.notificationStream for badge refresh.
     PushNotificationService.badgeRefreshNeeded.add(null);
+    // Üye kullanıcı banner'ı kapattıysa gösterme (standart kullanıcıda ayar yok → her zaman true).
+    final bannerEnabled = ref.read(notificationSettingsProvider).valueOrNull?.inAppBannerEnabled ?? true;
+    if (!bannerEnabled) return;
     ref.read(inAppNotifProvider.notifier).show(InAppNotif.fromWs(data));
   }
 

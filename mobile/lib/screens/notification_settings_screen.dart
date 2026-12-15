@@ -186,12 +186,14 @@ class NotificationSettingsScreen extends ConsumerWidget {
                 quietTo: state.quietTo,
                 receiveBlastNotifications: state.receiveBlastNotifications,
                 blockCallsWhileLive: state.blockCallsWhileLive,
+                inAppBannerEnabled: state.inAppBannerEnabled,
                 onBidThreshold: UserTier.hasSubscription(userType) ? (v) => ref.read(notificationSettingsProvider.notifier).setBidThreshold(v) : null,
                 onQuietEnabled: UserTier.hasSubscription(userType) ? (v) => ref.read(notificationSettingsProvider.notifier).setQuietEnabled(v) : null,
                 onPickFrom: UserTier.hasSubscription(userType) ? () => _pickTime(context, ref, state, isFrom: true) : null,
                 onPickTo: UserTier.hasSubscription(userType) ? () => _pickTime(context, ref, state, isFrom: false) : null,
                 onBlastNotifChanged: UserTier.hasSubscription(userType) ? (v) => ref.read(notificationSettingsProvider.notifier).setBlastNotifications(v) : null,
                 onBlockCallsWhileLiveChanged: UserTier.hasSubscription(userType) ? (v) => ref.read(notificationSettingsProvider.notifier).setBlockCallsWhileLive(v) : null,
+                onInAppBannerChanged: UserTier.hasSubscription(userType) ? (v) => ref.read(notificationSettingsProvider.notifier).setInAppBannerEnabled(v) : null,
                 onUpgradeTap: () => _showUpgradeSheet(context, ref, loc),
               ),
               const SizedBox(height: 12),
@@ -251,12 +253,14 @@ class _ProSection extends ConsumerWidget {
   final TimeOfDay quietTo;
   final bool receiveBlastNotifications;
   final bool blockCallsWhileLive;
+  final bool inAppBannerEnabled;
   final ValueChanged<int>? onBidThreshold;
   final ValueChanged<bool>? onQuietEnabled;
   final VoidCallback? onPickFrom;
   final VoidCallback? onPickTo;
   final ValueChanged<bool>? onBlastNotifChanged;
   final ValueChanged<bool>? onBlockCallsWhileLiveChanged;
+  final ValueChanged<bool>? onInAppBannerChanged;
   final VoidCallback onUpgradeTap;
 
   static const _thresholds = [0, 100, 250, 500, 1000, 2500];
@@ -270,12 +274,14 @@ class _ProSection extends ConsumerWidget {
     required this.quietTo,
     required this.receiveBlastNotifications,
     required this.blockCallsWhileLive,
+    required this.inAppBannerEnabled,
     required this.onBidThreshold,
     required this.onQuietEnabled,
     required this.onPickFrom,
     required this.onPickTo,
     required this.onBlastNotifChanged,
     required this.onBlockCallsWhileLiveChanged,
+    required this.onInAppBannerChanged,
     required this.onUpgradeTap,
   });
 
@@ -398,6 +404,62 @@ class _ProSection extends ConsumerWidget {
                       );
                     }).toList(),
                   ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          // Uygulama içi bildirim banner toggle kartı (üye-only)
+          GestureDetector(
+            onTap: isPremium ? null : onUpgradeTap,
+            child: _proCard(
+              context,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.notifications_active_outlined,
+                    size: 20,
+                    color: isPremium
+                        ? (inAppBannerEnabled
+                              ? kPrimary
+                              : AppColors.iconColor(context))
+                        : AppColors.iconColor(context),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          loc.tOr('notifInAppBannerTitle', 'Uygulama İçi Bildirim'),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary(context),
+                          ),
+                        ),
+                        Text(
+                          loc.tOr('notifInAppBannerDesc', 'Uygulama açıkken bildirimleri banner olarak göster'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!isPremium)
+                    Icon(
+                      Icons.lock_outline,
+                      size: 16,
+                      color: AppColors.textTertiary(context),
+                    )
+                  else
+                    Switch(
+                      value: inAppBannerEnabled,
+                      activeThumbColor: kPrimary,
+                      onChanged: onInAppBannerChanged,
+                    ),
                 ],
               ),
             ),

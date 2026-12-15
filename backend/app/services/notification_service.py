@@ -70,6 +70,7 @@ async def push_notification(
 
     suppress_push = False  # True → DB'ye yaz ama FCM/WS gönderme
     user_locale = "tr"
+    _merged_prefs: dict = {}  # pref_key varsa doldurulur; WS banner kontrolünde kullanılır
 
     # Single DB query covers both pref check and locale resolution
     if pref_key or "i18n" in notif or notif_type in _PROMOTIONAL_NOTIF_TYPES:
@@ -80,6 +81,7 @@ async def push_notification(
                 if pref_key:
                     prefs = user.notification_prefs or {}
                     merged = {**DEFAULT_NOTIF_PREFS, **prefs}
+                    _merged_prefs = merged
                     if not merged.get(pref_key, True):
                         return
                     # Teklif eşiği: eşik altındaysa bildirimi tamamen atla (DB'ye de yazma)
@@ -146,9 +148,9 @@ async def push_notification(
         return
 
     # Foreground guard: notif WS bağlıysa uygulama ön plandadır.
-    # DB kaydı zaten yukarıda yazıldı; WS broadcast aşağıda da yapılacak.
-    # FCM kısmını atla — in-app banner WS üzerinden gösterilir.
-    if await ws_manager.is_notif_online(user_id):
+    # in_app_banner_enabled=False ise üye kullanıcı banner'ı kapattı → FCM'e geç.
+    _in_app_banner = _merged_prefs.get("in_app_banner_enabled", True)
+    if await ws_manager.is_notif_online(user_id) and _in_app_banner:
         logger.info("[PUSH] Notif WS aktif — FCM atlandı (in-app banner) | user_id=%s", user_id)
         notif_payload = {
             "type": "notification",

@@ -12,6 +12,7 @@ class NotificationSettingsState {
   final bool receiveBlastNotifications;
   final bool analyticsOptOut;
   final bool blockCallsWhileLive;
+  final bool inAppBannerEnabled;
 
   const NotificationSettingsState({
     this.prefs = const {
@@ -32,6 +33,7 @@ class NotificationSettingsState {
     this.receiveBlastNotifications = true,
     this.analyticsOptOut = false,
     this.blockCallsWhileLive = true,
+    this.inAppBannerEnabled = true,
   });
 
   NotificationSettingsState copyWith({
@@ -43,6 +45,7 @@ class NotificationSettingsState {
     bool? receiveBlastNotifications,
     bool? analyticsOptOut,
     bool? blockCallsWhileLive,
+    bool? inAppBannerEnabled,
   }) {
     return NotificationSettingsState(
       prefs: prefs ?? this.prefs,
@@ -53,6 +56,7 @@ class NotificationSettingsState {
       receiveBlastNotifications: receiveBlastNotifications ?? this.receiveBlastNotifications,
       analyticsOptOut: analyticsOptOut ?? this.analyticsOptOut,
       blockCallsWhileLive: blockCallsWhileLive ?? this.blockCallsWhileLive,
+      inAppBannerEnabled: inAppBannerEnabled ?? this.inAppBannerEnabled,
     );
   }
 }
@@ -88,6 +92,7 @@ class NotificationSettingsViewModel
       receiveBlastNotifications: (data['receive_blast_notifications'] as bool?) ?? true,
       analyticsOptOut: (data['analytics_opt_out'] as bool?) ?? false,
       blockCallsWhileLive: (data['block_calls_while_live'] as bool?) ?? true,
+      inAppBannerEnabled: (data['in_app_banner_enabled'] as bool?) ?? true,
     );
   }
 
@@ -100,6 +105,7 @@ class NotificationSettingsViewModel
         'receive_blast_notifications': s.receiveBlastNotifications,
         'analytics_opt_out': s.analyticsOptOut,
         'block_calls_while_live': s.blockCallsWhileLive,
+        'in_app_banner_enabled': s.inAppBannerEnabled,
       };
 
   @override
@@ -184,6 +190,14 @@ class NotificationSettingsViewModel
     final current = state.value;
     if (current == null) return;
     final newState = current.copyWith(analyticsOptOut: value);
+    state = AsyncValue.data(newState);
+    await _patch(newState);
+  }
+
+  Future<void> setInAppBannerEnabled(bool value) async {
+    final current = state.value;
+    if (current == null) return;
+    final newState = current.copyWith(inAppBannerEnabled: value);
     state = AsyncValue.data(newState);
     await _patch(newState);
   }

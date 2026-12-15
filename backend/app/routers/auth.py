@@ -1551,7 +1551,8 @@ async def update_notification_prefs(
     from app.core.exceptions import ForbiddenException
     from app.services.subscription.tier import SUBSCRIPTION_TIERS
 
-    if data.model_fields_set & {"block_calls_while_live"} and current_user.user_type not in SUBSCRIPTION_TIERS:
+    _member_only_fields = {"block_calls_while_live", "in_app_banner_enabled"}
+    if data.model_fields_set & _member_only_fields and current_user.user_type not in SUBSCRIPTION_TIERS:
         raise ForbiddenException(code="FEATURE_REQUIRES_SUBSCRIPTION")
     current_user.notification_prefs = data.model_dump()
     await db.commit()

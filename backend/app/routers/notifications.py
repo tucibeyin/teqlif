@@ -195,6 +195,7 @@ async def notifications_ws(websocket: WebSocket):
             try:
                 text = await asyncio.wait_for(websocket.receive_text(), timeout=40.0)
                 if text.strip() == "ping":
+                    await ws_manager.mark_notif_online(user_id)  # Redis TTL yenile
                     await websocket.send_text("pong")
             except TimeoutError:
                 logger.warning("[NOTIF WS] İstemci ping timeout | user_id=%s", user_id)
