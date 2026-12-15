@@ -110,12 +110,18 @@ class FirebaseAdapter(PushNotificationPort):
         content_available: bool = False,
     ) -> dict:
         formatted_data = {k: str(v) for k, v in data.items()} if data else {}
+        # title/body her zaman data payload'a eklenir; android background handler
+        # notification bloğuna erişemez, message.data['title'] okur.
+        if title:
+            formatted_data["title"] = title
+        if body:
+            formatted_data["body"] = body
 
         msg: dict = {"token": token, "data": formatted_data}
 
         # Top-level notification bloğu kasıtlı olarak gönderilmiyor:
         # Android sisteminin foreground'da da banner göstermesini engeller.
-        # title/body data payload'da zaten var (firebase_service.py).
+        # title/body data payload'da zaten var (yukarıda eklendi).
         # iOS için bildirim gösterimi aşağıda APNs aps.alert ile yapılır.
 
         android: dict = {"priority": "high"}

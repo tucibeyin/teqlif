@@ -18,6 +18,8 @@ import '../../../services/ws_service.dart';
 import '../../../services/notif_ws_service.dart';
 import '../../../services/call_service.dart';
 import 'home_view_model.dart';
+import 'notification_settings_view_model.dart';
+import '../../../widgets/in_app_notif_banner.dart';
 
 enum MainNavigationEvent {
   none,
@@ -127,10 +129,14 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     });
 
     // FCM arka plan tap → badge + navigasyon
+    // Foreground FCM: in-app banner göster (WS kapalıysa FCM düşer, banner tetiklenmezdi)
     _notifStreamSub = PushNotificationService.notificationStream.stream.listen((data) {
       _refreshBadges();
       final isForegroundReceive = data['is_foreground_receive'] == true;
-      if (isForegroundReceive) return;
+      if (isForegroundReceive) {
+        _showForegroundFcmBanner(data);
+        return;
+      }
       if (data['type'] != null && (data['type'] as String).isNotEmpty) {
         handleNotifNavigation(data);
       }
@@ -223,6 +229,29 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     CacheService.clearEntitiesByType('listing').ignore();
     _sessionStart = DateTime.now();
     _maybeProactiveTokenRefresh();
+  }
+
+  static const _kCallTypes = {
+    'incoming_call', 'call_ended', 'call_missed', 'call_rejected',
+    'call_accepted', 'incoming_call_auto_accept',
+  };
+
+  void _showForegroundFcmBanner(Map<String, dynamic> data) {
+    final type = data['type'] as String? ?? '';
+    if (type.isEmpty || _kCallTypes.contains(type)) return;
+    final title = data['title'] as String? ?? '';
+    if (title.isEmpty) return;
+    final bannerEnabled =
+        ref.read(notificationSettingsProvider).valueOrNull?.inAppBannerEnabled ?? true;
+    if (!bannerEnabled) return;
+    ref.read(inAppNotifProvider.notifier).show(InAppNotif(
+      id: 0,
+      notifType: type,
+      title: title,
+      body: data['body'] as String?,
+      streamId: int.tryParse(data['stream_id']?.toString() ?? ''),
+      senderUsername: data['username'] as String? ?? data['sender_username'] as String?,
+    ));
   }
 
   Future<void> _maybeProactiveTokenRefresh() async {
