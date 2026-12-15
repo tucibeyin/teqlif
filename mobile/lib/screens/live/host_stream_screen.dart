@@ -7,6 +7,7 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../config/theme.dart';
+import '../../config/app_colors.dart';
 import '../../models/stream.dart';
 import '../../services/wallet_service.dart';
 import '../../services/stream_service.dart';
@@ -94,6 +95,7 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
   double _audienceCost = 0.0;
   bool _blastSending = false;
   bool _blastDismissed = false;
+  bool _viewersShowing = false;
   final _chatKey = GlobalKey<ChatPanelState>();
   final _heartsKey = GlobalKey<FloatingHeartsState>();
   final _hypeScore = ValueNotifier<int>(0);
@@ -508,6 +510,8 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
   }
 
   Future<void> _showViewers() async {
+    if (_viewersShowing) return;
+    _viewersShowing = true;
     List<Map<String, dynamic>> viewers = [];
     try {
       viewers = await ref
@@ -516,7 +520,10 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
     } catch (e, st) {
       _log.captureException(e, stackTrace: st, tag: 'HostStream.showViewers');
     }
-    if (!mounted) return;
+    if (!mounted) {
+      _viewersShowing = false;
+      return;
+    }
     final loc = ref.read(localizationProvider);
     await TeqBottomSheet.show(
       context: context,
@@ -525,6 +532,7 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
         noViewersText: loc.t('liveNoViewers'),
       ),
     );
+    _viewersShowing = false;
   }
 
   // ── Sabitleme girişi ──────────────────────────────────────────────────────
@@ -1350,6 +1358,10 @@ class _ViewersBottomSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final textPrimary = AppColors.textPrimary(context);
+    final textSecondary = AppColors.textSecondary(context);
+    final mutedBg = AppColors.border(context);
+
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 24),
       child: Column(
@@ -1361,8 +1373,8 @@ class _ViewersBottomSheet extends ConsumerWidget {
             ref.read(localizationProvider).t('hostViewersTitle', {
               'count': viewers.length.toString(),
             }),
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: textPrimary,
               fontWeight: FontWeight.w700,
               fontSize: 15,
             ),
@@ -1373,7 +1385,7 @@ class _ViewersBottomSheet extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 noViewersText,
-                style: const TextStyle(color: Colors.white54, fontSize: 13),
+                style: TextStyle(color: textSecondary, fontSize: 13),
               ),
             )
           else
@@ -1392,9 +1404,7 @@ class _ViewersBottomSheet extends ConsumerWidget {
                       children: [
                         CircleAvatar(
                           radius: 14,
-                          backgroundColor: usernameColor(
-                            uname,
-                          ).withValues(alpha: 0.25),
+                          backgroundColor: usernameColor(uname).withValues(alpha: 0.25),
                           child: Text(
                             uname.isNotEmpty ? uname[0].toUpperCase() : '?',
                             style: TextStyle(
@@ -1422,13 +1432,13 @@ class _ViewersBottomSheet extends ConsumerWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white12,
+                              color: mutedBg,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
                               ref.read(localizationProvider).t('streamViewerMuted'),
-                              style: const TextStyle(
-                                color: Colors.white54,
+                              style: TextStyle(
+                                color: textSecondary,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w500,
                               ),
