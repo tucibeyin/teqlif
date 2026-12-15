@@ -321,7 +321,7 @@ async def send_stream_started_notifications(
                     "type": "stream_started",
                     "title": notif_title,
                     "body": notif_body,
-                    "related_id": host_id,
+                    "related_id": stream_id,
                     "created_at": now,
                     "is_read": False,
                 }
@@ -344,19 +344,21 @@ async def send_stream_started_notifications(
             logger.warning("[Worker] stream_started: Redis online check başarısız | %s", exc)
 
         # 4. Online takipçiler → WS in-app banner
+        # publish() Redis Stream üzerinden tüm worker/API süreçlerine yayar;
+        # broadcast_local() sadece aynı süreci hedefler (arq ≠ uvicorn süreci).
         ws_payload = {
             "type": "notification",
             "notif_type": "stream_started",
             "title": notif_title,
             "body": notif_body,
-            "related_id": host_id,
+            "related_id": stream_id,
             "stream_id": stream_id,
             "username": username,
         }
         ws_sent = 0
         for uid in online_ids:
-            sent = await ws_manager.broadcast_local(f"notif:{uid}", ws_payload)
-            ws_sent += sent
+            await ws_manager.publish("dm_broadcast", f"notif:{uid}", ws_payload)
+            ws_sent += 1
 
         # 5. Offline takipçiler → FCM multicast
         offline_ids = [uid for uid in follower_ids if uid not in online_ids]
