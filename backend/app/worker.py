@@ -2743,7 +2743,8 @@ async def cleanup_stale_streams_task(ctx: dict) -> None:
         from app.database import AsyncSessionLocal
         from app.models.stream import LiveStream, StreamStatus
 
-        cutoff = datetime.now(UTC) - timedelta(minutes=3)
+        # Ağ dalgalanması sırasında LiveKit 0 katılımcı anlık gösterebilir; 7 dk grace ver.
+        cutoff = datetime.now(UTC) - timedelta(minutes=7)
 
         async with AsyncSessionLocal() as db:
             # is_live=True normal durum; status='live' AND is_live=False webhook eksikliği nedeniyle oluşabilir
@@ -2775,12 +2776,28 @@ async def cleanup_stale_streams_task(ctx: dict) -> None:
                 logger.warning("[Worker] Stale stream cleanup: LiveKit API erişilemedi | %s", lk_exc)
                 return
 
+            import time as _time
+
             from app.use_cases.streams.commands.force_close_stream import force_close_stream as _close_stream
+            from app.utils.redis_client import get_redis as _get_redis
+
+            _redis = await _get_redis()
 
             for stream in streams:
                 num_participants = active_rooms.get(stream.room_name)
                 # Oda yok VEYA boş → kapat
                 if num_participants is None or num_participants == 0:
+                    # Host yakın zamanda yeniden bağlandıysa (ağ dalgalanması) kapatma
+                    try:
+                        reconnect_raw = await _redis.get(f"live:host_reconnect:{stream.id}")
+                        if reconnect_raw and (_time.time() - float(reconnect_raw)) < 300:
+                            logger.info(
+                                "[Worker] Stale check: host yakın zamanda bağlandı, kapatma iptal | stream_id=%s",
+                                stream.id,
+                            )
+                            continue
+                    except Exception:
+                        pass
                     should_close = True
                 else:
                     # Oda var ve katılımcı var — host hâlâ orada mı?
