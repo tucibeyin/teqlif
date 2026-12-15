@@ -130,8 +130,8 @@ class _PipVideoWidgetState extends ConsumerState<PipVideoWidget> {
   void _closePip() {
     final streamId = ref.read(pipProvider).currentStreamId;
     debugPrint('[${DateTime.now().toString()}] [EVENT: PIP_DEBUG] _closePip called. streamId: $streamId');
-    if (streamId != null) ref.read(streamServiceProvider).pipExit(streamId);
-    
+    if (streamId != null) ref.read(streamServiceProvider).pipExit(streamId, close: true);
+
     // Kullanıcı tamamen kapattığı için odayı da kapat
     ref.read(pipProvider.notifier).disablePip(disconnectRoom: true);
   }

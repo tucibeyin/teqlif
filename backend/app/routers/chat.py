@@ -595,5 +595,9 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
             user_id,
             ws_manager.subscriber_count(chat_topic),
         )
-        if not is_host and room_name:
-            await svc.remove_viewer(stream_id, room_name, username)
+        if not is_host and room_name and username:
+            from app.utils.redis_client import get_redis as _get_redis
+            _redis = await _get_redis()
+            _in_pip = await _redis.sismember(f"live:pip_viewer_set:{stream_id}", str(user_id))
+            if not _in_pip:
+                await svc.remove_viewer(stream_id, room_name, username)

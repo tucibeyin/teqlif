@@ -197,12 +197,11 @@ class StreamService {
     } catch (_) {}
   }
 
-  Future<void> pipExit(int streamId) async {
+  Future<void> pipExit(int streamId, {bool close = false}) async {
     try {
-      await http.delete(
-        Uri.parse('${_api.config.baseUrl}/streams/$streamId/pip-exit'),
-        headers: await _headers(),
-      );
+      final uri = Uri.parse('${_api.config.baseUrl}/streams/$streamId/pip-exit')
+          .replace(queryParameters: close ? {'close': 'true'} : null);
+      await http.delete(uri, headers: await _headers());
     } catch (_) {}
   }
 

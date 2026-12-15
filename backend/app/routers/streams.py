@@ -610,13 +610,21 @@ async def pip_enter(
 @router.delete("/{stream_id}/pip-exit", status_code=status.HTTP_204_NO_CONTENT)
 async def pip_exit(
     stream_id: int,
+    close: bool = Query(False),
     current_user: User = Depends(get_current_user),
 ):
-    """PiP kapatıldığında izleyiciyi pip_viewer_set'ten çıkar."""
+    """PiP kapatıldığında izleyiciyi pip_viewer_set'ten çıkar.
+
+    close=True: kullanıcı PiP'i kapattı (tam ekrana dönmedi) → viewer sayacını da düşür.
+    close=False (varsayılan): tam ekrana genişletme → sayaç joinStream'de korunur.
+    """
     from app.utils.redis_client import get_redis
 
     redis = await get_redis()
-    await redis.srem(f"live:pip_viewer_set:{stream_id}", str(current_user.id))
+    was_in_pip = await redis.srem(f"live:pip_viewer_set:{stream_id}", str(current_user.id))
+    if close and was_in_pip:
+        from app.use_cases.chat.commands.chat_commands import ChatCommands
+        await ChatCommands().remove_viewer(stream_id, "", current_user.username)
 
 
 @router.patch("/{stream_id}/thumbnail")
