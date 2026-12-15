@@ -170,7 +170,11 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
     debugPrint('[SearchVM] build() awaiting history');
     final history = await SearchHistoryService.getHistory();
     debugPrint('[SearchVM] build() history done | count=${history.length}');
-    return SearchState(isLoggedIn: loggedIn, exploreLoading: true, searchHistory: history);
+    // _loadExplore() microtask build() beklerken tamamlanmış olabilir; o zaman
+    // exploreLoading zaten false'tur — üzerine true yazarak spinner'ı geri getirme.
+    final alreadyLoaded = state.valueOrNull?.exploreLoading == false;
+    debugPrint('[SearchVM] build() return | alreadyLoaded=$alreadyLoaded');
+    return SearchState(isLoggedIn: loggedIn, exploreLoading: !alreadyLoaded, searchHistory: history);
   }
 
   // --- Explore Load Methods ---
