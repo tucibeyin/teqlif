@@ -2299,6 +2299,7 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
     final categoryKey = listing['category']?.toString() ?? '';
     final category = CategoryService.localizedLabelFor(loc, categoryKey);
     final location = listing['location']?.toString() ?? '';
+    final district = listing['district']?.toString() ?? '';
     final username = (listing['user'] as Map<String, dynamic>?)?['username']?.toString() ?? '';
     // Video'lu ilanlar: video_thumbnail_url (ilk kare) önceliklidir — ilan fotoğrafı değil
     final hasVideo = (listing['video_url'] as String?)?.isNotEmpty == true;
@@ -2408,14 +2409,31 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
                         const Icon(Icons.location_on_outlined,
                             color: Colors.white54, size: 13),
                         const SizedBox(width: 2),
-                        Expanded(
+                        Flexible(
                           child: Text(
                             location,
                             style: const TextStyle(
                                 color: Colors.white54, fontSize: 12),
                             overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
                           ),
                         ),
+                        if (district.isNotEmpty) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 3),
+                            child: Icon(Icons.chevron_right,
+                                color: Colors.white38, size: 13),
+                          ),
+                          Flexible(
+                            child: Text(
+                              district,
+                              style: const TextStyle(
+                                  color: Colors.white54, fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          ),
+                        ],
                       ],
                     ],
                   ),
