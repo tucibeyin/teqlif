@@ -41,6 +41,19 @@ async def get_following_stories(
     return await StoryService(db).get_following_stories(current_user.id)
 
 
+@router.get("/user/{username}", response_model=UserStoryGroupResponse | None)
+async def get_user_stories(
+    username: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Belirtilen kullanıcının aktif hikayelerini ve canlı yayınını döner.
+    Public profil avatar tap → hikaye/canlı yönlendirmesi için kullanılır.
+    """
+    return await StoryService(db).get_user_story_group(current_user.id, username)
+
+
 @router.get("/mine", response_model=MyStoriesResponse)
 async def get_my_stories(
     current_user: User = Depends(get_current_user),

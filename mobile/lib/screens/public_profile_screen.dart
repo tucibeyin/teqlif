@@ -25,6 +25,8 @@ import '../services/call_service.dart';
 import 'follow_list_screen.dart';
 import 'listing_detail_screen.dart';
 import 'live/swipe_live_screen.dart';
+import 'story/story_viewer_screen.dart';
+import '../models/story.dart';
 import '../models/listing_filter_state.dart';
 import '../ui_library/components/filters/teq_filter_bar.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -847,6 +849,15 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     final resolvedUrl =
         rawImg != null ? ref.read(apiClientProvider).imgUrl(rawImg) : null;
 
+    final VoidCallback? onTap;
+    if (isLive && streamId != null) {
+      onTap = () => _goToLiveStream(streamId);
+    } else if (hasStory) {
+      onTap = () => _openStory();
+    } else {
+      onTap = null;
+    }
+
     return TeqAvatar(
       size: 88,
       imageUrl: resolvedUrl,
@@ -856,7 +867,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       isLive: isLive,
       activeStreamId: streamId,
       userId: _user?['id'] as int?,
-      onTap: isLive && streamId != null ? () => _goToLiveStream(streamId) : null,
+      onTap: onTap,
     );
   }
 
@@ -867,6 +878,38 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         builder: (_) => SwipeLiveScreen.single(streamId: streamId),
       ),
     );
+  }
+
+  Future<void> _openStory() async {
+    final loc = ref.read(localizationProvider);
+    try {
+      final token = await StorageService.getToken();
+      final baseUrl = ref.read(apiClientProvider).config.baseUrl;
+      final resp = await http.get(
+        Uri.parse('$baseUrl/stories/user/${widget.username}'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
+      );
+      if (!mounted) return;
+      if (resp.statusCode != 200) {
+        TeqSnackBar.show(message: loc.t('pubProfileLoadError'), type: TeqSnackBarType.error);
+        return;
+      }
+      final dynamic json = jsonDecode(resp.body);
+      if (json == null) return;
+      final group = UserStoryGroup.fromJson(json as Map<String, dynamic>);
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => StoryViewerScreen(groups: [group], initialIndex: 0),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      TeqSnackBar.show(message: loc.t('pubProfileLoadError'), type: TeqSnackBarType.error);
+    }
   }
 
   Widget _buildRatingBadge(bool hasRating, dynamic avgRaw) {

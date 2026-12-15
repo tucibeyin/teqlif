@@ -256,6 +256,132 @@ class StoryService:
         )
         return response
 
+    # ── Tekil kullanıcı hikaye grubu ──────────────────────────────────────────
+
+    async def get_user_story_group(
+        self, current_user_id: int, target_username: str
+    ) -> UserStoryGroupResponse | None:
+        """
+        Belirtilen kullanıcının aktif hikayelerini ve canlı yayınını döner.
+
+        Gizlilik kuralları:
+          - Bilateral block varsa → NotFoundException(USER_NOT_FOUND)
+          - Hesap private AND takipçi değilse → NotFoundException(USER_NOT_FOUND)
+          - Hikaye ve canlı yayın yoksa → None
+        """
+        # Hedef kullanıcıyı bul
+        target_result = await self.db.execute(
+            select(User).where(User.username == target_username)
+        )
+        target_user = target_result.scalar_one_or_none()
+        if target_user is None:
+            raise NotFoundException(code="USER_NOT_FOUND")
+
+        # Bilateral block kontrolü
+        block_result = await self.db.execute(
+            select(func.count())
+            .select_from(UserBlock)
+            .where(
+                UserBlock.blocker_id.in_([current_user_id, target_user.id]),
+                UserBlock.blocked_id.in_([current_user_id, target_user.id]),
+                UserBlock.blocker_id != UserBlock.blocked_id,
+            )
+        )
+        if block_result.scalar():
+            raise NotFoundException(code="USER_NOT_FOUND")
+
+        # Gizli hesap → takipçi kontrolü
+        if target_user.is_private and target_user.id != current_user_id:
+            follow_result = await self.db.execute(
+                select(func.count())
+                .select_from(Follow)
+                .where(
+                    Follow.follower_id == current_user_id,
+                    Follow.followed_id == target_user.id,
+                    Follow.status == "accepted",
+                )
+            )
+            if not follow_result.scalar():
+                raise NotFoundException(code="USER_NOT_FOUND")
+
+        # Video hikayeleri
+        video_result = await self.db.execute(
+            select(Story)
+            .where(
+                Story.user_id == target_user.id,
+                Story.expires_at > func.now(),
+                Story.status == "ready",
+            )
+            .order_by(Story.created_at.asc())
+        )
+        video_stories = list(video_result.scalars().all())
+
+        # Aktif canlı yayın
+        live_result = await self.db.execute(
+            select(LiveStream)
+            .where(LiveStream.host_id == target_user.id, LiveStream.is_live)
+            .limit(1)
+        )
+        live_stream = live_result.scalar_one_or_none()
+
+        if not video_stories and live_stream is None:
+            return None
+
+        # Like'lar
+        story_ids = [s.id for s in video_stories]
+        like_counts, liked_set = await LikeService.batch_story_likes(
+            self.db, story_ids, current_user_id
+        )
+
+        items: list[StoryItemOut] = []
+        latest_at: datetime | None = None
+        for story in video_stories:
+            items.append(
+                StoryItemOut(
+                    id=story.id,
+                    story_type=story.media_type,
+                    video_url=story.video_url,
+                    thumbnail_url=story.thumbnail_url,
+                    expires_at=story.expires_at,
+                    created_at=story.created_at,
+                    stream_id=None,
+                    likes_count=like_counts.get(story.id, 0),
+                    is_liked=story.id in liked_set,
+                    views_count=0,
+                )
+            )
+            if latest_at is None or story.created_at > latest_at:
+                latest_at = story.created_at
+
+        if live_stream is not None:
+            items.append(
+                StoryItemOut(
+                    id=live_stream.id,
+                    story_type="live_redirect",
+                    stream_id=live_stream.id,
+                    thumbnail_url=live_stream.thumbnail_url,
+                )
+            )
+            if live_stream.started_at and (latest_at is None or live_stream.started_at > latest_at):
+                latest_at = live_stream.started_at
+
+        return UserStoryGroupResponse(
+            user=StoryAuthorOut(
+                id=target_user.id,
+                username=target_user.username,
+                full_name=target_user.full_name,
+                profile_image_url=target_user.profile_image_url,
+                profile_image_thumb_url=target_user.profile_image_thumb_url,
+                is_verified=getattr(target_user, "is_verified", False),
+                user_type=target_user.user_type,
+                has_story=bool(video_stories),
+                is_live=live_stream is not None,
+                active_stream_id=live_stream.id if live_stream is not None else None,
+            ),
+            items=items,
+            latest_activity_at=latest_at or datetime.min.replace(tzinfo=UTC),
+        )
+
     # ── Video yükleme ─────────────────────────────────────────────────────────
 
     async def upload_story(self, user_id: int, file: UploadFile) -> Story:

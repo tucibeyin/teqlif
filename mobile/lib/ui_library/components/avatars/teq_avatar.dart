@@ -161,7 +161,7 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
 
     Widget result = Stack(
       clipBehavior: Clip.none,
-      alignment: Alignment.center,
+      alignment: Alignment.topCenter,
       children: [
         ringContent,
         if (_showLivePill(isLive))
@@ -170,9 +170,10 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
             child: _LivePill(avatarSize: widget.size),
           ),
         Positioned(
-          // isLive → pill extra alanı (size*0.26) eklendiğinde badge ring alt kenarına hizalanır;
-          // isLive=false → stack height = size, bottom:0 zaten ring alt kenarı.
-          bottom: isLive ? widget.size * 0.14 : 0,
+          // topCenter hizalamada ring y=0'dan başlar; badge ring alt kenarına hizalanır.
+          // showLivePill → stack height = size+size*0.26, ring bottom = size → bottom = size*0.26
+          // showLivePill=false → stack height = size, ring bottom = size → bottom = 0
+          bottom: _showLivePill(isLive) ? widget.size * 0.26 : 0,
           right: 0,
           child: TierCrownBadge(
             userType: widget.userType,
