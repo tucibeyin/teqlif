@@ -34,5 +34,31 @@ class GetViewersQuery:
             except Exception:
                 pass
 
-        viewers = [{"username": uname, "is_muted": uname in muted_usernames} for uname in sorted(members)]
+        all_usernames = list(members)
+        user_data: dict[str, dict] = {}
+        if all_usernames:
+            try:
+                profile_rows = await self.uow.session.execute(
+                    select(User.id, User.username, User.full_name, User.profile_image_thumb_url)
+                    .where(User.username.in_(all_usernames))
+                )
+                for row in profile_rows.all():
+                    user_data[row.username] = {
+                        "user_id": row.id,
+                        "full_name": row.full_name,
+                        "profile_image_thumb_url": row.profile_image_thumb_url,
+                    }
+            except Exception:
+                pass
+
+        viewers = [
+            {
+                "user_id": user_data.get(uname, {}).get("user_id"),
+                "username": uname,
+                "full_name": user_data.get(uname, {}).get("full_name"),
+                "profile_image_thumb_url": user_data.get(uname, {}).get("profile_image_thumb_url"),
+                "is_muted": uname in muted_usernames,
+            }
+            for uname in sorted(members)
+        ]
         return {"viewers": viewers}

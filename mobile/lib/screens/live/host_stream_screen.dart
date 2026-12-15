@@ -13,7 +13,6 @@ import '../../services/wallet_service.dart';
 import '../../services/stream_service.dart';
 import 'viewmodels/host_stream_view_model.dart';
 import 'seller_report_screen.dart';
-import '../../utils/username_color.dart';
 import '../../widgets/commerce_panel_wrapper.dart';
 import '../../widgets/chat_panel.dart';
 import '../../services/moderation_service.dart';
@@ -36,6 +35,10 @@ import '../../ui_library/components/live/commerce_activity_overlay.dart';
 import '../../ui_library/components/live/commerce_activity_toggle.dart';
 import '../../ui_library/foundation/teq_spacing.dart';
 import '../../providers/commerce_activity_provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../../core/network/api_client.dart';
+import '../../services/image_cache_manager.dart';
+import '../public_profile_screen.dart';
 
 final _log = LoggerService.instance;
 
@@ -527,9 +530,11 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
     final loc = ref.read(localizationProvider);
     await TeqBottomSheet.show(
       context: context,
+      title: loc.t('hostViewersTitle', {'count': viewers.length.toString()}),
       child: _ViewersBottomSheet(
         viewers: viewers,
         noViewersText: loc.t('liveNoViewers'),
+        noViewersTip: loc.t('liveNoViewersTip'),
       ),
     );
     _viewersShowing = false;
@@ -1350,10 +1355,12 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
 class _ViewersBottomSheet extends ConsumerWidget {
   final List<Map<String, dynamic>> viewers;
   final String noViewersText;
+  final String noViewersTip;
 
   const _ViewersBottomSheet({
     required this.viewers,
     required this.noViewersText,
+    required this.noViewersTip,
   });
 
   @override
@@ -1361,97 +1368,156 @@ class _ViewersBottomSheet extends ConsumerWidget {
     final textPrimary = AppColors.textPrimary(context);
     final textSecondary = AppColors.textSecondary(context);
     final mutedBg = AppColors.border(context);
+    final loc = ref.read(localizationProvider);
 
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 4),
-          Text(
-            ref.read(localizationProvider).t('hostViewersTitle', {
-              'count': viewers.length.toString(),
-            }),
-            style: TextStyle(
-              color: textPrimary,
-              fontWeight: FontWeight.w700,
-              fontSize: 15,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (viewers.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                noViewersText,
-                style: TextStyle(color: textSecondary, fontSize: 13),
+      padding: const EdgeInsetsDirectional.fromSTEB(0, 0, 0, 24),
+      child: viewers.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.visibility_off_outlined,
+                      size: 48, color: textSecondary),
+                  const SizedBox(height: 12),
+                  Text(
+                    noViewersText,
+                    style: TextStyle(
+                      color: textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    noViewersTip,
+                    style: TextStyle(color: textSecondary, fontSize: 13),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
               ),
             )
-          else
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260),
-              child: ListView.builder(
+          : ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: ListView.separated(
                 shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: viewers.length,
+                separatorBuilder: (ctx, idx) =>
+                    Divider(height: 1, color: AppColors.divider(context)),
                 itemBuilder: (_, i) {
                   final viewer = viewers[i];
                   final uname = viewer['username'] as String? ?? '';
+                  final fullName = viewer['full_name'] as String?;
+                  final thumbUrl =
+                      viewer['profile_image_thumb_url'] as String?;
+                  final userId = viewer['user_id'] as int?;
                   final isMuted = viewer['is_muted'] as bool? ?? false;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 14,
-                          backgroundColor: usernameColor(uname).withValues(alpha: 0.25),
-                          child: Text(
-                            uname.isNotEmpty ? uname[0].toUpperCase() : '?',
-                            style: TextStyle(
-                              color: usernameColor(uname),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                  return InkWell(
+                    onTap: userId != null
+                        ? () {
+                            final nav = Navigator.of(context);
+                            nav.pop();
+                            nav.push(MaterialPageRoute(
+                              builder: (_) => PublicProfileScreen(
+                                  username: uname, userId: userId),
+                            ));
+                          }
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: [
+                          _LiveViewerAvatar(username: uname, thumbUrl: thumbUrl),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '@$uname',
+                                  style: TextStyle(
+                                    color: textPrimary,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (fullName != null && fullName.isNotEmpty)
+                                  Text(
+                                    fullName,
+                                    style: TextStyle(
+                                      color: textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '@$uname',
-                            style: TextStyle(
-                              color: usernameColor(uname),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        if (isMuted)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: mutedBg,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              ref.read(localizationProvider).t('streamViewerMuted'),
-                              style: TextStyle(
-                                color: textSecondary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
+                          if (isMuted)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: mutedBg,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                loc.t('streamViewerMuted'),
+                                style: TextStyle(
+                                  color: textSecondary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   );
                 },
               ),
             ),
-        ],
-      ),
+    );
+  }
+}
+
+class _LiveViewerAvatar extends ConsumerWidget {
+  final String username;
+  final String? thumbUrl;
+
+  const _LiveViewerAvatar({required this.username, this.thumbUrl});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final resolved =
+        thumbUrl != null ? ref.read(apiClientProvider).imgUrl(thumbUrl!) : null;
+    final initial = username.isNotEmpty ? username[0].toUpperCase() : '?';
+    final avatarBg = AppColors.isDark(context)
+        ? const Color(0xFF262626)
+        : kPrimaryLight.withValues(alpha: 0.18);
+    return CircleAvatar(
+      radius: 22,
+      backgroundColor: avatarBg,
+      child: resolved != null
+          ? ClipOval(
+              child: CachedNetworkImage(
+                imageUrl: resolved,
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+                cacheManager: TeqlifCacheManager(),
+                cacheKey: TeqlifCacheManager.avatarCacheKey(username, resolved),
+                errorWidget: (ctx, url, err) => Text(initial,
+                    style: TextStyle(
+                        color: kPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700)),
+              ),
+            )
+          : Text(initial,
+              style: TextStyle(
+                  color: kPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
     );
   }
 }
