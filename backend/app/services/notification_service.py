@@ -152,7 +152,7 @@ async def push_notification(
     _in_app_banner = _merged_prefs.get("in_app_banner_enabled", True)
     if await ws_manager.is_notif_online(user_id) and _in_app_banner:
         logger.info("[PUSH] Notif WS aktif — FCM atlandı (in-app banner) | user_id=%s", user_id)
-        notif_payload = {
+        notif_payload: dict = {
             "type": "notification",
             "id": n.id,
             "notif_type": n.type,
@@ -161,7 +161,16 @@ async def push_notification(
             "related_id": n.related_id,
             "created_at": n.created_at.isoformat() if n.created_at else None,
         }
-        await ws_manager.broadcast_local(f"notif:{user_id}", notif_payload)
+        # Deeplink için navigation alanlarını FCM ile tutarlı biçimde ekle
+        if notif.get("sender_username"):
+            notif_payload["sender_username"] = notif["sender_username"]
+        if notif.get("stream_id") is not None:
+            notif_payload["stream_id"] = notif["stream_id"]
+        if notif.get("listing_id") is not None:
+            notif_payload["listing_id"] = notif["listing_id"]
+        # broadcast_local yerine publish: bildirim worker process'ten çağrıldığında
+        # API server process'teki WS bağlantılarına ulaşmak için Redis Stream kullanılır.
+        await ws_manager.publish("dm_broadcast", f"notif:{user_id}", notif_payload)
         return
 
     # FCM push — kullanıcının tüm aktif cihazlarına gönder
@@ -263,8 +272,8 @@ async def push_notification(
                         else:
                             raise
 
-    # Push to WS connections — GlobalWSManager ile paralel fan-out
-    notif_payload = {
+    # Push to WS connections — Redis Stream üzerinden tüm API worker'larına fan-out
+    notif_payload2: dict = {
         "type": "notification",
         "id": n.id,
         "notif_type": n.type,
@@ -273,7 +282,13 @@ async def push_notification(
         "related_id": n.related_id,
         "created_at": n.created_at.isoformat() if n.created_at else None,
     }
-    await ws_manager.broadcast_local(f"notif:{user_id}", notif_payload)
+    if notif.get("sender_username"):
+        notif_payload2["sender_username"] = notif["sender_username"]
+    if notif.get("stream_id") is not None:
+        notif_payload2["stream_id"] = notif["stream_id"]
+    if notif.get("listing_id") is not None:
+        notif_payload2["listing_id"] = notif["listing_id"]
+    await ws_manager.publish("dm_broadcast", f"notif:{user_id}", notif_payload2)
 
 
 async def send_message_push(user_id: int, notif: dict) -> None:
