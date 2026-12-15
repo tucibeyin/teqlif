@@ -128,6 +128,7 @@ class _SwipeLiveScreenState extends ConsumerState<SwipeLiveScreen> {
   final String _sessionId = DateTime.now().millisecondsSinceEpoch.toString();
 
   Timer? _streamCheckTimer;
+  Timer? _gcTimer;
   StreamSubscription<Map<String, dynamic>>? _notifSub;
   bool _isRefreshingLive = false;
   bool _isCallActive = false;
@@ -175,9 +176,20 @@ class _SwipeLiveScreenState extends ConsumerState<SwipeLiveScreen> {
     _updateViewportConnections();
     
     _fetchPersonalizedConfig();
-    // Her 15 saniyede canlı yayın durumunu kontrol et (daha hızlı güncellemeler için)
+    // Her 15 saniyede canlı yayın durumunu kontrol et
     _streamCheckTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && !_isRefreshingLive && !_isWatchingLiveStream()) _refreshLiveStreams();
+    });
+    // Her 60 saniyede Flutter image cache'in LRU baskısını tetikle.
+    // Uzun oturumlarda viewport dışı görsel belleğini geri verir.
+    _gcTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (!mounted) return;
+      // 20MB eşiği aşıldığında LRU cache'i temizle.
+      // Aktif SwipeLive sayfasının görselleri hemen yeniden yüklenir; kullanıcı fark etmez.
+      final cache = PaintingBinding.instance.imageCache;
+      if (cache.currentSizeBytes > 20 * 1024 * 1024) {
+        cache.clear();
+      }
     });
 
     _notifSub = PushNotificationService.notificationStream.stream.listen((data) {
@@ -260,6 +272,7 @@ class _SwipeLiveScreenState extends ConsumerState<SwipeLiveScreen> {
     activeScreenCount--;
     _notifSub?.cancel();
     _streamCheckTimer?.cancel();
+    _gcTimer?.cancel();
     _pageCtrl.removeListener(_onPageScroll);
     _pageCtrl.dispose();
     WakelockPlus.disable();

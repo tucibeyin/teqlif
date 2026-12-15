@@ -33,6 +33,13 @@ class SwipeFeedManager {
   List<StreamOut> _liveItems = [];
   final List<Map<String, dynamic>> _listingPool = [];
 
+  /// Pool'un başından kaç eleman kırpıldığını tutar.
+  /// Modulo erişimde index hesaplamasını doğru tutar.
+  int _listingPoolOffset = 0;
+
+  /// Maksimum ilan havuzu boyutu — uzun oturumlarda Dart heap şişmesini önler.
+  static const _maxListingPoolSize = 200;
+
   int _listingsPerGroup = 2;
 
   final List<FeedSlot> _slots = [];
@@ -105,6 +112,14 @@ class SwipeFeedManager {
 
     _liveItems = newLiveItems;
 
+    // Artık _liveItems'ta olmayan stream ID'lerini Set'lerden temizle (uzun oturum leak önlemi).
+    final liveIds = _liveItems.map((s) => s.id).toSet();
+    _shownStreamIds.removeWhere((id) => !liveIds.contains(id) && !_endedStreamIds.contains(id));
+    // Biten ve artık feed'de gösterilmeyen yayınları _endedStreamIds'ten çıkar
+    if (_endedStreamIds.length > 100) {
+      _endedStreamIds.removeWhere((id) => !liveIds.contains(id));
+    }
+
     // Yeni eklenen yayınları priority kuyruğuna ekle ki bir sonraki FeedSlot üretilirken öncelikli seçilsinler
     for (final s in newlyAddedStreams) {
       if (!_priorityStreamIds.contains(s.id)) {
@@ -124,10 +139,14 @@ class SwipeFeedManager {
   }
 
   void addListings(List<Map<String, dynamic>> newListings) {
-    debugPrint(
-      '[${DateTime.now().toString()}] [EVENT: LISTINGS_ADDED] Count: ${newListings.length} | pool_size_before: ${_listingPool.length}',
-    );
     _listingPool.addAll(newListings);
+    // Sliding window: pool'u sınırlı tut, başı kırp.
+    // Kırpılan eleman sayısı _listingPoolOffset'e eklenir; modulo erişim tutarlı kalır.
+    if (_listingPool.length > _maxListingPoolSize) {
+      final removeCount = _listingPool.length - _maxListingPoolSize;
+      _listingPool.removeRange(0, removeCount);
+      _listingPoolOffset += removeCount;
+    }
   }
 
   void markStreamEnded(int streamId) {
@@ -181,7 +200,10 @@ class SwipeFeedManager {
       return LiveFeedItem(stream);
     } else {
       if (_listingPool.isEmpty) return const LoadingFeedItem();
-      final lIndex = slot.listingId % _listingPool.length;
+      // _listingPoolOffset: pool'un başından kaç eleman kırpıldı.
+      // Orijinal index, pool'un mevcut boyutuna göre normalize edilir.
+      final adjustedId = slot.listingId - _listingPoolOffset;
+      final lIndex = adjustedId.clamp(0, _listingPool.length - 1) % _listingPool.length;
       return ListingFeedItem(_listingPool[lIndex]);
     }
   }

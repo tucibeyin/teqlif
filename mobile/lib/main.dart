@@ -53,9 +53,11 @@ void main() async {
       WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
       FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
-      // Image cache default 100MB — SwipeLive ilan görselleri hızla doldurur.
-      // 25MB yeterli; OS bellek uyarısı gelince didHaveMemoryPressure() sıfırlar.
+      // Image cache default 100MB/1000 görsel — SwipeLive ilan görselleri hızla doldurur.
+      // 25MB / 150 görsel: LRU garantisi, uzun oturumlarda heap şişmez.
+      // OS bellek uyarısında didHaveMemoryPressure() her iki sınırı da sıfırlar.
       PaintingBinding.instance.imageCache.maximumSizeBytes = 25 * 1024 * 1024;
+      PaintingBinding.instance.imageCache.maximumSize = 150;
 
       // Flutter/UI katmanındaki yakalanmamış hataları yakala
       PlatformDispatcher.instance.onError = (error, stack) {
