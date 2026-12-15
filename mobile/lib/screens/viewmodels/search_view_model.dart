@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../core/app_event_bus.dart';
 import '../../../core/network/api_client.dart';
 import '../../../models/stream.dart';
 import '../../../repositories/search_repository.dart';
@@ -137,18 +138,17 @@ class SearchState {
 
 class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
   StreamSubscription<List<StreamOut>>? _streamsSub;
-  Timer? _streamsTimer;
+  StreamSubscription<AppEvent>? _streamsEventSub;
   int _searchToken = 0;
   String? _myUsername;
 
   static const int _kPersonalizedChunkSize = 12;
-  static const Duration _kStreamsPollInterval = Duration(seconds: 30);
 
   @override
   FutureOr<SearchState> build() async {
     ref.onDispose(() {
       _streamsSub?.cancel();
-      _streamsTimer?.cancel();
+      _streamsEventSub?.cancel();
     });
 
     // build() tamamlanınca (AsyncLoading → AsyncData) _loadExplore() tetiklenir.
@@ -308,8 +308,9 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
       onData();
     }, onError: (_) => onData(), onDone: onData);
 
-    _streamsTimer?.cancel();
-    _streamsTimer = Timer.periodic(_kStreamsPollInterval, (_) {
+    // 30s poll yerine event-driven: birinin yayın durumu değişince tam listeyi yenile
+    _streamsEventSub?.cancel();
+    _streamsEventSub = ref.read(appEventBusProvider).on<UserStatusChangedEvent>().listen((_) {
       ref.read(streamServiceProvider).getActiveStreams().then((streams) {
         final current = state.value;
         if (current != null) {

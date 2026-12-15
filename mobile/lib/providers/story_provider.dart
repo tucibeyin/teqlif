@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/app_event_bus.dart';
 import '../core/app_exception.dart';
 import '../core/network/api_client.dart';
 import '../models/story.dart';
@@ -83,6 +84,16 @@ class StoryGroupsNotifier
       }
     });
     ref.onDispose(() => connectSub?.cancel());
+
+    // Takip edilen biri hikaye paylaşınca anında tepsi yenile
+    StreamSubscription<AppEvent>? storyEventSub;
+    storyEventSub = ref.read(appEventBusProvider).on<UserStatusChangedEvent>().listen((event) {
+      if (!_disposed && event.status.hasStory) {
+        debugPrint('[StoryGroups] hikaye olayı — tepsi yenileniyor (user_id=${event.status.userId})');
+        refresh();
+      }
+    });
+    ref.onDispose(() => storyEventSub?.cancel());
 
     List<UserStoryGroup>? last;
     try {

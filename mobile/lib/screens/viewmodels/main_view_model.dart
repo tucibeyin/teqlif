@@ -3,6 +3,7 @@ import 'package:app_badge_plus/app_badge_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/app_event_bus.dart';
 import '../../../models/user_status.dart';
 import '../../../providers/user_status_provider.dart';
 import '../../../services/analytics_service.dart';
@@ -68,14 +69,15 @@ class MainState {
 }
 
 class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
-  Timer? _badgeTimer;
   StreamSubscription<RemoteMessage>? _fcmSub;
   StreamSubscription<Map<String, dynamic>>? _notifStreamSub;
-  StreamSubscription<Map<String, dynamic>>? _wsCacheInvalidateSub;
-  StreamSubscription<Map<String, dynamic>>? _userStatusSub;
   StreamSubscription<void>? _badgeRefreshSub;
   StreamSubscription<Uri>? _deepLinkSub;
   StreamSubscription<void>? _authFailedSub;
+  // AppEventBus subscriptions (WS event-driven, timer yerine)
+  StreamSubscription<AppEvent>? _badgeEventSub;
+  StreamSubscription<AppEvent>? _listingCacheEventSub;
+  StreamSubscription<AppEvent>? _userStatusEventSub;
   
   DateTime _sessionStart = DateTime.now();
 
@@ -98,14 +100,14 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     ref.read(notifWsServiceProvider).connect();
 
     ref.onDispose(() {
-      _badgeTimer?.cancel();
       _fcmSub?.cancel();
       _notifStreamSub?.cancel();
-      _wsCacheInvalidateSub?.cancel();
-      _userStatusSub?.cancel();
       _badgeRefreshSub?.cancel();
       _deepLinkSub?.cancel();
       _authFailedSub?.cancel();
+      _badgeEventSub?.cancel();
+      _listingCacheEventSub?.cancel();
+      _userStatusEventSub?.cancel();
       ref.read(notifWsServiceProvider).disconnect();
     });
     
@@ -113,63 +115,57 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
   }
 
   void _initListeners() {
-    _badgeTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshBadges());
-    
+    // AppEventBus'ı her iki WS servisine bağla
+    final bus = ref.read(appEventBusProvider);
+    bus.init(ref.read(wsServiceProvider), ref.read(notifWsServiceProvider));
+
+    // FCM ön plan — badge + analitik (FCM yolu, timer değil)
     _fcmSub = FirebaseMessaging.onMessage.listen((msg) {
       _refreshBadges();
       ref.read(analyticsServiceProvider).trackEvent('push_received', {
         'notification_type': msg.data['type'] ?? 'unknown',
       });
     });
-    
+
+    // FCM arka plan tap → badge + navigasyon
     _notifStreamSub = PushNotificationService.notificationStream.stream.listen((data) {
       _refreshBadges();
       final isForegroundReceive = data['is_foreground_receive'] == true;
-      if (isForegroundReceive) {
-        return; // Ön planda (açıkken) gelen bildirim doğrudan yönlendirme yapmamalı
-      }
+      if (isForegroundReceive) return;
       if (data['type'] != null && (data['type'] as String).isNotEmpty) {
         handleNotifNavigation(data);
       }
     });
-    
+
     _authFailedSub = ref.read(authServiceProvider).authFailedStream.stream.listen((_) {
       ref.read(authServiceProvider).logout().then((_) {
         state = AsyncValue.data(state.value!.copyWith(
-          navigationData: const MainNavigationData(event: MainNavigationEvent.toLogin)
+          navigationData: const MainNavigationData(event: MainNavigationEvent.toLogin),
         ));
       });
     });
-    
+
     _badgeRefreshSub = PushNotificationService.badgeRefreshNeeded.stream.listen((_) {
       _refreshBadges();
     });
-    
+
     _deepLinkSub = DeepLinkService.uriStream.listen(handleDeepLink);
 
+    // BADGE-PUSH: BE badge_refresh WS olayı → 30s timer yerine anlık rozet güncelleme
+    _badgeEventSub = bus.on<BadgeRefreshEvent>().listen((_) => _refreshBadges());
+
     // CACHE-23: WS cache_invalidate → entity cache temizle + feed kartını taze veriyle güncelle
-    _wsCacheInvalidateSub = ref.read(wsServiceProvider).messageStream.stream.listen((data) {
-      if (data['type'] == 'cache_invalidate' && data['scope'] == 'listing') {
-        final id = data['id'];
-        if (id is int) {
-          ref.read(cacheServiceProvider).clearData('entity_listing_$id');
-          _patchFeedWithFreshListing(id).ignore();
-        }
-      }
+    _listingCacheEventSub = bus.on<ListingCacheInvalidatedEvent>().listen((event) {
+      ref.read(cacheServiceProvider).clearData('entity_listing_${event.listingId}');
+      _patchFeedWithFreshListing(event.listingId).ignore();
     });
 
-    // USER-STATUS: BE'den gelen is_live/has_story değişiklikleri → UserStatusRepository
-    _userStatusSub = ref.read(notifWsServiceProvider).messageStream.stream.listen((data) {
-      if (data['type'] != 'user_status_changed') return;
-      if (data['user_id'] == null) return;
+    // USER-STATUS: BE'den gelen is_live/has_story → UserStatusRepository (avatar güncelleme)
+    _userStatusEventSub = bus.on<UserStatusChangedEvent>().listen((event) {
       final repo = ref.read(userStatusRepositoryProvider);
-      repo.applyWsUpdate(UserStatus.fromWs(data));
-      // stream_started: stream_id mevcut → markLive ile de güncelle
-      if (data['is_live'] == true && data['active_stream_id'] != null) {
-        repo.markLive(
-          (data['user_id'] as num).toInt(),
-          (data['active_stream_id'] as num).toInt(),
-        );
+      repo.applyWsUpdate(event.status);
+      if (event.status.isLive && event.status.activeStreamId != null) {
+        repo.markLive(event.status.userId, event.status.activeStreamId!);
       }
     });
   }

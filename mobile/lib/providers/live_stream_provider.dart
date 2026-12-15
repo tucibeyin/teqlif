@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/app_event_bus.dart';
 import '../core/network/api_client.dart';
 import '../models/stream.dart';
 import '../services/api_service.dart';
@@ -30,6 +31,23 @@ class FollowedStreamsNotifier
     final link = ref.keepAlive();
     final timer = Timer(const Duration(minutes: 3), link.close);
     ref.onDispose(timer.cancel);
+
+    // Event-driven anlık güncellemeler: kullanıcı yayına girince/çıkınca yenile
+    StreamSubscription<AppEvent>? eventSub;
+    eventSub = ref.read(appEventBusProvider).on<UserStatusChangedEvent>().listen((event) {
+      if (_disposed) return;
+      if (event.status.isLive) {
+        refresh(); // Yeni yayın: listeyi taze veriyle güncelle
+      } else {
+        // Yayın bitti: listeden anında çıkar, HTTP beklemeden
+        final current = state.valueOrNull;
+        if (current != null) {
+          final updated = current.where((s) => s.host.id != event.status.userId).toList();
+          if (updated.length != current.length) state = AsyncData(updated);
+        }
+      }
+    });
+    ref.onDispose(() => eventSub?.cancel());
 
     List<StreamOut>? last;
     await for (final batch in ref.read(apiServiceProvider).get<List<StreamOut>>(

@@ -82,3 +82,9 @@ CALL_PARTICIPANT_REJECTED = "call_participant_rejected"
 CALL_PARTICIPANT_TIMEOUT = "call_participant_timeout"
 # Odadakilere + çıkarılan kişiye — initiator tarafından çıkarıldı
 CALL_PARTICIPANT_REMOVED = "call_participant_removed"
+
+# ── Kullanıcı Durumu (Follower Push) ─────────────────────────────────────────
+USER_STATUS_CHANGED = "user_status_changed"  # is_live/has_story — takipçilere push
+
+# ── Rozet & Badge ─────────────────────────────────────────────────────────────
+BADGE_REFRESH = "badge_refresh"  # {"type": "badge_refresh"} — 30s poll yerine anlık

@@ -171,6 +171,7 @@ async def push_notification(
         # broadcast_local yerine publish: bildirim worker process'ten çağrıldığında
         # API server process'teki WS bağlantılarına ulaşmak için Redis Stream kullanılır.
         await ws_manager.publish("dm_broadcast", f"notif:{user_id}", notif_payload)
+        await ws_manager.publish("dm_broadcast", f"notif:{user_id}", {"type": "badge_refresh"})
         return
 
     # FCM push — kullanıcının tüm aktif cihazlarına gönder
@@ -289,6 +290,7 @@ async def push_notification(
     if notif.get("listing_id") is not None:
         notif_payload2["listing_id"] = notif["listing_id"]
     await ws_manager.publish("dm_broadcast", f"notif:{user_id}", notif_payload2)
+    await ws_manager.publish("dm_broadcast", f"notif:{user_id}", {"type": "badge_refresh"})
 
 
 async def send_message_push(user_id: int, notif: dict) -> None:
@@ -303,9 +305,11 @@ async def send_message_push(user_id: int, notif: dict) -> None:
     from app.schemas.user import DEFAULT_NOTIF_PREFS
     from app.utils.i18n import _get_t
 
-    # 1. DM WS bağlıysa push gereksiz
+    # 1. DM WS bağlıysa FCM gereksiz — DM zaten teslim edildi.
+    #    Notif kanalına rozet güncelle sinyali gönder (30s poll yerine anlık).
     if await ws_manager.is_dm_online(user_id):
         logger.debug("[MSG_PUSH] DM WS aktif — push atlandı | user_id=%s", user_id)
+        await ws_manager.publish("dm_broadcast", f"notif:{user_id}", {"type": "badge_refresh"})
         return
 
     async with AsyncSessionLocal() as db:
