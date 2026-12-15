@@ -106,9 +106,9 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
   }
 
   bool _showLivePill(bool isLive) => isLive && widget.size >= 48;
-  double get _badgeIconSize => (widget.size * 0.21).clamp(7.0, 13.0);
-  double get _badgePadding => (widget.size * 0.07).clamp(2.5, 5.0);
-  double get _badgeBorderWidth => widget.size >= 48 ? 2.0 : 1.5;
+  double get _badgeIconSize => (widget.size * 0.19).clamp(6.0, 11.0);
+  double get _badgePadding => (widget.size * 0.06).clamp(2.0, 4.0);
+  double get _badgeBorderWidth => widget.size >= 48 ? 1.5 : 1.0;
 
   void _startGlow() {
     _glowCtrl ??= AnimationController(
