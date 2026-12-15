@@ -2087,6 +2087,9 @@ class _ListingVideoPage extends ConsumerStatefulWidget {
 class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
   VideoPlayerController? _ctrl;
   bool _initialized = false;
+  bool _shouldBePlaying = false;
+  bool _wasBuffering = false;
+  VoidCallback? _videoListener;
 
   final Stopwatch _stopwatch = Stopwatch();
   bool _eventLogged = false;
@@ -2133,6 +2136,28 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
     }
   }
 
+  /// iOS AVPlayer buffer stall recovery: isBuffering false'a dönüp isPlaying hâlâ
+  /// false kalırsa (buffer underrun sonrası AVPlayer auto-resume yapmadığında) oynatmayı
+  /// yeniden başlatır. Çağrı sıklığı controller değişimlerine bağlıdır (her value
+  /// değişiminde tetiklenir) — guard koşulları gereksiz tetiklenmeyi engeller.
+  void _onVideoStatusChanged() {
+    if (!widget.isActive || !_initialized || !mounted || _ctrl == null) return;
+    final v = _ctrl!.value;
+    if (!v.isInitialized || v.hasError) return;
+    if (_wasBuffering && !v.isBuffering && !v.isPlaying && _shouldBePlaying) {
+      _ctrl!.play();
+    }
+    _wasBuffering = v.isBuffering;
+  }
+
+  void _attachVideoListener() {
+    if (_videoListener != null) {
+      _ctrl?.removeListener(_videoListener!);
+    }
+    _videoListener = _onVideoStatusChanged;
+    _ctrl?.addListener(_videoListener!);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -2168,7 +2193,8 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
     final lidInt = int.tryParse(lidStr) ?? 0;
     
     _ctrl = ListingVideoManager.instance.getOrCreateController(lidInt, videoUrl);
-    
+    _attachVideoListener();
+
     if (_ctrl!.value.isInitialized) {
       debugPrint('[${DateTime.now().toString()}] [EVENT: LISTING_UI_INSTANT_PLAY_READY] Video already initialized for: $lidInt');
       setState(() => _initialized = true);
@@ -2183,6 +2209,7 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
             if (widget.isActive) {
               debugPrint('[${DateTime.now().toString()}] [EVENT: LISTING_UI_AUTO_PLAYING] Autoplaying after init for: $lidInt');
               _ctrl?.setVolume(1.0);
+              _shouldBePlaying = true;
               _ctrl?.play();
             }
           }
@@ -2190,10 +2217,12 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
       }
       _ctrl!.addListener(listener);
     }
-    
+
     if (widget.isActive && _initialized) {
       debugPrint('[${DateTime.now().toString()}] [EVENT: LISTING_UI_AUTO_PLAYING] Autoplaying instantly for: $lidInt');
       _ctrl!.setVolume(1.0);
+      _shouldBePlaying = true;
+      _ctrl!.seekTo(Duration.zero);
       _ctrl!.play();
     }
   }
@@ -2204,18 +2233,22 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
     if (widget.isActive && !old.isActive) {
       debugPrint('[${DateTime.now().toString()}] [EVENT: LISTING_UI_BECAME_ACTIVE] for listing: ${widget.listing['id']}');
       _startWatch();
+      _wasBuffering = false;
       if (_ctrl == null) {
         // initState'te isActive=false idi, şimdi başlat
         _initVideo();
       } else if (_initialized) {
         debugPrint('[${DateTime.now().toString()}] [EVENT: LISTING_UI_PLAY_COMMAND] Playing video for listing: ${widget.listing['id']}');
         _ctrl?.setVolume(1.0);
+        _shouldBePlaying = true;
+        _ctrl?.seekTo(Duration.zero);
         _ctrl?.play();
       } else {
         debugPrint('[${DateTime.now().toString()}] [EVENT: LISTING_UI_ACTIVE_BUT_NOT_READY] Video NOT INITIALIZED YET for listing: ${widget.listing['id']}');
       }
     } else if (!widget.isActive && old.isActive) {
       debugPrint('[${DateTime.now().toString()}] [EVENT: LISTING_UI_BECAME_INACTIVE] for listing: ${widget.listing['id']}');
+      _shouldBePlaying = false;
       _ctrl?.pause();
       _stopAndLog();
     }
@@ -2224,6 +2257,10 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
   @override
   void dispose() {
     _stopAndLog();
+    _shouldBePlaying = false;
+    if (_videoListener != null) {
+      _ctrl?.removeListener(_videoListener!);
+    }
     _ctrl?.pause(); // Oynatma sürüyorsa kapat
     // _ctrl, ListingVideoManager tarafından dispose edilecektir (fallback harici ama şimdilik okey)
     super.dispose();
