@@ -56,8 +56,11 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
   @override
   void initState() {
     super.initState();
-    _seedRepository();
-    // Repo'da zaten WS ile güncel veri olabilir; prop değil efektif duruma bak.
+    // Repo'da taze WS verisi varsa ezme — yalnızca ilk mount'ta (repo miss) seed et.
+    if (widget.userId == null ||
+        ref.read(userStatusRepositoryProvider).get(widget.userId!) == null) {
+      _seedRepository();
+    }
     if (_effectiveIsLive) _startGlow();
   }
 
@@ -80,7 +83,8 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
   }
 
   void _seedRepository() {
-    if (widget.userId == null) return;
+    // mounted guard: Future.microtask ile çağrıldığında widget dispose edilmiş olabilir.
+    if (!mounted || widget.userId == null) return;
     ref.read(userStatusRepositoryProvider).seed(
       widget.userId!,
       isLive: widget.isLive,

@@ -77,6 +77,7 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
   StreamSubscription<AppEvent>? _badgeEventSub;
   StreamSubscription<AppEvent>? _listingCacheEventSub;
   StreamSubscription<AppEvent>? _userStatusEventSub;
+  StreamSubscription<AppEvent>? _notifWsConnectedSub;
   
   DateTime _sessionStart = DateTime.now();
 
@@ -107,6 +108,7 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
       _badgeEventSub?.cancel();
       _listingCacheEventSub?.cancel();
       _userStatusEventSub?.cancel();
+      _notifWsConnectedSub?.cancel();
       ref.read(notifWsServiceProvider).disconnect();
     });
     
@@ -161,6 +163,11 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     // USER-STATUS: BE'den gelen is_live/has_story → UserStatusRepository (avatar güncelleme)
     _userStatusEventSub = bus.on<UserStatusChangedEvent>().listen((event) {
       ref.read(userStatusRepositoryProvider).applyWsUpdate(event.status);
+    });
+
+    // RECONNECT: notifWs yeniden bağlandığında kopukluğu telafi et
+    _notifWsConnectedSub = bus.on<NotifWsReceivedEvent>().listen((e) {
+      if (e.raw['type'] == 'connected') _refreshBadges();
     });
   }
 
