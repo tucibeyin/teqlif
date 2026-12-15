@@ -13,7 +13,8 @@ final userStatusRepositoryProvider = Provider<UserStatusRepository>((ref) {
 
 // ── Tek kullanıcı durumu (TeqAvatar bunu izler) ──────────────────────────────
 
-final userStatusProvider = StreamProvider.family<UserStatus, int>((ref, userId) {
+// autoDispose: avatar ekrandan çıkınca provider serbest bırakılır, bellek sızıntısı olmaz
+final userStatusProvider = StreamProvider.autoDispose.family<UserStatus, int>((ref, userId) {
   final repo = ref.watch(userStatusRepositoryProvider);
 
   return repo.onChange

@@ -8,7 +8,9 @@ import '../services/ws_service.dart';
 
 // ── Typed domain events ───────────────────────────────────────────────────────
 
-sealed class AppEvent {}
+sealed class AppEvent {
+  const AppEvent();
+}
 
 /// Takip edilen kullanıcının is_live / has_story durumu değişti.
 class UserStatusChangedEvent extends AppEvent {
@@ -99,7 +101,7 @@ class AppEventBus {
   Stream<AppEvent> get stream => _controller.stream;
 
   /// Belirli bir event tipini filtreleyen akış.
-  Stream<T> on<T extends AppEvent>() => stream.whereType<T>();
+  Stream<T> on<T extends AppEvent>() => stream.where((e) => e is T).cast<T>();
 
   void dispose() {
     _notifSub?.cancel();

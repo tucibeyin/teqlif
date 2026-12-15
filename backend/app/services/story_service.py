@@ -347,6 +347,14 @@ class StoryService:
             initial_status,
             minio_key,
         )
+
+        # Görsel hikayeler işleme beklemez — anında ready, cache + WS push gerekli.
+        # Videolar video_tasks.py içinde on_story_ready() çağırır.
+        if is_image:
+            from app.services.user_status_cache import on_story_ready
+
+            await on_story_ready(user_id, story.expires_at.isoformat())
+
         return story
 
     # ── Kendi hikayelerim ─────────────────────────────────────────────────────
@@ -626,6 +634,19 @@ class StoryService:
 
         logger.info("[STORY DELETE] Silindi | story_id=%d | user_id=%d", story_id, user_id)
 
+        # Kullanıcının başka aktif hikayesi kalmadıysa has_story=False push et
+        remaining = await self.db.scalar(
+            select(func.count()).where(
+                Story.user_id == user_id,
+                Story.status == "ready",
+                Story.expires_at > func.now(),
+            )
+        )
+        if not remaining:
+            from app.services.user_status_cache import on_story_removed
+
+            await on_story_removed(user_id)
+
     # ── Süresi dolan hikayelerin temizlenmesi ─────────────────────────────────
 
     @staticmethod
@@ -650,7 +671,7 @@ class StoryService:
         try:
             # Atomik DELETE — story_views ve StoryLike DB CASCADE ile silinir
             result = await db.execute(
-                text("DELETE FROM stories WHERE expires_at < NOW() RETURNING id, video_path, thumbnail_url")
+                text("DELETE FROM stories WHERE expires_at < NOW() RETURNING id, user_id, video_path, thumbnail_url")
             )
             rows = result.fetchall()
         except Exception as exc:
@@ -706,4 +727,22 @@ class StoryService:
             len(minio_keys),
             len(disk_paths),
         )
+
+        # Hikayesi silinen kullanıcılar için has_story=False push et
+        # (sadece başka aktif hikayesi olmayanlar için)
+        affected_user_ids = {r.user_id for r in rows}
+        if affected_user_ids:
+            from app.services.user_status_cache import on_story_removed
+
+            remaining_rows = await db.execute(
+                select(Story.user_id).where(
+                    Story.user_id.in_(affected_user_ids),
+                    Story.status == "ready",
+                    Story.expires_at > func.now(),
+                )
+            )
+            users_with_stories = {uid for (uid,) in remaining_rows.fetchall()}
+            for uid in affected_user_ids - users_with_stories:
+                await on_story_removed(uid)
+
         return len(rows), minio_keys

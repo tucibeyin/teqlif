@@ -91,7 +91,9 @@ async def _push_to_followers(uid: int, payload: dict) -> None:
         if not follower_ids:
             return
 
-        ws_payload = {"type": "user_status_changed", **payload}
+        from app.constants.ws_types import USER_STATUS_CHANGED
+
+        ws_payload = {"type": USER_STATUS_CHANGED, **payload}
         sent = 0
         for fid in follower_ids:
             if await ws_manager.is_notif_online(fid):
@@ -106,22 +108,53 @@ async def _push_to_followers(uid: int, payload: dict) -> None:
         logger.warning("[UserStatusCache] push_to_followers failed uid=%d: %s", uid, exc)
 
 
+async def _push_full_snapshot(uid: int, fallback: dict, extra: dict | None = None) -> None:
+    """
+    _write_status sonrası Redis'ten birleşmiş tam snapshot'ı okuyup takipçilere push eder.
+    Partial payload'un mobilde is_live / has_story'yi silmesini önler.
+    """
+    full = await get_cached_status(uid) or fallback
+    payload = {"user_id": uid, **full}
+    if extra:
+        payload.update(extra)
+    await _push_to_followers(uid, payload)
+
+
 async def on_stream_started(uid: int, stream_id: int) -> None:
-    """Yayın başladığında cache güncelle + takipçilere push et."""
-    patch = {"is_live": True, "active_stream_id": stream_id}
-    await _write_status(uid, patch)
-    await _push_to_followers(uid, {"user_id": uid, **patch})
+    """Yayın başladığında cache güncelle + takipçilere tam snapshot push et."""
+    await _write_status(uid, {"is_live": True, "active_stream_id": stream_id})
+    await _push_full_snapshot(
+        uid,
+        fallback={"is_live": True, "has_story": False, "active_stream_id": stream_id},
+    )
 
 
 async def on_stream_ended(uid: int) -> None:
-    """Yayın bittiğinde cache güncelle + takipçilere push et."""
-    patch = {"is_live": False, "active_stream_id": None}
-    await _write_status(uid, patch)
-    await _push_to_followers(uid, {"user_id": uid, **patch})
+    """Yayın bittiğinde cache güncelle + takipçilere tam snapshot push et."""
+    await _write_status(uid, {"is_live": False, "active_stream_id": None})
+    await _push_full_snapshot(
+        uid,
+        fallback={"is_live": False, "has_story": False, "active_stream_id": None},
+    )
 
 
 async def on_story_ready(uid: int, expires_at: str) -> None:
-    """Hikaye ready olduğunda cache güncelle + takipçilere push et."""
-    patch = {"has_story": True}
-    await _write_status(uid, patch)
-    await _push_to_followers(uid, {"user_id": uid, **patch, "story_expires_at": expires_at})
+    """Hikaye ready olduğunda cache güncelle + takipçilere tam snapshot push et."""
+    await _write_status(uid, {"has_story": True})
+    await _push_full_snapshot(
+        uid,
+        fallback={"is_live": False, "has_story": True, "active_stream_id": None},
+        extra={"story_expires_at": expires_at},
+    )
+
+
+async def on_story_removed(uid: int) -> None:
+    """
+    Kullanıcının son aktif hikayesi silindikten/süresi dolduktan sonra çağrılır.
+    Cache günceller + takipçilere has_story=False snapshot push eder.
+    """
+    await _write_status(uid, {"has_story": False})
+    await _push_full_snapshot(
+        uid,
+        fallback={"is_live": False, "has_story": False, "active_stream_id": None},
+    )

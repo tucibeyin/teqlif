@@ -301,8 +301,9 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     switch (type) {
       case 'stream_started':
         // stream_started → is_live cache güncelle (user_status_changed gelmeden önce)
+        // stream_id her zaman gerekli; sender_id'yi fallback olarak KULLANMA (farklı anlam taşır)
         final streamStartedUserId = int.tryParse(data['sender_id']?.toString() ?? '');
-        final streamStartedId = int.tryParse(data['stream_id']?.toString() ?? '') ?? int.tryParse(data['sender_id']?.toString() ?? '');
+        final streamStartedId = int.tryParse(data['stream_id']?.toString() ?? '');
         if (streamStartedUserId != null && streamStartedId != null) {
           ref.read(userStatusRepositoryProvider).markLive(streamStartedUserId, streamStartedId);
         }

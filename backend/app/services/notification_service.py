@@ -22,6 +22,7 @@ from app.core.logger import get_logger
 from app.core.task_queue import get_pool
 from app.core.ws_manager import ws_manager
 from app.database import AsyncSessionLocal
+from app.services.app_event_publisher import push_badge_refresh
 from app.models.message import DirectMessage
 from app.models.notification import Notification
 from app.models.user import User
@@ -171,7 +172,7 @@ async def push_notification(
         # broadcast_local yerine publish: bildirim worker process'ten çağrıldığında
         # API server process'teki WS bağlantılarına ulaşmak için Redis Stream kullanılır.
         await ws_manager.publish("dm_broadcast", f"notif:{user_id}", notif_payload)
-        await ws_manager.publish("dm_broadcast", f"notif:{user_id}", {"type": "badge_refresh"})
+        await push_badge_refresh(user_id)
         return
 
     # FCM push — kullanıcının tüm aktif cihazlarına gönder
@@ -290,7 +291,7 @@ async def push_notification(
     if notif.get("listing_id") is not None:
         notif_payload2["listing_id"] = notif["listing_id"]
     await ws_manager.publish("dm_broadcast", f"notif:{user_id}", notif_payload2)
-    await ws_manager.publish("dm_broadcast", f"notif:{user_id}", {"type": "badge_refresh"})
+    await push_badge_refresh(user_id)
 
 
 async def send_message_push(user_id: int, notif: dict) -> None:
@@ -309,7 +310,7 @@ async def send_message_push(user_id: int, notif: dict) -> None:
     #    Notif kanalına rozet güncelle sinyali gönder (30s poll yerine anlık).
     if await ws_manager.is_dm_online(user_id):
         logger.debug("[MSG_PUSH] DM WS aktif — push atlandı | user_id=%s", user_id)
-        await ws_manager.publish("dm_broadcast", f"notif:{user_id}", {"type": "badge_refresh"})
+        await push_badge_refresh(user_id)
         return
 
     async with AsyncSessionLocal() as db:

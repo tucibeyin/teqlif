@@ -139,6 +139,8 @@ class SearchState {
 class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
   StreamSubscription<List<StreamOut>>? _streamsSub;
   StreamSubscription<AppEvent>? _streamsEventSub;
+  Timer? _streamsSwrTimer;
+  Timer? _streamsDebounce;
   int _searchToken = 0;
   String? _myUsername;
 
@@ -149,6 +151,8 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
     ref.onDispose(() {
       _streamsSub?.cancel();
       _streamsEventSub?.cancel();
+      _streamsSwrTimer?.cancel();
+      _streamsDebounce?.cancel();
     });
 
     // build() tamamlanınca (AsyncLoading → AsyncData) _loadExplore() tetiklenir.
@@ -308,16 +312,31 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
       onData();
     }, onError: (_) => onData(), onDone: onData);
 
-    // 30s poll yerine event-driven: birinin yayın durumu değişince tam listeyi yenile
+    // Event-driven: takip edilen birinin durumu değişince anında güncelle (debounced)
     _streamsEventSub?.cancel();
     _streamsEventSub = ref.read(appEventBusProvider).on<UserStatusChangedEvent>().listen((_) {
-      ref.read(streamServiceProvider).getActiveStreams().then((streams) {
-        final current = state.value;
-        if (current != null) {
-          state = AsyncValue.data(current.copyWith(exploreStreams: _filterMyStream(streams).take(4).toList()));
-        }
-      }).catchError((_) {});
+      _debouncedRefreshStreams();
     });
+
+    // Takip edilmeyen yayıncılar için 5dk SWR fallback (eski 30s yerine)
+    _streamsSwrTimer?.cancel();
+    _streamsSwrTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      _doRefreshStreams();
+    });
+  }
+
+  void _debouncedRefreshStreams() {
+    _streamsDebounce?.cancel();
+    _streamsDebounce = Timer(const Duration(seconds: 2), _doRefreshStreams);
+  }
+
+  void _doRefreshStreams() {
+    ref.read(streamServiceProvider).getActiveStreams().then((streams) {
+      final current = state.value;
+      if (current != null) {
+        state = AsyncValue.data(current.copyWith(exploreStreams: _filterMyStream(streams).take(4).toList()));
+      }
+    }).catchError((_) {});
   }
 
   Future<void> _loadSuggestedSellers() async {

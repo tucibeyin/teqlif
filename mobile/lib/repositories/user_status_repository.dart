@@ -17,16 +17,19 @@ class UserStatusRepository {
 
   UserStatus? get(int userId) => _store[userId];
 
-  /// Endpoint seed: ilk yüklemede gelen is_live/has_story değeri.
-  /// WS'ten daha önce veri geldiyse override etmez (WS daha taze).
+  /// Endpoint seed: HTTP'den gelen is_live/has_story anlık görüntüsü.
+  /// Her zaman günceller; WS olayı daha sonra gelirse doğru değeri yazar.
   void seed(int userId, {required bool isLive, required bool hasStory, int? activeStreamId}) {
-    if (_store.containsKey(userId)) return; // WS verisi öncelikli
-    _store[userId] = UserStatus(
+    final existing = _store[userId];
+    final updated = UserStatus(
       userId: userId,
       isLive: isLive,
       hasStory: hasStory,
       activeStreamId: activeStreamId,
+      storyExpiresAt: existing?.storyExpiresAt, // timer bozulmasın
     );
+    if (existing == updated) return; // gereksiz rebuild'den kaçın
+    _store[userId] = updated;
     _controller.add(userId);
   }
 
@@ -39,11 +42,16 @@ class UserStatusRepository {
       _timers.remove(incoming.userId)?.cancel();
     }
 
+    // isLive=false → yayın bitti, activeStreamId'yi temizle (ölü ID kalmaz)
+    final effectiveStreamId = incoming.isLive
+        ? (incoming.activeStreamId ?? existing?.activeStreamId)
+        : null;
+
     final updated = UserStatus(
       userId: incoming.userId,
       isLive: incoming.isLive,
       hasStory: incoming.hasStory,
-      activeStreamId: incoming.activeStreamId ?? existing?.activeStreamId,
+      activeStreamId: effectiveStreamId,
       storyExpiresAt: incoming.storyExpiresAt ?? existing?.storyExpiresAt,
     );
 
@@ -80,11 +88,18 @@ class UserStatusRepository {
     _controller.add(userId);
   }
 
-  void dispose() {
+  /// Logout'ta tüm cache'i temizle — önceki kullanıcının durumları taşınmaz.
+  void clear() {
     for (final t in _timers.values) {
       t.cancel();
     }
     _timers.clear();
+    _store.clear();
+    // Mevcut aboneler dispose olana kadar eski veri yerine default döner
+  }
+
+  void dispose() {
+    clear();
     _controller.close();
   }
 }
