@@ -1784,8 +1784,7 @@ class _SwipeLivePageState extends ConsumerState<_SwipeLivePage>
         key: const ValueKey('live_video'),
         child: VideoTrackRenderer(
           widget.session.hostVideoTrack!,
-          fit: VideoViewFit.cover,
-          mirrorMode: VideoViewMirrorMode.mirror,
+          fit: VideoViewFit.contain,
         ),
       );
     }

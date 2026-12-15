@@ -1,7 +1,7 @@
 # coding: utf-8
 """OTA i18n — in_app_banner_enabled notification settings labels
 
-Revision ID: zzzzzzzzu_in_app_banner_translations
+Revision ID: zzzzzzzzu_banner_i18n
 Revises: zzzzzzzzt_ctr_label_translations
 Create Date: 2026-12-15
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "zzzzzzzzu_in_app_banner_translations"
+revision = "zzzzzzzzu_banner_i18n"
 down_revision = "zzzzzzzzt_ctr_label_translations"
 branch_labels = None
 depends_on = None
