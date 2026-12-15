@@ -11,6 +11,7 @@ import '../services/analytics_service.dart';
 import '../services/category_service.dart';
 import '../services/feed_telemetry_service.dart';
 import '../services/image_cache_manager.dart';
+import '../ui_library/components/avatars/teq_avatar.dart';
 import '../ui_library/components/buttons/teq_button.dart';
 import '../ui_library/components/buttons/teq_view_toggle.dart';
 import '../ui_library/components/cards/listing_list_row.dart';
@@ -449,20 +450,14 @@ class SearchScreenState extends ConsumerState<SearchScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ListTile(
-                    leading: CircleAvatar(
-                      radius: 22,
-                      backgroundColor: kPrimary,
-                      backgroundImage: img != null ? CachedNetworkImageProvider(img) : null,
-                      child: img == null
-                          ? Text(
-                              (u['full_name'] as String? ?? '?')[0]
-                                  .toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            )
-                          : null,
+                    leading: TeqAvatar(
+                      size: 44,
+                      imageUrl: img,
+                      username: u['username'] as String? ?? '',
+                      userType: u['user_type'] as String? ?? 'standard',
+                      hasStory: (u['has_story'] as bool?) ?? false,
+                      isLive: (u['is_live'] as bool?) ?? false,
+                      activeStreamId: u['active_stream_id'] as int?,
                     ),
                     title: Text(
                       u['full_name'] as String? ?? '',

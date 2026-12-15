@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:teqlif/core/network/api_client.dart';
-import '../services/image_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_colors.dart';
 import '../config/theme.dart';
 import '../core/error_mapper.dart';
 import '../services/localization_service.dart';
+import '../ui_library/components/avatars/teq_avatar.dart';
 import 'public_profile_screen.dart';
 import 'viewmodels/follow_list_view_model.dart';
 
@@ -64,6 +63,10 @@ class FollowListScreen extends ConsumerWidget {
               final rawImg = u['profile_image_url'] as String?;
               final initial = fullName.isNotEmpty ? fullName[0].toUpperCase() : '?';
 
+              final resolvedImg = rawImg != null
+                  ? ref.read(apiClientProvider).imgUrl(rawImg)
+                  : null;
+
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 leading: GestureDetector(
@@ -74,22 +77,14 @@ class FollowListScreen extends ConsumerWidget {
                       builder: (_) => PublicProfileScreen(username: username),
                     ),
                   ),
-                  child: CircleAvatar(
-                    radius: 22,
-                    backgroundColor: kPrimary.withValues(alpha: 0.12),
-                    backgroundImage: rawImg != null
-                        ? CachedNetworkImageProvider(ref.read(apiClientProvider).imgUrl(rawImg), cacheKey: TeqlifCacheManager.avatarCacheKey(u['id'], ref.read(apiClientProvider).imgUrl(rawImg)), cacheManager: TeqlifCacheManager())
-                        : null,
-                    child: rawImg == null
-                        ? Text(
-                            initial,
-                            style: const TextStyle(
-                              color: kPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
-                          )
-                        : null,
+                  child: TeqAvatar(
+                    size: 44,
+                    imageUrl: resolvedImg,
+                    username: username,
+                    userType: u['user_type'] as String? ?? 'standard',
+                    hasStory: (u['has_story'] as bool?) ?? false,
+                    isLive: (u['is_live'] as bool?) ?? false,
+                    activeStreamId: u['active_stream_id'] as int?,
                   ),
                 ),
                 title: GestureDetector(

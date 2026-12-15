@@ -229,9 +229,21 @@ class StoryService:
                     )
                 )
 
+            live_stream: LiveStream | None = g["live_stream"]
             response.append(
                 UserStoryGroupResponse(
-                    user=StoryAuthorOut.model_validate(user_obj),
+                    user=StoryAuthorOut(
+                        id=user_obj.id,
+                        username=user_obj.username,
+                        full_name=user_obj.full_name,
+                        profile_image_url=user_obj.profile_image_url,
+                        profile_image_thumb_url=user_obj.profile_image_thumb_url,
+                        is_verified=getattr(user_obj, "is_verified", False),
+                        user_type=user_obj.user_type,
+                        has_story=bool(g["video_stories"]),
+                        is_live=live_stream is not None,
+                        active_stream_id=live_stream.id if live_stream is not None else None,
+                    ),
                     items=items,
                     latest_activity_at=g["latest_at"] or datetime.min.replace(tzinfo=UTC),
                 )

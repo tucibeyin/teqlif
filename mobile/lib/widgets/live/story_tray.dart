@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -10,17 +9,16 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:teqlif/core/network/api_client.dart';
 import '../../config/app_colors.dart';
 import '../../config/theme.dart';
-import '../../core/user_tier.dart';
 import '../../services/media_compressor.dart';
 import '../../models/story.dart';
 import '../../providers/story_provider.dart';
 import '../../screens/story/story_viewer_screen.dart';
-import '../../services/image_cache_manager.dart';
+import '../../screens/live/swipe_live_screen.dart';
 import '../../services/storage_service.dart';
 import '../../services/story_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/snackbar_helper.dart';
-import '../../ui_library/components/badges/tier_crown_badge.dart';
+import '../../ui_library/components/avatars/teq_avatar.dart';
 
 /// Takip edilen kullanıcıların hybrid hikaye tepsisini Instagram stilinde gösterir.
 ///
@@ -482,152 +480,55 @@ class _StoryGroupItem extends ConsumerWidget {
     required this.groupIndex,
   });
 
-  /// Grubun canlı yayın içerip içermediğini kontrol eder.
-  bool get _hasLive => group.items.any((i) => i.isLiveRedirect);
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final loc = ref.watch(localizationProvider);
-    final avatarUrl =
-        group.user.profileImageUrl ?? group.user.profileImageThumbUrl;
-    final resolvedUrl = avatarUrl != null ? ref.read(apiClientProvider).imgUrl(avatarUrl) : null;
+    final author = group.user;
+    final rawUrl = author.profileImageUrl ?? author.profileImageThumbUrl;
+    final resolvedUrl =
+        rawUrl != null ? ref.read(apiClientProvider).imgUrl(rawUrl) : null;
 
-    return GestureDetector(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => StoryViewerScreen(
-            groups: groups,
-            initialIndex: groupIndex,
+    void onTap() {
+      if (author.isLive && author.activeStreamId != null) {
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) =>
+              SwipeLiveScreen.single(streamId: author.activeStreamId!),
+        ));
+      } else {
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) =>
+              StoryViewerScreen(groups: groups, initialIndex: groupIndex),
+        ));
+      }
+    }
+
+    return SizedBox(
+      width: 72,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TeqAvatar(
+            size: 62,
+            imageUrl: resolvedUrl,
+            username: author.username,
+            userType: author.userType,
+            hasStory: author.hasStory,
+            isLive: author.isLive,
+            activeStreamId: author.activeStreamId,
+            onTap: onTap,
           ),
-        ),
-      ),
-      child: SizedBox(
-        width: 72,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                // Gradient ring → beyaz boşluk → avatar
-                Container(
-                  width: 62,
-                  height: 62,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: _hasLive
-                        // Canlı yayın varsa kırmızı-turuncu halka
-                        ? const LinearGradient(
-                            colors: [Color(0xFFFF4136), Color(0xFFFF851B)],
-                            begin: AlignmentDirectional.topStart,
-                            end: AlignmentDirectional.bottomEnd,
-                          )
-                        // Sadece video hikayesi varsa normal gradient
-                        : const LinearGradient(
-                            colors: [kPrimary, kPrimaryLight, Color(0xFF7C3AED)],
-                            begin: AlignmentDirectional.topStart,
-                            end: AlignmentDirectional.bottomEnd,
-                          ),
-                  ),
-                  padding: const EdgeInsets.all(2.5),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.surface(context),
-                    ),
-                    padding: const EdgeInsets.all(1.5),
-                    child: CircleAvatar(
-                      radius: 27,
-                      backgroundColor: AppColors.surface(context),
-                      backgroundImage: resolvedUrl != null && resolvedUrl.isNotEmpty
-                          ? CachedNetworkImageProvider(
-                              resolvedUrl,
-                              cacheKey: TeqlifCacheManager.avatarCacheKey(group.user.username, resolvedUrl),
-                              cacheManager: TeqlifCacheManager(),
-                            )
-                          : null,
-                      child: resolvedUrl == null || resolvedUrl.isEmpty
-                          ? _InitialAvatar(username: group.user.username, context: context)
-                          : null,
-                    ),
-                  ),
-                ),
-                // Canlı yayın badge'i veya tier tacı
-                if (_hasLive)
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF4136),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: AppColors.surface(context),
-                          width: 1,
-                        ),
-                      ),
-                      child: Text(
-                        loc.t("liveBadgeLabel"),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 7,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ),
-                  )
-                else if (UserTier.hasSubscription(group.user.userType))
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: TierCrownBadge(userType: group.user.userType, iconSize: 8),
-                  ),
-              ],
+          const SizedBox(height: 5),
+          Text(
+            author.username,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary(context),
             ),
-            const SizedBox(height: 5),
-            Text(
-              group.user.username,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary(context),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Profil fotoğrafı olmadığında: baş harf avatar ───────────────────────────
-
-class _InitialAvatar extends ConsumerWidget {
-  final String username;
-  final BuildContext context;
-
-  const _InitialAvatar({required this.username, required this.context});
-
-  @override
-  Widget build(BuildContext _, WidgetRef ref) {
-    return Container(
-      color: AppColors.primaryBg(context),
-      alignment: Alignment.center,
-      child: Text(
-        username.isNotEmpty ? username[0].toUpperCase() : '?',
-        style: const TextStyle(
-          color: kPrimary,
-          fontWeight: FontWeight.w700,
-          fontSize: 20,
-        ),
+          ),
+        ],
       ),
     );
   }

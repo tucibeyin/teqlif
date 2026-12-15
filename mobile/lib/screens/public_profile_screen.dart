@@ -18,7 +18,7 @@ import '../ui_library/components/inputs/teq_text_field.dart';
 import '../ui_library/components/overlays/teq_snackbar.dart';
 import '../utils/call_permission_helper.dart';
 import '../ui_library/components/overlays/teq_dialog.dart';
-import '../ui_library/components/badges/tier_crown_badge.dart';
+import '../ui_library/components/avatars/teq_avatar.dart';
 import '../services/localization_service.dart';
 import 'messages_screen.dart';
 import '../services/call_service.dart';
@@ -841,47 +841,21 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
   Widget _buildAvatar(String fullName, String initial) {
     final rawImg = _user?['profile_image_url'] as String?;
     final isLive = (_user?['is_live'] as bool?) ?? false;
+    final hasStory = (_user?['has_story'] as bool?) ?? false;
     final streamId = _user?['active_stream_id'] as int?;
-    final isPremium = UserTier.hasSubscription(_user?['user_type'] as String? ?? UserTier.standard);
+    final userType = _user?['user_type'] as String? ?? UserTier.standard;
+    final resolvedUrl =
+        rawImg != null ? ref.read(apiClientProvider).imgUrl(rawImg) : null;
 
-    Widget avatarWidget = CircleAvatar(
-      radius: 44,
-      backgroundColor: kPrimary.withValues(alpha: 0.15),
-      backgroundImage: rawImg != null ? CachedNetworkImageProvider(ref.read(apiClientProvider).imgUrl(rawImg), cacheKey: TeqlifCacheManager.avatarCacheKey(widget.username, ref.read(apiClientProvider).imgUrl(rawImg)), cacheManager: TeqlifCacheManager()) : null,
-      child: rawImg == null
-          ? Text(
-              initial,
-              style: const TextStyle(
-                fontSize: 36,
-                fontWeight: FontWeight.bold,
-                color: kPrimary,
-              ),
-            )
-          : null,
-    );
-
-    if (isLive && streamId != null) {
-      avatarWidget = _LiveAvatarRing(
-        onTap: () => _goToLiveStream(streamId),
-        child: avatarWidget,
-      );
-    }
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        avatarWidget,
-        Positioned(
-          bottom: 0,
-          right: 0,
-          child: TierCrownBadge(
-            userType: _user?['user_type'] as String? ?? UserTier.standard,
-            iconSize: 12,
-            padding: 4,
-            borderWidth: 2,
-          ),
-        ),
-      ],
+    return TeqAvatar(
+      size: 88,
+      imageUrl: resolvedUrl,
+      username: widget.username,
+      userType: userType,
+      hasStory: hasStory,
+      isLive: isLive,
+      activeStreamId: streamId,
+      onTap: isLive && streamId != null ? () => _goToLiveStream(streamId) : null,
     );
   }
 
@@ -1680,137 +1654,6 @@ class _PublicRatingItemState extends State<_PublicRatingItem> {
   }
 }
 
-// ── Canlı Yayın Halka Widget'ı ──────────────────────────────────────────────
-
-class _LiveAvatarRing extends ConsumerStatefulWidget {
-  final Widget child;
-  final VoidCallback onTap;
-
-  const _LiveAvatarRing({required this.child, required this.onTap});
-
-  @override
-  ConsumerState<_LiveAvatarRing> createState() => _LiveAvatarRingState();
-}
-
-class _LiveAvatarRingState extends ConsumerState<_LiveAvatarRing>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _glow;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
-    _glow = CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: widget.onTap,
-      child: AnimatedBuilder(
-        animation: _glow,
-        builder: (context, child) => Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: const Color(
-                  0xFFDD2A7B,
-                ).withValues(alpha: 0.15 + 0.35 * _glow.value),
-                blurRadius: 8 + 14 * _glow.value,
-                spreadRadius: 1 + 3 * _glow.value,
-              ),
-              BoxShadow(
-                color: const Color(
-                  0xFFF58529,
-                ).withValues(alpha: 0.1 + 0.2 * _glow.value),
-                blurRadius: 12 + 16 * _glow.value,
-                spreadRadius: 0 + 2 * _glow.value,
-              ),
-            ],
-          ),
-          child: child,
-        ),
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          clipBehavior: Clip.none,
-          children: [
-            // Gradient ring + beyaz boşluk + avatar
-            Container(
-              padding: const EdgeInsets.all(3),
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: SweepGradient(
-                  colors: [
-                    Color(0xFFF58529),
-                    Color(0xFFFEDA77),
-                    Color(0xFFDD2A7B),
-                    Color(0xFF8134AF),
-                    Color(0xFF515BD4),
-                    Color(0xFFF58529),
-                  ],
-                ),
-              ),
-              child: Builder(
-                builder: (ctx) => Container(
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.bg(ctx),
-                  ),
-                  child: widget.child,
-                ),
-              ),
-            ),
-
-            // CANLI rozeti
-            Positioned(
-              bottom: -8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 2.5,
-                ),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFEF4444), Color(0xFFDC2626)],
-                  ),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white, width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.45),
-                      blurRadius: 6,
-                    ),
-                  ],
-                ),
-                child: Text(
-                  '● ${ref.read(localizationProvider).t('liveBadgeLabel')}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class _SocialLinksRow extends ConsumerWidget {
   final Map<String, dynamic>? user;

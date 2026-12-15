@@ -27,11 +27,16 @@ class ConversationOut(BaseModel):
     user_id: int
     username: str
     full_name: str
+    profile_image_thumb_url: str | None = None
     last_message: str
     last_message_type: str = "text"
     last_at: datetime
     unread_count: int
     has_archive: bool = False
+    # Avatar durum alanları
+    has_story: bool = False
+    is_live: bool = False
+    active_stream_id: int | None = None
 
 
 class MessageRequestOut(ConversationOut):

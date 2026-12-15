@@ -3,6 +3,8 @@ from sqlalchemy import and_, func, or_, select, tuple_
 from app.core.uow import AbstractUnitOfWork
 from app.models.message import DirectMessage
 from app.models.message_thread import MessageThread
+from app.models.story import Story
+from app.models.stream import LiveStream
 from app.models.user import User
 from app.schemas.message import ConversationOut
 
@@ -102,8 +104,24 @@ class GetConversationsQuery:
             )
             .group_by(DirectMessage.sender_id)
         )
+        # Batch: avatar durum — tek sorguda tüm konuşma ortakları için
+        live_result = await self.uow.session.execute(
+            select(LiveStream.host_id, LiveStream.id).where(
+                LiveStream.is_live,
+                LiveStream.host_id.in_(other_ids),
+            )
+        )
+        story_result = await self.uow.session.execute(
+            select(func.distinct(Story.user_id)).where(
+                Story.user_id.in_(other_ids),
+                Story.expires_at > func.now(),
+                Story.status == "ready",
+            )
+        )
         users_map = {u.id: u for u in users_result.scalars().all()}
         unread_map = {row.sender_id: row.cnt for row in unread_result}
+        live_map: dict[int, int] = {row.host_id: row.id for row in live_result}
+        story_set: set[int] = {row[0] for row in story_result}
 
         conversations = []
         for msg in latest_msgs:
@@ -117,11 +135,15 @@ class GetConversationsQuery:
                     user_id=other_id,
                     username=other_user.username,
                     full_name=other_user.full_name,
+                    profile_image_thumb_url=other_user.profile_image_thumb_url,
                     last_message=msg.content,
                     last_message_type=msg.content_type,
                     last_at=msg.created_at,
                     unread_count=unread_map.get(other_id, 0),
                     has_archive=archive_map.get(pair, False),
+                    has_story=other_id in story_set,
+                    is_live=other_id in live_map,
+                    active_stream_id=live_map.get(other_id),
                 )
             )
 

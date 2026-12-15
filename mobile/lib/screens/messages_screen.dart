@@ -32,6 +32,7 @@ import '../services/push_notification_service.dart';
 import '../services/ws_service.dart';
 import 'public_profile_screen.dart';
 import 'follow_requests_screen.dart';
+import '../ui_library/components/avatars/teq_avatar.dart';
 import 'listing_detail_screen.dart';
 import 'direct_sale_detail_screen.dart';
 import 'purchase_detail_screen.dart';
@@ -423,27 +424,25 @@ class _MessagesTabState extends ConsumerState<_MessagesTab>
                 final otherAvatarUrl =
                     conv['profile_image_thumb_url'] as String?;
                 final hasArchive = (conv['has_archive'] as bool?) ?? false;
+                final convUserType =
+                    conv['user_type'] as String? ?? 'standard';
+                final convHasStory = (conv['has_story'] as bool?) ?? false;
+                final convIsLive = (conv['is_live'] as bool?) ?? false;
+                final convStreamId = conv['active_stream_id'] as int?;
+                final resolvedAvatarUrl = otherAvatarUrl != null &&
+                        otherAvatarUrl.isNotEmpty
+                    ? ref.read(apiClientProvider).imgUrl(otherAvatarUrl)
+                    : null;
 
                 return ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: kPrimary.withValues(alpha: 0.15),
-                    backgroundImage:
-                        otherAvatarUrl != null && otherAvatarUrl.isNotEmpty
-                        ? CachedNetworkImageProvider(
-                            ref.read(apiClientProvider).imgUrl(otherAvatarUrl),
-                            cacheKey: TeqlifCacheManager.avatarCacheKey(otherId, ref.read(apiClientProvider).imgUrl(otherAvatarUrl)),
-                            cacheManager: TeqlifCacheManager(),
-                          )
-                        : null,
-                    child: otherAvatarUrl == null || otherAvatarUrl.isEmpty
-                        ? Text(
-                            initial,
-                            style: const TextStyle(
-                              color: kPrimary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          )
-                        : null,
+                  leading: TeqAvatar(
+                    size: 46,
+                    imageUrl: resolvedAvatarUrl,
+                    username: username,
+                    userType: convUserType,
+                    hasStory: convHasStory,
+                    isLive: convIsLive,
+                    activeStreamId: convStreamId,
                   ),
                   title: Row(
                     children: [
@@ -685,27 +684,20 @@ class _RequestsListTab extends ConsumerWidget {
           final initial = (fullName.isNotEmpty ? fullName[0] : '?').toUpperCase();
           final otherAvatarUrl = conv['profile_image_thumb_url'] as String?;
           final hasArchive = (conv['has_archive'] as bool?) ?? false;
+          final reqResolvedUrl = otherAvatarUrl != null &&
+                  otherAvatarUrl.isNotEmpty
+              ? ref.read(apiClientProvider).imgUrl(otherAvatarUrl)
+              : null;
 
           return ListTile(
-            leading: CircleAvatar(
-              backgroundColor: kPrimary.withValues(alpha: 0.15),
-              backgroundImage:
-                  otherAvatarUrl != null && otherAvatarUrl.isNotEmpty
-                  ? CachedNetworkImageProvider(
-                      ref.read(apiClientProvider).imgUrl(otherAvatarUrl),
-                      cacheKey: TeqlifCacheManager.avatarCacheKey(otherId, ref.read(apiClientProvider).imgUrl(otherAvatarUrl)),
-                      cacheManager: TeqlifCacheManager(),
-                    )
-                  : null,
-              child: otherAvatarUrl == null || otherAvatarUrl.isEmpty
-                  ? Text(
-                      initial,
-                      style: const TextStyle(
-                        color: kPrimary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    )
-                  : null,
+            leading: TeqAvatar(
+              size: 46,
+              imageUrl: reqResolvedUrl,
+              username: username,
+              userType: conv['user_type'] as String? ?? 'standard',
+              hasStory: (conv['has_story'] as bool?) ?? false,
+              isLive: (conv['is_live'] as bool?) ?? false,
+              activeStreamId: conv['active_stream_id'] as int?,
             ),
             title: Row(
               children: [

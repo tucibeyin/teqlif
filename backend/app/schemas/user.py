@@ -70,6 +70,10 @@ class UserMiniOut(BaseModel):
     profile_image_thumb_url: str | None = None
     is_verified: bool = False
     user_type: str = "standard"
+    # Avatar durum alanları — endpoint katmanında populate edilir
+    has_story: bool = False
+    is_live: bool = False
+    active_stream_id: int | None = None
 
     model_config = {"from_attributes": True}
 

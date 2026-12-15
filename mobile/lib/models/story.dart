@@ -10,6 +10,9 @@ class StoryAuthor {
   final String? profileImageUrl;
   final String? profileImageThumbUrl;
   final String userType;
+  final bool hasStory;
+  final bool isLive;
+  final int? activeStreamId;
 
   StoryAuthor({
     required this.id,
@@ -18,6 +21,9 @@ class StoryAuthor {
     this.profileImageUrl,
     this.profileImageThumbUrl,
     this.userType = 'standard',
+    this.hasStory = false,
+    this.isLive = false,
+    this.activeStreamId,
   });
 
   factory StoryAuthor.fromJson(Map<String, dynamic> json) => StoryAuthor(
@@ -27,6 +33,9 @@ class StoryAuthor {
         profileImageUrl: json['profile_image_url'] as String?,
         profileImageThumbUrl: json['profile_image_thumb_url'] as String?,
         userType: json['user_type'] as String? ?? 'standard',
+        hasStory: json['has_story'] as bool? ?? false,
+        isLive: json['is_live'] as bool? ?? false,
+        activeStreamId: json['active_stream_id'] as int?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -36,6 +45,9 @@ class StoryAuthor {
         'profile_image_url': profileImageUrl,
         'profile_image_thumb_url': profileImageThumbUrl,
         'user_type': userType,
+        'has_story': hasStory,
+        'is_live': isLive,
+        'active_stream_id': activeStreamId,
       };
 }
 
