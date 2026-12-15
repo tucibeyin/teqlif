@@ -84,6 +84,19 @@ class StoryService {
         .toList();
   }
 
+  // ── Hikaye beğenenleri ────────────────────────────────────────────────────
+
+  Future<List<StoryLiker>> getStoryLikers(int storyId) async {
+    final headers = await _headers();
+    final data = await _api.call(
+      () => http.get(Uri.parse('${_api.config.baseUrl}/stories/$storyId/likers'), headers: headers),
+    );
+    final likers = data['likers'] as List? ?? [];
+    return likers
+        .map((e) => StoryLiker.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   // ── Hikaye silme ──────────────────────────────────────────────────────────
 
   Future<void> deleteStory(int storyId) async {

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logger import get_logger
 from app.database import get_db
 from app.models.user import User
-from app.schemas.story import MyStoriesResponse, StoryViewersResponse, UserStoryGroupResponse
+from app.schemas.story import MyStoriesResponse, StoryLikersResponse, StoryLikerOut, StoryViewersResponse, UserStoryGroupResponse
 from app.services.like_service import LikeService
 from app.services.story_service import StoryService
 from app.utils.auth import get_current_user
@@ -161,6 +161,24 @@ async def get_story_viewers(
     Yalnızca hikaye sahibi bu endpoint'i çağırabilir.
     """
     return await StoryService(db).get_story_viewers(story_id, current_user.id, limit=limit, offset=offset)
+
+
+@router.get("/{story_id}/likers", response_model=StoryLikersResponse)
+async def get_story_likers(
+    story_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Belirtilen hikayeyi beğenen kullanıcıların listesini döner.
+    Yalnızca hikaye sahibi bu endpoint'i çağırabilir.
+    """
+    rows = await LikeService(db).get_story_likers(story_id, current_user.id)
+    return StoryLikersResponse(
+        story_id=story_id,
+        likers=[StoryLikerOut(**r) for r in rows],
+        total=len(rows),
+    )
 
 
 @router.post("/cleanup", status_code=200)

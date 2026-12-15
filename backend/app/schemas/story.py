@@ -67,6 +67,26 @@ class StoryViewersResponse(BaseModel):
     total: int
 
 
+class StoryLikerOut(BaseModel):
+    """Bir hikayeyi beğenen kullanıcı özeti."""
+
+    user_id: int
+    username: str
+    full_name: str
+    profile_image_thumb_url: str | None = None
+    liked_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class StoryLikersResponse(BaseModel):
+    """Bir hikayeyi beğenen kullanıcıların listesi."""
+
+    story_id: int
+    likers: list[StoryLikerOut]
+    total: int
+
+
 class MyStoriesResponse(BaseModel):
     """Giriş yapan kullanıcının kendi aktif hikayelerinin listesi."""
 

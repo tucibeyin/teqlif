@@ -84,3 +84,16 @@ class StoryViewersViewModel extends AutoDisposeFamilyAsyncNotifier<List<StoryVie
 final storyViewersViewModelProvider = AutoDisposeAsyncNotifierProviderFamily<StoryViewersViewModel, List<StoryViewer>, int>(() {
   return StoryViewersViewModel();
 });
+
+// ── Likers Sheet ViewModel ────────────────────────────────────────────────────
+
+class StoryLikersViewModel extends AutoDisposeFamilyAsyncNotifier<List<StoryLiker>, int> {
+  @override
+  FutureOr<List<StoryLiker>> build(int arg) async {
+    return ref.read(storyServiceProvider).getStoryLikers(arg);
+  }
+}
+
+final storyLikersViewModelProvider = AutoDisposeAsyncNotifierProviderFamily<StoryLikersViewModel, List<StoryLiker>, int>(() {
+  return StoryLikersViewModel();
+});

@@ -546,6 +546,22 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
     _resumeStory();
   }
 
+  // ── Kim Beğendi? ─────────────────────────────────────────────────────────
+
+  Future<void> _showLikersSheet() async {
+    final item = _currentItem;
+    _pauseStory();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => _LikersSheet(storyId: item.id),
+    );
+
+    _resumeStory();
+  }
+
   // ── Hikaye Sil ────────────────────────────────────────────────────────────
 
   Future<void> _confirmDeleteStory() async {
@@ -1008,28 +1024,31 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
         mainAxisSize: MainAxisSize.min,
         children: [
           if (_isMine) ...[
-            // Hikaye sahibi: beğeni sayısını göster (etkileşimsiz), 0 ise hiç gösterme
+            // Hikaye sahibi: beğeni sayısını göster, 0 ise hiç gösterme
             if (_currentLikesCount > 0) ...[
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.favorite,
-                    color: Colors.red,
-                    size: 28,
-                    shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '$_currentLikesCount',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+              GestureDetector(
+                onTap: _showLikersSheet,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.favorite,
+                      color: Colors.red,
+                      size: 28,
+                      shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 3),
+                    Text(
+                      '$_currentLikesCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 10),
             ],
@@ -1400,6 +1419,163 @@ class _ViewersSheetState extends ConsumerState<_ViewersSheet> {
   }
 
   String _formatTime(BuildContext context, DateTime dt) {
+    final diff = DateTime.now().difference(dt.toLocal());
+    final loc = ref.read(localizationProvider);
+    if (diff.inMinutes < 1) return loc.t('timeJustNow');
+    if (diff.inHours < 1) return loc.tOr('timeAgoMinutes', '${diff.inMinutes}d önce').replaceAll('{count}', '${diff.inMinutes}');
+    if (diff.inDays < 1) return loc.tOr('timeAgoHours', '${diff.inHours}s önce').replaceAll('{count}', '${diff.inHours}');
+    return loc.tOr('timeAgoDays', '${diff.inDays}g önce').replaceAll('{count}', '${diff.inDays}');
+  }
+}
+
+// ── Kim Beğendi? bottom sheet ─────────────────────────────────────────────────
+
+class _LikersSheet extends ConsumerStatefulWidget {
+  final int storyId;
+  const _LikersSheet({required this.storyId});
+
+  @override
+  ConsumerState<_LikersSheet> createState() => _LikersSheetState();
+}
+
+class _LikersSheetState extends ConsumerState<_LikersSheet> {
+  @override
+  Widget build(BuildContext context) {
+    final loc = ref.watch(localizationProvider);
+    final bottomPad = MediaQuery.of(context).padding.bottom;
+    final asyncState = ref.watch(storyLikersViewModelProvider(widget.storyId));
+    final likers = asyncState.valueOrNull ?? [];
+    final isLoading = asyncState.isLoading;
+    final errorMsg = asyncState.hasError ? loc.t('storyLikersLoadFailed') : null;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.6,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 12),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.border(context),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                Icon(Icons.favorite, size: 18, color: Colors.red),
+                const SizedBox(width: 8),
+                Text(
+                  loc.t('storyWhoLiked'),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary(context),
+                  ),
+                ),
+                if (likers.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '(${likers.length})',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary(context),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: AppColors.divider(context)),
+          if (isLoading)
+            const Padding(
+              padding: EdgeInsets.all(40),
+              child: CircularProgressIndicator(),
+            )
+          else if (errorMsg != null)
+            Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(
+                errorMsg,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textSecondary(context)),
+              ),
+            )
+          else if (likers.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(
+                loc.t('storyNoLikersYet'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textSecondary(context)),
+              ),
+            )
+          else
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: EdgeInsets.only(bottom: bottomPad + 8),
+                itemCount: likers.length,
+                itemBuilder: (_, i) {
+                  final l = likers[i];
+                  final initial =
+                      l.username.isNotEmpty ? l.username[0].toUpperCase() : '?';
+                  final timeAgo = _formatLikeTime(context, l.likedAt);
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: kPrimaryLight.withValues(alpha: 0.25),
+                      child: Text(
+                        initial,
+                        style: const TextStyle(
+                          color: kPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      l.username,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary(context),
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: Text(
+                      l.fullName,
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 12,
+                      ),
+                    ),
+                    trailing: Text(
+                      timeAgo,
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 11,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _formatLikeTime(BuildContext context, DateTime dt) {
     final diff = DateTime.now().difference(dt.toLocal());
     final loc = ref.read(localizationProvider);
     if (diff.inMinutes < 1) return loc.t('timeJustNow');

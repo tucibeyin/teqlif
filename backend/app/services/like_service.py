@@ -359,6 +359,40 @@ class LikeService:
 
         return counts, liked_set
 
+    async def get_story_likers(
+        self,
+        story_id: int,
+        current_user_id: int,
+    ) -> list[dict]:
+        """
+        Hikayeyi beğenen kullanıcıları döner. Yalnızca hikaye sahibi erişebilir.
+        Sıralama: en son beğenen önce (created_at DESC).
+        """
+        from app.models.user import User
+
+        # Hikaye + sahip doğrulama
+        row = await self.db.scalar(
+            select(Story.user_id).where(Story.id == story_id)
+        )
+        if row is None:
+            raise NotFoundException(code="STORY_NOT_FOUND")
+        if row != current_user_id:
+            raise BadRequestException(code="FORBIDDEN")
+
+        result = await self.db.execute(
+            select(
+                StoryLike.created_at.label("liked_at"),
+                User.id.label("user_id"),
+                User.username,
+                User.full_name,
+                User.profile_image_thumb_url,
+            )
+            .join(User, User.id == StoryLike.user_id)
+            .where(StoryLike.story_id == story_id)
+            .order_by(StoryLike.created_at.desc())
+        )
+        return [row._asdict() for row in result]
+
     @staticmethod
     async def batch_stream_likes(
         db: AsyncSession,

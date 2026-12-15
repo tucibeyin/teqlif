@@ -158,6 +158,30 @@ class StoryViewer {
       );
 }
 
+class StoryLiker {
+  final int userId;
+  final String username;
+  final String fullName;
+  final String? profileImageThumbUrl;
+  final DateTime likedAt;
+
+  StoryLiker({
+    required this.userId,
+    required this.username,
+    required this.fullName,
+    this.profileImageThumbUrl,
+    required this.likedAt,
+  });
+
+  factory StoryLiker.fromJson(Map<String, dynamic> json) => StoryLiker(
+        userId: json['user_id'] as int,
+        username: json['username'] as String,
+        fullName: json['full_name'] as String,
+        profileImageThumbUrl: json['profile_image_thumb_url'] as String?,
+        likedAt: DateTime.parse(json['liked_at'] as String),
+      );
+}
+
 class UserStoryGroup {
   final StoryAuthor user;
 
