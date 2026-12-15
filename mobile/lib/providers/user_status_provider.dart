@@ -14,10 +14,12 @@ final userStatusRepositoryProvider = Provider<UserStatusRepository>((ref) {
 // ── Tek kullanıcı durumu (TeqAvatar bunu izler) ──────────────────────────────
 
 // autoDispose: avatar ekrandan çıkınca provider serbest bırakılır, bellek sızıntısı olmaz
-final userStatusProvider = StreamProvider.autoDispose.family<UserStatus, int>((ref, userId) {
+// async* ile repo'daki mevcut değer anında yield edilir — mount sonrası AsyncLoading kalmaz.
+final userStatusProvider = StreamProvider.autoDispose.family<UserStatus, int>((ref, userId) async* {
   final repo = ref.watch(userStatusRepositoryProvider);
-
-  return repo.onChange
+  final initial = repo.get(userId);
+  if (initial != null) yield initial;
+  yield* repo.onChange
       .where((id) => id == userId)
       .map((_) => repo.get(userId) ?? UserStatus(userId: userId));
 });
