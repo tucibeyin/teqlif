@@ -10,6 +10,7 @@ import '../models/direct_sale.dart';
 import '../providers/direct_sale_provider.dart';
 import '../services/direct_sale_service.dart';
 import '../services/localization_service.dart';
+import '../services/share_service.dart';
 import '../utils/error_helper.dart';
 import '../utils/number_formatter.dart';
 
@@ -31,6 +32,30 @@ class DirectSaleDetailScreen extends ConsumerWidget {
         foregroundColor: AppColors.textPrimary(context),
         elevation: 0,
         centerTitle: true,
+        actions: [
+          asyncSummary.maybeWhen(
+            data: (summary) => Builder(
+              builder: (btnCtx) => IconButton(
+                icon: const Icon(Icons.share_outlined),
+                tooltip: loc.t('btnShare'),
+                onPressed: () {
+                  final box = btnCtx.findRenderObject() as RenderBox?;
+                  final origin = box == null
+                      ? Rect.zero
+                      : box.localToGlobal(Offset.zero) & box.size;
+                  ShareService.show(
+                    btnCtx,
+                    url: 'https://www.teqlif.com/direct-sale/${summary.saleId}',
+                    text: loc.t('shareDirectSaleText', {'title': summary.itemName}),
+                    imageUrl: summary.imageUrl,
+                    origin: origin,
+                  );
+                },
+              ),
+            ),
+            orElse: () => const SizedBox.shrink(),
+          ),
+        ],
       ),
       body: asyncSummary.when(
         data: (summary) => _Body(summary: summary, loc: loc),

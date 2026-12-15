@@ -3,6 +3,7 @@ import json
 import logging
 import traceback
 import os
+from pathlib import Path
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException
@@ -10,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.templating import Jinja2Templates
 
 from app.config import settings
 from app.logging_config import setup_logging
@@ -73,6 +75,12 @@ from app.routers import catalog
 from prometheus_fastapi_instrumentator import Instrumentator
 
 logger = setup_logging()
+
+# Jinja2 şablonları — frontend/ klasöründen SSR OG tag sayfaları için
+_FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
+templates = Jinja2Templates(directory=str(_FRONTEND_DIR))
+
+_OG_DEFAULT_IMAGE = "https://teqlif.com/static/icons/icon-192.png"
 
 
 async def _i18n_refresh_loop() -> None:
@@ -342,13 +350,101 @@ async def apple_app_site_association():
                     "components": [
                         { "/": "/profil/*" },
                         { "/": "/ilan/*" },
-                        { "/": "/yayin/*" }
+                        { "/": "/yayin/*" },
+                        { "/": "/direct-sale/*" },
+                        { "/": "/invite*" },
                     ]
                 }
             ]
         }
     })
     return Response(content=content, media_type="application/json")
+
+
+# ── SSR OG Tag Sayfaları ─────────────────────────────────────────────────────
+# Nginx bu path'leri proxy_pass ile backend'e yönlendirir.
+# Sosyal medya botları JS çalıştırmaz; meta tag'leri statik HTML'de görmesi gerekir.
+
+@app.get("/ilan/{listing_id}", include_in_schema=False)
+async def serve_ilan(listing_id: int, request: Request):
+    from app.models.listing import Listing
+    async with AsyncSessionLocal() as db:
+        row = (await db.execute(
+            select(Listing.title, Listing.description, Listing.thumbnail_url, Listing.image_url)
+            .where(Listing.id == listing_id)
+        )).first()
+    og_title       = row.title if row else "teqlif"
+    og_description = (row.description[:150] if row and row.description else None) or "teqlif'te bu ilanı incele"
+    og_image       = (row.thumbnail_url or row.image_url if row else None) or _OG_DEFAULT_IMAGE
+    return templates.TemplateResponse("ilan.html", {
+        "request": request,
+        "og_title": og_title,
+        "og_description": og_description,
+        "og_image": og_image,
+        "og_url": f"https://teqlif.com/ilan/{listing_id}",
+    })
+
+
+@app.get("/profil/{username}", include_in_schema=False)
+async def serve_profil(username: str, request: Request):
+    from app.models.user import User
+    async with AsyncSessionLocal() as db:
+        row = (await db.execute(
+            select(User.full_name, User.username, User.bio, User.profile_image_url)
+            .where(User.username == username)
+        )).first()
+    og_title       = row.full_name if row else username
+    og_description = (row.bio if row and row.bio else None) or f"@{username} — teqlif'te incele"
+    og_image       = (row.profile_image_url if row else None) or _OG_DEFAULT_IMAGE
+    return templates.TemplateResponse("profil.html", {
+        "request": request,
+        "og_title": og_title,
+        "og_description": og_description,
+        "og_image": og_image,
+        "og_url": f"https://teqlif.com/profil/{username}",
+    })
+
+
+@app.get("/yayin/{stream_id}", include_in_schema=False)
+async def serve_yayin(stream_id: int, request: Request):
+    from app.models.stream import LiveStream
+    from app.models.user import User
+    async with AsyncSessionLocal() as db:
+        row = (await db.execute(
+            select(LiveStream.title, LiveStream.thumbnail_url, User.full_name)
+            .join(User, User.id == LiveStream.host_id)
+            .where(LiveStream.id == stream_id)
+        )).first()
+    og_title       = row.title if row else "Canlı Yayın — teqlif"
+    og_description = (f"{row.full_name} canlı yayında" if row else None) or "teqlif'te canlı yayınları izle"
+    og_image       = (row.thumbnail_url if row else None) or _OG_DEFAULT_IMAGE
+    return templates.TemplateResponse("yayin.html", {
+        "request": request,
+        "og_title": og_title,
+        "og_description": og_description,
+        "og_image": og_image,
+        "og_url": f"https://teqlif.com/yayin/{stream_id}",
+    })
+
+
+@app.get("/direct-sale/{sale_id}", include_in_schema=False)
+async def serve_direct_sale(sale_id: int, request: Request):
+    from app.models.direct_sale import DirectSale
+    async with AsyncSessionLocal() as db:
+        row = (await db.execute(
+            select(DirectSale.title, DirectSale.product_image_url)
+            .where(DirectSale.id == sale_id)
+        )).first()
+    og_title       = row.title if row else "Direkt Satış — teqlif"
+    og_description = "teqlif'te bu ürünü incele"
+    og_image       = (row.product_image_url if row else None) or _OG_DEFAULT_IMAGE
+    return templates.TemplateResponse("direct-sale.html", {
+        "request": request,
+        "og_title": og_title,
+        "og_description": og_description,
+        "og_image": og_image,
+        "og_url": f"https://teqlif.com/direct-sale/{sale_id}",
+    })
 
 
 _SITEMAP_CACHE_KEY = "cache:sitemap_xml"

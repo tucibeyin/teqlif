@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ og_title }} — teqlif</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description" content="{{ og_description }}">
+    <meta property="og:type" content="product">
+    <meta property="og:site_name" content="teqlif">
+    <meta property="og:locale" content="tr_TR">
+    <meta property="og:title" content="{{ og_title }}">
+    <meta property="og:description" content="{{ og_description }}">
+    <meta property="og:image" content="{{ og_image }}">
+    <meta property="og:url" content="{{ og_url }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ og_title }}">
+    <meta name="twitter:description" content="{{ og_description }}">
+    <meta name="twitter:image" content="{{ og_image }}">
+    <link rel="icon" type="image/x-icon" href="/static/icons/favicon.ico">
+    <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+    <link rel="manifest" href="/static/icons/manifest.json">
+    <meta name="theme-color" content="#06b6d4">
+    <link rel="stylesheet" href="/static/css/main.css?v=1">
+
+    <script src="/static/js/storage.js?v=1"></script>
+    <script src="https://browser.sentry-cdn.com/8.0.0/bundle.tracing.min.js" crossorigin="anonymous"></script>
+    <script src="/static/js/sentry-init.js"></script>
+    <script src="/static/js/app-redirect.js"></script>
+
+    <style>
+        body {
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ds-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1.5rem;
+            gap: 1.5rem;
+            text-align: center;
+        }
+
+        .ds-icon {
+            font-size: 3.5rem;
+            line-height: 1;
+        }
+
+        .ds-title {
+            font-size: 1.3rem;
+            font-weight: 800;
+            color: #f1f5f9;
+            max-width: 320px;
+        }
+
+        .ds-desc {
+            font-size: 0.9rem;
+            color: #64748b;
+            max-width: 300px;
+            line-height: 1.6;
+        }
+
+        .ds-btn {
+            display: inline-block;
+            background: #06b6d4;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.95rem;
+            padding: 0.75rem 2rem;
+            border-radius: 12px;
+            text-decoration: none;
+            border: none;
+            cursor: pointer;
+        }
+
+        .ds-btn:hover {
+            background: #0891b2;
+        }
+    </style>
+</head>
+
+<body>
+    <nav>
+        <a href="/" class="logo">teqlif</a>
+        <div class="nav-links">
+            <a href="/">← Ana Sayfa</a>
+        </div>
+    </nav>
+
+    <div class="ds-container">
+        <div class="ds-icon">🛍</div>
+        <div class="ds-title" id="dsTitle">Direkt Satış</div>
+        <div class="ds-desc">Bu içeriği görüntülemek için teqlif uygulamasını açın.</div>
+        <button class="ds-btn" id="dsOpenBtn">Uygulamada Aç</button>
+    </div>
+
+    <script>
+        (function () {
+            var segs = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/');
+            var saleId = segs.length >= 2 ? segs[1] : null;
+            if (saleId && typeof teqlifAppRedirect === 'function') {
+                teqlifAppRedirect('direct-sale/' + saleId);
+            }
+            var openBtn = document.getElementById('dsOpenBtn');
+            if (openBtn) {
+                openBtn.addEventListener('click', function () {
+                    if (saleId && typeof teqlifAppRedirect === 'function') {
+                        teqlifAppRedirect('direct-sale/' + saleId);
+                    }
+                });
+            }
+        })();
+    </script>
+</body>
+
+</html>

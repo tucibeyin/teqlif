@@ -4,10 +4,11 @@
       {
         "appIDs": ["4SUTR2VZVG.teqlif"],
         "components": [
-          { "/": "/invite*" },
-          { "/": "/ilan/*" },
           { "/": "/profil/*" },
-          { "/": "/yayin/*" }
+          { "/": "/ilan/*" },
+          { "/": "/yayin/*" },
+          { "/": "/direct-sale/*" },
+          { "/": "/invite*" }
         ]
       }
     ]
