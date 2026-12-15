@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -150,24 +151,31 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
       _streamsSub?.cancel();
       _streamsTimer?.cancel();
     });
-    
+
+    debugPrint('[SearchVM] build() start');
     final token = await StorageService.getToken();
+    debugPrint('[SearchVM] build() getToken done | loggedIn=${token != null}');
     final loggedIn = token != null;
     if (loggedIn) {
       // getUserInfo() iOS Keychain'de askıda kalabilir; build() bloke etmemeli.
       StorageService.getUserInfo().then((userInfo) {
         _myUsername = userInfo?['username'] as String?;
-      }).catchError((_) {});
+        debugPrint('[SearchVM] getUserInfo done | username=$_myUsername');
+      }).catchError((e) => debugPrint('[SearchVM] getUserInfo error: $e'));
     }
 
+    debugPrint('[SearchVM] build() scheduling _loadExplore microtask');
     Future.microtask(() => _loadExplore());
 
+    debugPrint('[SearchVM] build() awaiting history');
     final history = await SearchHistoryService.getHistory();
+    debugPrint('[SearchVM] build() history done | count=${history.length}');
     return SearchState(isLoggedIn: loggedIn, exploreLoading: true, searchHistory: history);
   }
 
   // --- Explore Load Methods ---
   Future<void> _loadExplore({bool bypassCache = false}) async {
+    debugPrint('[SearchVM] _loadExplore start | bypassCache=$bypassCache');
     state = AsyncValue.data(state.value?.copyWith(
       exploreLoading: true,
       exploreNetworkError: false,
@@ -177,6 +185,7 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
 
     final token = await StorageService.getToken();
     final loggedIn = token != null;
+    debugPrint('[SearchVM] _loadExplore loggedIn=$loggedIn');
     state = AsyncValue.data(state.value!.copyWith(isLoggedIn: loggedIn));
 
     bool firstDataArrived = false;
@@ -340,6 +349,7 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
     final cacheKey = loggedIn ? 'explore_for_you' : 'explore_listings';
     final ttl = const Duration(minutes: 10);
 
+    debugPrint('[SearchVM] _loadExploreForYou → GET $url');
     ref.read(apiServiceProvider).get<List<dynamic>>(
       url: url,
       cacheKey: cacheKey,
@@ -347,6 +357,7 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
       bypassCache: bypassCache,
       fromJson: (raw) => raw as List,
     ).listen((data) {
+      debugPrint('[SearchVM] _loadExploreForYou onData | count=${data.length}');
       final current = state.value;
       if (current == null) return;
 
