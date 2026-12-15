@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import '../../services/image_cache_manager.dart';
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter/material.dart";
 import "../../services/localization_service.dart";
+import '../../services/image_cache_manager.dart';
 import 'package:teqlif/core/network/api_client.dart';
 
 import '../../config/theme.dart';
@@ -22,7 +21,7 @@ import 'viewmodels/live_list_view_model.dart';
 import 'swipe_live_screen.dart';
 import '../public_profile_screen.dart';
 import '../../core/user_tier.dart';
-import '../../ui_library/components/badges/tier_crown_badge.dart';
+import '../../ui_library/components/avatars/teq_avatar.dart';
 
 class LiveListScreen extends ConsumerStatefulWidget {
   const LiveListScreen({super.key});
@@ -589,15 +588,11 @@ class _StreamerAvatarCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final loc = ref.watch(localizationProvider);
     final rawUrl = (streamer['profile_image_url'] as String?) ?? '';
-    final imageUrl = rawUrl.isNotEmpty ? ref.read(apiClientProvider).imgUrl(rawUrl) : null;
+    final imageUrl =
+        rawUrl.isNotEmpty ? ref.read(apiClientProvider).imgUrl(rawUrl) : null;
     final isVerified = streamer['is_verified'] == true;
-    final streamerUserType = streamer['user_type'] as String? ?? UserTier.standard;
-    final isPremium = UserTier.hasSubscription(streamerUserType);
-    final isLive = streamer['is_live'] == true;
     final username = streamer['username'] as String? ?? '';
-    final initial = username.isNotEmpty ? username[0].toUpperCase() : '?';
 
     return GestureDetector(
       onTap: onTap,
@@ -608,152 +603,48 @@ class _StreamerAvatarCard extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Stack(
-                clipBehavior: Clip.none,
+              TeqAvatar(
+                size: 62,
+                imageUrl: imageUrl,
+                username: username,
+                userType:
+                    streamer['user_type'] as String? ?? UserTier.standard,
+                isLive: streamer['is_live'] as bool? ?? false,
+                hasStory: streamer['has_story'] as bool? ?? false,
+                activeStreamId: streamer['active_stream_id'] as int?,
+                userId: streamer['id'] as int?,
+              ),
+              const SizedBox(height: 5),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Gradient ring + white border + avatar (Story stilinde)
-                  Container(
-                    width: 62,
-                    height: 62,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [kPrimary, kPrimaryLight, Color(0xFF7C3AED)],
-                        begin: AlignmentDirectional.topStart,
-                        end: AlignmentDirectional.bottomEnd,
-                      ),
-                    ),
-                    padding: const EdgeInsets.all(2.5),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.surface(context),
-                      ),
-                      padding: const EdgeInsets.all(1.5),
-                      child: ClipOval(
-                        child: imageUrl != null && imageUrl.isNotEmpty
-                            ? CachedNetworkImage(
-                                imageUrl: imageUrl,
-                                cacheKey: TeqlifCacheManager.avatarCacheKey(username, imageUrl),
-                                cacheManager: TeqlifCacheManager(),
-                                memCacheWidth: 400,
-                                fit: BoxFit.cover,
-                                alignment: Alignment.center,
-                                width: double.infinity,
-                                height: double.infinity,
-                                placeholder: (_, _) => _AvatarInitial(
-                                  initial: initial,
-                                  context: context,
-                                ),
-                                errorWidget: (_, _, _) => _AvatarInitial(
-                                  initial: initial,
-                                  context: context,
-                                ),
-                              )
-                            : _AvatarInitial(
-                                initial: initial,
-                                context: context,
-                              ),
+                  Flexible(
+                    child: Text(
+                      '@$username',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textPrimary(context),
                       ),
                     ),
                   ),
-                  // Tier tacı
-                  if (isPremium)
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: TierCrownBadge(userType: streamerUserType),
-                    )
-                  // Verified badge
-                  else if (isVerified)
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFF2563EB),
-                          border: Border.all(
-                            color: AppColors.surface(context),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.check,
-                          size: 11,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  // CANLI badge (üst kısım)
-                  if (isLive)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.red,
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: AppColors.surface(context),
-                            width: 1,
-                          ),
-                        ),
-                        child: Text(
-                          loc.t("liveBadgeLabel"),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 7,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
+                  if (isVerified)
+                    const Padding(
+                      padding: EdgeInsetsDirectional.only(start: 3),
+                      child: Icon(
+                        Icons.verified,
+                        size: 12,
+                        color: Color(0xFF2563EB),
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 5),
-              Text(
-                '@$username',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary(context),
-                ),
-              ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AvatarInitial extends ConsumerWidget {
-  final String initial;
-  final BuildContext context;
-  const _AvatarInitial({required this.initial, required this.context});
-
-  @override
-  Widget build(BuildContext _, WidgetRef ref) {
-    return Container(
-      color: AppColors.primaryBg(context),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: const TextStyle(
-          color: kPrimary,
-          fontWeight: FontWeight.w700,
-          fontSize: 20,
         ),
       ),
     );
