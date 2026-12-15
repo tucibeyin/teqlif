@@ -235,7 +235,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       ),
       error: (e, _) => Scaffold(
         appBar: AppBar(title: Text('@${widget.username}')),
-        body: const Center(child: Text('Error loading profile')),
+        body: Center(child: Text(loc.t('pubProfileLoadError'))),
       ),
     );
   }

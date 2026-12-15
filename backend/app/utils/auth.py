@@ -218,11 +218,16 @@ async def get_current_user(
 
 
 async def get_current_user_optional(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     cookie_token: str | None = Cookie(default=None, alias=ACCESS_COOKIE),
     db: AsyncSession = Depends(get_db),
 ) -> CurrentUserDTO | None:
-    """Token varsa kullanıcıyı döndürür, yoksa None (misafir erişimi için)."""
+    """Token varsa kullanıcıyı döndürür, yoksa None (misafir erişimi için).
+
+    request.state.user'ı da setler — error handler'ların optional-auth
+    endpoint'lerinde de doğru kullanıcı label'ını loglayabilmesi için.
+    """
     raw_token = (credentials.credentials if credentials else None) or cookie_token
     if not raw_token:
         return None
@@ -236,4 +241,6 @@ async def get_current_user_optional(
         return None
     if _decode_token_version(raw_token) != current_user.token_version:
         return None
+
+    request.state.user = current_user
     return current_user
