@@ -10,7 +10,7 @@ from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.user import User
 from app.services.like_service import LikeService
-from app.use_cases.listings.queries.listing_utils import _fetch_seller_meta, _fetch_unique_reach, _row_dict
+from app.use_cases.listings.queries.listing_utils import _fetch_seller_meta, _fetch_unique_reach, _row_dict, fetch_live_story_status
 
 logger = get_logger(__name__)
 
@@ -61,6 +61,7 @@ class GetListingQuery:
         cid = camp_result.scalar_one_or_none()
 
         badge_map, _trending_cats, trending_lids, trust_map, influence_map = await _fetch_seller_meta([seller.id])
+        live_story = await fetch_live_story_status(self.uow.session, [seller.id])
         impression_map: dict[int, int] = {}
         await _fetch_unique_reach(self.uow.session, impression_map, [listing.id])
 
@@ -85,4 +86,8 @@ class GetListingQuery:
             seller_influence_rank=influence_map.get(seller.id),
         )
         result["sale_id"] = sale_id
+        ls = live_story.get(seller.id, {})
+        result["user"]["is_live"] = ls.get("is_live", False)
+        result["user"]["has_story"] = ls.get("has_story", False)
+        result["user"]["active_stream_id"] = ls.get("active_stream_id")
         return result

@@ -262,6 +262,13 @@ async def get_suggested_sellers(
 
         rows_out = sorted(rows_out, key=_rank, reverse=True)[:limit]
 
+    if rows_out:
+        from app.use_cases.listings.queries.listing_utils import fetch_live_story_status
+        seller_ids = [row[0] for row in rows_out]
+        live_story = await fetch_live_story_status(db, seller_ids)
+    else:
+        live_story = {}
+
     return [
         {
             "id": row[0],
@@ -273,6 +280,9 @@ async def get_suggested_sellers(
             "user_type": row[6],
             "listing_count": row[7],
             "follower_count": row[9],
+            "is_live": live_story.get(row[0], {}).get("is_live", False),
+            "has_story": live_story.get(row[0], {}).get("has_story", False),
+            "active_stream_id": live_story.get(row[0], {}).get("active_stream_id"),
         }
         for row in rows_out
     ]

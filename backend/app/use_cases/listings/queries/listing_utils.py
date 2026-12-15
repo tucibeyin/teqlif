@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -195,4 +196,51 @@ def _row_dict(
             "trust_score": seller_trust_score,
             "influence_rank": seller_influence_rank,
         },
+    }
+
+
+async def fetch_live_story_status(
+    db: AsyncSession,
+    user_ids: list[int],
+) -> dict[int, dict]:
+    """Verilen kullanıcı ID'leri için is_live, has_story, active_stream_id bilgisini tek sorguda döner.
+
+    Döner: {uid: {"is_live": bool, "has_story": bool, "active_stream_id": int | None}}
+    """
+    if not user_ids:
+        return {}
+
+    from app.models.story import Story
+    from app.models.stream import LiveStream
+
+    now = datetime.now(timezone.utc)
+
+    live_rows = (
+        await db.execute(
+            select(LiveStream.host_id, LiveStream.id)
+            .where(LiveStream.host_id.in_(user_ids), LiveStream.is_live)
+        )
+    ).all()
+    live_map: dict[int, int] = {r[0]: r[1] for r in live_rows}
+
+    story_rows = (
+        await db.execute(
+            select(Story.user_id)
+            .where(
+                Story.user_id.in_(user_ids),
+                Story.expires_at > now,
+                Story.status == "ready",
+            )
+            .distinct()
+        )
+    ).scalars().all()
+    story_set: set[int] = set(story_rows)
+
+    return {
+        uid: {
+            "is_live": uid in live_map,
+            "has_story": uid in story_set,
+            "active_stream_id": live_map.get(uid),
+        }
+        for uid in user_ids
     }

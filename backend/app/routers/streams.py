@@ -826,6 +826,13 @@ async def get_suggested_streamers(
             )
             rows = db_result.fetchall()
 
+        from app.use_cases.listings.queries.listing_utils import fetch_live_story_status
+        from app.database import AsyncSessionLocal
+
+        streamer_ids = [row[0] for row in rows]
+        async with AsyncSessionLocal() as _db:
+            live_story = await fetch_live_story_status(_db, streamer_ids)
+
         return [
             {
                 "id": row[0],
@@ -838,6 +845,8 @@ async def get_suggested_streamers(
                 "avg_viewers": round(float(row[7]), 1),
                 "follower_count": int(row[8]),
                 "is_live": bool(row[9]),
+                "has_story": live_story.get(row[0], {}).get("has_story", False),
+                "active_stream_id": live_story.get(row[0], {}).get("active_stream_id"),
             }
             for row in rows
         ]

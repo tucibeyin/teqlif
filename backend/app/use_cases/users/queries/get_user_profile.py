@@ -8,7 +8,7 @@ from app.models.enums import ListingStatus
 from app.models.listing import Listing
 from app.models.message_thread import MessageThread
 from app.models.user import User
-from app.use_cases.listings.queries.listing_utils import _fetch_seller_meta
+from app.use_cases.listings.queries.listing_utils import _fetch_seller_meta, fetch_live_story_status
 from app.use_cases.messages.queries.get_thread_status_query import _compute_can_call
 
 
@@ -22,6 +22,9 @@ class GetUserProfileQuery:
             raise NotFoundException(code="USER_NOT_FOUND")
 
         badge_map, _, _, trust_map, influence_map = await _fetch_seller_meta([target.id])
+
+        live_story = await fetch_live_story_status(self.uow.session, [target.id])
+        ls = live_story.get(target.id, {})
 
         profile_data = {
             "id": target.id,
@@ -47,6 +50,9 @@ class GetUserProfileQuery:
             "can_call": False,
             "is_blocked": False,
             "active_listings_count": 0,
+            "is_live": ls.get("is_live", False),
+            "has_story": ls.get("has_story", False),
+            "active_stream_id": ls.get("active_stream_id"),
             "instagram_url": target.instagram_url,
             "kick_url": target.kick_url,
             "twitch_url": target.twitch_url,

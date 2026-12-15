@@ -44,6 +44,7 @@ import '../ui_library/components/overlays/credit_gate_sheet.dart';
 import '../ui_library/components/inputs/teq_text_field.dart';
 import '../ui_library/components/buttons/teq_button.dart';
 import '../ui_library/components/buttons/teq_async_button.dart';
+import '../ui_library/components/avatars/teq_avatar.dart';
 import '../ui_library/components/badges/tier_crown_badge.dart';
 import '../models/credit_gate_data.dart';
 import '../core/event_bus.dart';
@@ -1442,44 +1443,20 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Builder(builder: (ctx) {
-                            final rawImg = user['profile_image_thumb_url'] as String?
-                                ?? user['profile_image_url'] as String?;
-                            final photoUrl = rawImg != null ? ref.read(apiClientProvider).imgUrl(rawImg) : null;
-                            return CircleAvatar(
-                              radius: 24,
-                              backgroundColor: AppColors.primaryBg(context),
-                              backgroundImage: photoUrl != null ? CachedNetworkImageProvider(photoUrl) : null,
-                              child: photoUrl == null
-                                  ? Text(
-                                      ((user['full_name'] as String?) ??
-                                              (user['username'] as String?) ??
-                                              '?')
-                                          .substring(0, 1)
-                                          .toUpperCase(),
-                                      style: const TextStyle(
-                                        color: kPrimary,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 18,
-                                      ),
-                                    )
-                                  : null,
-                            );
-                          }),
-                          Positioned(
-                            bottom: 0,
-                            right: 0,
-                            child: TierCrownBadge(
-                              userType: user['user_type'] as String? ?? UserTier.standard,
-                              iconSize: 10,
-                              borderWidth: 2,
-                            ),
-                          ),
-                        ],
-                      ),
+                      Builder(builder: (ctx) {
+                        final rawImg = user['profile_image_thumb_url'] as String?
+                            ?? user['profile_image_url'] as String?;
+                        final photoUrl = rawImg != null ? ref.read(apiClientProvider).imgUrl(rawImg) : null;
+                        return TeqAvatar(
+                          size: 48,
+                          imageUrl: photoUrl,
+                          username: user['username'] as String? ?? '?',
+                          userType: user['user_type'] as String? ?? UserTier.standard,
+                          isLive: user['is_live'] as bool? ?? false,
+                          hasStory: user['has_story'] as bool? ?? false,
+                          activeStreamId: user['active_stream_id'] as int?,
+                        );
+                      }),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

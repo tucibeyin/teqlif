@@ -46,14 +46,23 @@ class SearchAllQuery:
         if current_user_id:
             user_q = block_filters(user_q, User.id, current_user_id)
         users_result = await self.uow.session.execute(user_q)
+        user_rows = users_result.scalars().all()
+
+        from app.use_cases.listings.queries.listing_utils import fetch_live_story_status
+        live_story = await fetch_live_story_status(self.uow.session, [u.id for u in user_rows]) if user_rows else {}
+
         users = [
             {
                 "id": u.id,
                 "username": u.username,
                 "full_name": u.full_name,
                 "profile_image_url": u.profile_image_url,
+                "user_type": u.user_type,
+                "is_live": live_story.get(u.id, {}).get("is_live", False),
+                "has_story": live_story.get(u.id, {}).get("has_story", False),
+                "active_stream_id": live_story.get(u.id, {}).get("active_stream_id"),
             }
-            for u in users_result.scalars().all()
+            for u in user_rows
         ]
 
         # ── Canlı yayınlar (block filter KALDIR — pasif izleme serbest) ───────

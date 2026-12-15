@@ -19,6 +19,9 @@ class SellerMiniOut(BaseSchema):
     badge: str | None = None
     trust_score: float | None = None
     influence_rank: int | None = None
+    is_live: bool = False
+    has_story: bool = False
+    active_stream_id: int | None = None
 
 
 class ListingOut(BaseSchema):
