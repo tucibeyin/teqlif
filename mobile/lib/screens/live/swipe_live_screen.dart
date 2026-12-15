@@ -2262,7 +2262,7 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
             cacheKey: 'listing_${listing['id'] as int}_photo_0',
             cacheManager: TeqlifCacheManager(),
             memCacheWidth: 400,
-            fit: BoxFit.cover,
+            fit: BoxFit.contain,
             placeholder: (_, _) => const ColoredBox(color: Colors.black),
             errorWidget: (_, _, _) => const ColoredBox(color: Colors.black),
           )
@@ -2272,7 +2272,8 @@ class _ListingVideoPageState extends ConsumerState<_ListingVideoPage> {
         // Video — hazır olduğunda thumbnail'in üstüne anında biner
         if (_initialized && _ctrl != null)
           FittedBox(
-            fit: BoxFit.cover,
+            fit: BoxFit.contain,
+            clipBehavior: Clip.antiAlias,
             child: SizedBox(
               width: _ctrl!.value.size.width,
               height: _ctrl!.value.size.height,
