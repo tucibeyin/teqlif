@@ -31,17 +31,25 @@ _NEW_KEYS: dict[str, dict[str, str]] = {
 
 
 def upgrade() -> None:
+    conn = op.get_bind()
+    rows = []
     for key, translations in _NEW_KEYS.items():
-        for lang, value in translations.items():
-            op.execute(
-                f"""
-                INSERT INTO translations (key, language, value)
-                VALUES ('{key}', '{lang}', '{value}')
-                ON CONFLICT (key, language) DO UPDATE SET value = EXCLUDED.value
-                """
-            )
+        for lang in _LANGS:
+            value = translations.get(lang, translations["tr"])
+            rows.append({"key": key, "lang": lang, "value": value})
+    conn.execute(
+        __import__("sqlalchemy").text(
+            "INSERT INTO translations (key, lang, value) VALUES (:key, :lang, :value) "
+            "ON CONFLICT (key, lang) DO UPDATE SET value = EXCLUDED.value"
+        ),
+        rows,
+    )
 
 
 def downgrade() -> None:
+    conn = op.get_bind()
     for key in _NEW_KEYS:
-        op.execute(f"DELETE FROM translations WHERE key = '{key}'")
+        conn.execute(
+            __import__("sqlalchemy").text("DELETE FROM translations WHERE key = :key"),
+            {"key": key},
+        )
