@@ -166,11 +166,13 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
         ringContent,
         if (_showLivePill(isLive))
           Positioned(
-            bottom: -(widget.size * 0.14),
+            bottom: 0,
             child: _LivePill(avatarSize: widget.size),
           ),
         Positioned(
-          bottom: 0,
+          // isLive → pill extra alanı (size*0.26) eklendiğinde badge ring alt kenarına hizalanır;
+          // isLive=false → stack height = size, bottom:0 zaten ring alt kenarı.
+          bottom: isLive ? widget.size * 0.14 : 0,
           right: 0,
           child: TierCrownBadge(
             userType: widget.userType,
@@ -188,7 +190,9 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
 
     return SizedBox(
       width: widget.size,
-      height: widget.size + (_showLivePill(isLive) ? widget.size * 0.14 : 0),
+      // 0.26 extra: pill (~size*0.26 yüksek) tam olarak SizedBox içinde kalır,
+      // username spacer pill'in dışına başlar → üstbinme yok.
+      height: widget.size + (_showLivePill(isLive) ? widget.size * 0.26 : 0),
       child: result,
     );
   }
