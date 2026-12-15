@@ -183,6 +183,18 @@ class StorageService {
     bool? phoneVerified,
     bool? isPrivate,
   }) async {
+    _cachedUserInfo = {
+      'id': id,
+      'email': email,
+      'username': username,
+      'full_name': fullName,
+      'user_type': userType,
+      'plan_type': planType,
+      'onboarding_completed': onboardingCompleted ?? false,
+      'is_verified': isVerified ?? false,
+      'phone_verified': phoneVerified ?? false,
+      'is_private': isPrivate ?? false,
+    };
     final futures = <Future<void>>[
       _secureStorage.write(key: _userIdKey, value: id.toString()),
       _secureStorage.write(key: _userEmailKey, value: email),
@@ -209,7 +221,9 @@ class StorageService {
   }
 
   static Future<Map<String, dynamic>?> getUserInfo() async {
-    final id = await _secureStorage.read(key: _userIdKey);
+    if (_cachedUserInfo != null) return _cachedUserInfo;
+    final id = await _secureStorage.read(key: _userIdKey).timeout(
+      const Duration(seconds: 3), onTimeout: () => null);
     if (id == null) return null;
     final email = await _secureStorage.read(key: _userEmailKey);
     final username = await _secureStorage.read(key: _userNameKey);
@@ -220,7 +234,7 @@ class StorageService {
     final isVerified = await _secureStorage.read(key: _userIsVerifiedKey);
     final phoneVerified = await _secureStorage.read(key: _userPhoneVerifiedKey);
     final isPrivate = await _secureStorage.read(key: _userPrivateKey);
-    return {
+    _cachedUserInfo = {
       'id': int.tryParse(id) ?? 0,
       'email': email ?? '',
       'username': username ?? '',
@@ -232,11 +246,15 @@ class StorageService {
       'phone_verified': phoneVerified == 'true',
       'is_private': isPrivate == 'true',
     };
+    return _cachedUserInfo;
   }
 
   // ── Avatar URL — in-memory cache (disk'e de yazılır, startup'ta restore edilir) ──
   static const _avatarUrlKey = 'teqlif_avatar_url';
   static String? _cachedAvatarUrl;
+
+  // ── User info in-memory cache ─────────────────────────────────────────────
+  static Map<String, dynamic>? _cachedUserInfo;
 
   /// Startup'ta bir kez çağrılır; SharedPreferences'tan URL'yi memory'e yükler.
   static Future<void> restoreAvatarUrl() async {
@@ -275,6 +293,7 @@ class StorageService {
     _cachedRefreshToken = null;
     _cachedUserId = null;
     _cachedAvatarUrl = null;        // CACHE-03: stale avatar sıfırla
+    _cachedUserInfo = null;
     await Future.wait([
       _deleteAllSecure(),
       SharedPreferences.getInstance().then((p) => p.clear()),

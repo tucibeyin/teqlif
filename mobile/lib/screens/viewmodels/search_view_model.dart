@@ -154,8 +154,10 @@ class SearchViewModel extends AutoDisposeAsyncNotifier<SearchState> {
     final token = await StorageService.getToken();
     final loggedIn = token != null;
     if (loggedIn) {
-      final userInfo = await StorageService.getUserInfo();
-      _myUsername = userInfo?['username'] as String?;
+      // getUserInfo() iOS Keychain'de askıda kalabilir; build() bloke etmemeli.
+      StorageService.getUserInfo().then((userInfo) {
+        _myUsername = userInfo?['username'] as String?;
+      }).catchError((_) {});
     }
 
     Future.microtask(() => _loadExplore());
