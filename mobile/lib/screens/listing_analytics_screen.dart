@@ -773,7 +773,7 @@ class _FeedStatsCard extends ConsumerWidget {
                     const SizedBox(width: 8),
                     _StatChip(label: loc.tOr('feedStatClick', 'Tıklama'), value: clk.toString()),
                     const SizedBox(width: 8),
-                    _StatChip(label: 'CTR', value: '${ctr.toStringAsFixed(1)}%'),
+                    _StatChip(label: loc.tOr('feedStatCtr', 'Tıklama Oranı'), value: '${ctr.toStringAsFixed(1)}%'),
                     const SizedBox(width: 8),
                     _StatChip(label: loc.tOr('feedStatSkip', 'Geçildi'), value: skp.toString()),
                   ],
