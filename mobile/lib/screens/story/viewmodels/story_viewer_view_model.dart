@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/app_event_bus.dart';
 import '../../../services/storage_service.dart';
 import '../../../services/story_service.dart';
 import '../../../services/stream_service.dart';
@@ -32,13 +33,14 @@ class StoryViewerViewModel extends AsyncNotifier<StoryViewerState> {
     );
   }
 
-  Future<Map<String, dynamic>?> toggleLike(int storyId) async {
-    try {
-      final result = await ref.read(storyServiceProvider).toggleLike(storyId);
-      return result;
-    } catch (e) {
-      return null;
-    }
+  Future<Map<String, dynamic>> toggleLike(int storyId) async {
+    final result = await ref.read(storyServiceProvider).toggleLike(storyId);
+    ref.read(appEventBusProvider).emit(StoryLikeUpdatedEvent(
+      storyId: storyId,
+      isLiked: result['is_liked'] as bool,
+      likesCount: result['likes_count'] as int,
+    ));
+    return result;
   }
 
   Future<bool> deleteStory(int storyId) async {

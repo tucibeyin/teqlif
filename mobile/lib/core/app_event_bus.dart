@@ -70,6 +70,18 @@ class DmWsEvent extends AppEvent {
   const DmWsEvent(this.type, this.raw);
 }
 
+/// Hikaye beğenisi toggle edildi — story viewer ve story tray in-memory state'ini senkronize eder.
+class StoryLikeUpdatedEvent extends AppEvent {
+  final int storyId;
+  final bool isLiked;
+  final int likesCount;
+  const StoryLikeUpdatedEvent({
+    required this.storyId,
+    required this.isLiked,
+    required this.likesCount,
+  });
+}
+
 // ── AppEventBus ───────────────────────────────────────────────────────────────
 
 /// DM WS + bildirim WS'yi tek tip, güçlü tip olay akışında birleştirir.

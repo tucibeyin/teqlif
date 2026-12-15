@@ -95,6 +95,25 @@ class StoryGroupsNotifier
     });
     ref.onDispose(() => storyEventSub?.cancel());
 
+    // Hikaye beğenisi toggle edilince in-memory state'i hemen güncelle (tray yenileme gerekmez)
+    StreamSubscription<StoryLikeUpdatedEvent>? likeEventSub;
+    likeEventSub = ref.read(appEventBusProvider).on<StoryLikeUpdatedEvent>().listen((event) {
+      if (_disposed) return;
+      final current = state.valueOrNull;
+      if (current == null) return;
+      var changed = false;
+      final updated = current.map((group) {
+        final idx = group.items.indexWhere((item) => item.id == event.storyId);
+        if (idx == -1) return group;
+        changed = true;
+        final newItems = [...group.items];
+        newItems[idx] = newItems[idx].copyWith(isLiked: event.isLiked, likesCount: event.likesCount);
+        return group.copyWith(items: newItems);
+      }).toList();
+      if (changed && !_disposed) state = AsyncData(updated);
+    });
+    ref.onDispose(() => likeEventSub?.cancel());
+
     List<UserStoryGroup>? last;
     try {
       await for (final groups in ref.read(apiServiceProvider).get<List<UserStoryGroup>>(

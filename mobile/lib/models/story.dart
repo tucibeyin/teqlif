@@ -107,6 +107,19 @@ class StoryItem {
         viewsCount: json['views_count'] as int? ?? 0,
       );
 
+  StoryItem copyWith({bool? isLiked, int? likesCount}) => StoryItem(
+        id: id,
+        storyType: storyType,
+        videoUrl: videoUrl,
+        thumbnailUrl: thumbnailUrl,
+        expiresAt: expiresAt,
+        createdAt: createdAt,
+        streamId: streamId,
+        likesCount: likesCount ?? this.likesCount,
+        isLiked: isLiked ?? this.isLiked,
+        viewsCount: viewsCount,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'story_type': storyType,
@@ -165,6 +178,12 @@ class UserStoryGroup {
             .toList(),
         latestActivityAt:
             DateTime.parse(json['latest_activity_at'] as String),
+      );
+
+  UserStoryGroup copyWith({List<StoryItem>? items}) => UserStoryGroup(
+        user: user,
+        items: items ?? this.items,
+        latestActivityAt: latestActivityAt,
       );
 
   Map<String, dynamic> toJson() => {

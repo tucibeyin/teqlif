@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import 'package:teqlif/core/network/api_client.dart';
 import '../../config/app_colors.dart';
+import '../../core/app_event_bus.dart';
 import '../../core/app_exception.dart';
 import '../../ui_library/components/overlays/teq_toast.dart';
 import '../../config/theme.dart';
@@ -179,6 +180,9 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
   int _currentViewsCount = 0;
   bool _heartVisible = false;
   AnimationController? _heartAnimCtrl;
+  // Başarılı toggle'ların lokal override haritası: stale item.isLiked'ın önüne geçer.
+  final Map<int, (bool isLiked, int likesCount)> _likeOverrides = {};
+  StreamSubscription<StoryLikeUpdatedEvent>? _likeEventSub;
 
   // ── Çift tıklama position takibi ─────────────────────────────────────────
   Offset? _lastTapPosition;
@@ -194,6 +198,15 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
   @override
   void initState() {
     super.initState();
+    _likeEventSub = ref.read(appEventBusProvider).on<StoryLikeUpdatedEvent>().listen((event) {
+      _likeOverrides[event.storyId] = (event.isLiked, event.likesCount);
+      if (mounted && event.storyId == _currentItem.id) {
+        setState(() {
+          _currentIsLiked = event.isLiked;
+          _currentLikesCount = event.likesCount;
+        });
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadItem(0);
     });
@@ -202,6 +215,7 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
 
   @override
   void dispose() {
+    _likeEventSub?.cancel();
     _releaseAll();
     super.dispose();
   }
@@ -260,8 +274,9 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
       _videoLoading = true;
       _joiningLive = false;
       _heartVisible = false;
-      _currentLikesCount = item.likesCount;
-      _currentIsLiked = item.isLiked;
+      final likeOverride = _likeOverrides[item.id];
+      _currentLikesCount = likeOverride?.$2 ?? item.likesCount;
+      _currentIsLiked = likeOverride?.$1 ?? item.isLiked;
       _currentViewsCount = item.viewsCount;
     });
     if (item.isVideo) {
