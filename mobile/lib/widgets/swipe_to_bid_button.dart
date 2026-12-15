@@ -294,8 +294,8 @@ class _ShimmerText extends StatelessWidget {
         return ShaderMask(
           blendMode: BlendMode.srcIn,
           shaderCallback: (bounds) => LinearGradient(
-            begin: AlignmentDirectional.centerStart,
-            end: AlignmentDirectional.centerEnd,
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
             colors: const [
               Color(0x70FFFFFF),
               Color(0xCCFFFFFF),
