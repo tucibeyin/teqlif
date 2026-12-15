@@ -855,6 +855,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       hasStory: hasStory,
       isLive: isLive,
       activeStreamId: streamId,
+      userId: _user?['id'] as int?,
       onTap: isLive && streamId != null ? () => _goToLiveStream(streamId) : null,
     );
   }

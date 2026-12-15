@@ -444,6 +444,7 @@ class _MessagesTabState extends ConsumerState<_MessagesTab>
                     hasStory: convHasStory,
                     isLive: convIsLive,
                     activeStreamId: convStreamId,
+                    userId: otherId,
                   ),
                   title: Row(
                     children: [
@@ -699,6 +700,7 @@ class _RequestsListTab extends ConsumerWidget {
               hasStory: (conv['has_story'] as bool?) ?? false,
               isLive: (conv['is_live'] as bool?) ?? false,
               activeStreamId: conv['active_stream_id'] as int?,
+              userId: otherId,
             ),
             title: Row(
               children: [

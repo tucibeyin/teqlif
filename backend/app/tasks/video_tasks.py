@@ -548,6 +548,8 @@ async def process_story_video_task(ctx: dict, story_id: int, raw_minio_key: str)
             except Exception as exc:
                 logger.warning("[StoryTask] Thumbnail yüklenemedi | story_id=%s | %s", story_id, exc)
 
+        story_user_id: int | None = None
+        story_expires_at: str | None = None
         try:
             async with AsyncSessionLocal() as db:
                 await db.execute(
@@ -559,8 +561,24 @@ async def process_story_video_task(ctx: dict, story_id: int, raw_minio_key: str)
                     {"sid": story_id, **({"thumb": thumb_url} if thumb_url else {})},
                 )
                 await db.commit()
+                row = (await db.execute(
+                    text("SELECT user_id, expires_at FROM stories WHERE id = :sid"),
+                    {"sid": story_id},
+                )).one_or_none()
+                if row:
+                    story_user_id = row[0]
+                    story_expires_at = row[1].isoformat() if row[1] else None
             logger.info("[StoryTask] DB güncellendi | story_id=%s status=ready", story_id)
         except Exception as exc:
             logger.error("[StoryTask] DB güncellenemedi | story_id=%s | %s", story_id, exc)
+
+        # Avatar durum cache + takipçi push
+        if story_user_id and story_expires_at:
+            try:
+                from app.services.user_status_cache import on_story_ready
+
+                await on_story_ready(story_user_id, story_expires_at)
+            except Exception as exc:
+                logger.warning("[StoryTask] user_status_cache push başarısız | story_id=%s | %s", story_id, exc)
 
     logger.info("[StoryTask] Tamamlandı | story_id=%s", story_id)

@@ -207,3 +207,11 @@ async def finalize_stream(stream: LiveStream, db: AsyncSession) -> None:
         )
     except Exception:
         logger.warning("finalize_stream: WS yayınlanamadı | stream_id=%s", stream.id, exc_info=True)
+
+    # 9. Avatar durum cache + takipçi push
+    try:
+        from app.services.user_status_cache import on_stream_ended
+
+        await on_stream_ended(stream.host_id)
+    except Exception:
+        logger.warning("finalize_stream: user_status_cache güncelleme başarısız | stream_id=%s", stream.id, exc_info=True)

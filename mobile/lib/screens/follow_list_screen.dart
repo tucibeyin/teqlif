@@ -85,6 +85,7 @@ class FollowListScreen extends ConsumerWidget {
                     hasStory: (u['has_story'] as bool?) ?? false,
                     isLive: (u['is_live'] as bool?) ?? false,
                     activeStreamId: u['active_stream_id'] as int?,
+                    userId: u['id'] as int?,
                   ),
                 ),
                 title: GestureDetector(

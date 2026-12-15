@@ -203,22 +203,35 @@ async def fetch_live_story_status(
     db: AsyncSession,
     user_ids: list[int],
 ) -> dict[int, dict]:
-    """Verilen kullanıcı ID'leri için is_live, has_story, active_stream_id bilgisini tek sorguda döner.
+    """Verilen kullanıcı ID'leri için is_live, has_story, active_stream_id bilgisini döner.
+
+    Önce Redis cache'i kontrol eder (TTL=300s). Cache miss olan UID'ler için
+    PG'ye tek bulk sorgu yapar ve sonuçları Redis'e yazar.
 
     Döner: {uid: {"is_live": bool, "has_story": bool, "active_stream_id": int | None}}
     """
     if not user_ids:
         return {}
 
+    from app.services.user_status_cache import get_cached_status_bulk, _write_status
     from app.models.story import Story
     from app.models.stream import LiveStream
 
+    # ── 1. Redis cache hit ──────────────────────────────────────────────────────
+    cached = await get_cached_status_bulk(user_ids)
+    cache_hits = {uid: v for uid, v in cached.items()}
+    miss_ids = [uid for uid in user_ids if uid not in cache_hits]
+
+    if not miss_ids:
+        return {uid: cache_hits.get(uid, {"is_live": False, "has_story": False, "active_stream_id": None}) for uid in user_ids}
+
+    # ── 2. PG fallback — sadece cache miss'ler için ─────────────────────────────
     now = datetime.now(timezone.utc)
 
     live_rows = (
         await db.execute(
             select(LiveStream.host_id, LiveStream.id)
-            .where(LiveStream.host_id.in_(user_ids), LiveStream.is_live)
+            .where(LiveStream.host_id.in_(miss_ids), LiveStream.is_live)
         )
     ).all()
     live_map: dict[int, int] = {r[0]: r[1] for r in live_rows}
@@ -227,7 +240,7 @@ async def fetch_live_story_status(
         await db.execute(
             select(Story.user_id)
             .where(
-                Story.user_id.in_(user_ids),
+                Story.user_id.in_(miss_ids),
                 Story.expires_at > now,
                 Story.status == "ready",
             )
@@ -236,11 +249,20 @@ async def fetch_live_story_status(
     ).scalars().all()
     story_set: set[int] = set(story_rows)
 
-    return {
-        uid: {
+    # ── 3. PG sonuçlarını Redis'e yaz (arka planda) ──────────────────────────────
+    for uid in miss_ids:
+        status = {
             "is_live": uid in live_map,
             "has_story": uid in story_set,
             "active_stream_id": live_map.get(uid),
         }
+        cache_hits[uid] = status
+        try:
+            await _write_status(uid, status)
+        except Exception:
+            pass
+
+    return {
+        uid: cache_hits.get(uid, {"is_live": False, "has_story": False, "active_stream_id": None})
         for uid in user_ids
     }

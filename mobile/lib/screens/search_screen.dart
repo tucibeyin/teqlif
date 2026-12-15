@@ -458,6 +458,7 @@ class SearchScreenState extends ConsumerState<SearchScreen> {
                       hasStory: (u['has_story'] as bool?) ?? false,
                       isLive: (u['is_live'] as bool?) ?? false,
                       activeStreamId: u['active_stream_id'] as int?,
+                      userId: u['id'] as int?,
                     ),
                     title: Text(
                       u['full_name'] as String? ?? '',

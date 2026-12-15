@@ -1,26 +1,23 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../config/app_colors.dart';
 import '../../../config/theme.dart';
+import '../../../providers/user_status_provider.dart';
 import '../../../services/image_cache_manager.dart';
 import '../badges/tier_crown_badge.dart';
 
 /// Teqlif avatar bileşeni — hikaye, canlı yayın ve üyelik rozetini tek widget'ta birleştirir.
 ///
-/// [size] — toplam dış boyut (halka + avatar birlikte).
-/// [imageUrl] — çözümlenmiş URL; çağıran `apiClient.imgUrl()` ile çözer.
-/// [username] — cache key + baş harf fallback için.
-/// [userType] — üyelik rozeti için ([TierCrownBadge]).
-/// [hasStory] — hikaye gradient halkası gösterir.
-/// [isLive] — kırmızı animasyonlu halka + CANLI pill gösterir (hikayeyi ezer).
-/// [activeStreamId] — tap ile yayına yönlendirme için (opsiyonel).
-/// [onTap] — tüm durumlar için ortak tap handler.
+/// [userId] verildiğinde UserStatusRepository'yi dinler; WS push geldiğinde
+/// sayfayı yeniden yüklemeye gerek kalmadan halka durumu güncellenir.
+/// Props (isLive, hasStory, activeStreamId) repository dolana kadar seed değeri olarak kullanılır.
 ///
 /// Durum önceliği: live > story > bare (sadece bir halka katmanı).
 /// CANLI pill: yalnızca isLive && size >= 48.
-/// Tier rozeti: sağ alt köşede, standard tier'da görünmez.
-class TeqAvatar extends StatefulWidget {
+/// Tier rozeti: sağ alt köşe; standard tier'da görünmez.
+class TeqAvatar extends ConsumerStatefulWidget {
   final double size;
   final String? imageUrl;
   final String username;
@@ -28,6 +25,7 @@ class TeqAvatar extends StatefulWidget {
   final bool hasStory;
   final bool isLive;
   final int? activeStreamId;
+  final int? userId;
   final VoidCallback? onTap;
 
   const TeqAvatar({
@@ -39,48 +37,81 @@ class TeqAvatar extends StatefulWidget {
     this.hasStory = false,
     this.isLive = false,
     this.activeStreamId,
+    this.userId,
     this.onTap,
   });
 
-  // ── Hesaplanan boyutlar ──────────────────────────────────────────────────────
-
-  double get _ringWidth => (size * 0.048).clamp(2.0, 3.0);
-  double get _ringGap => 2.0;
-  double get _avatarDiameter {
-    final hasRing = isLive || hasStory;
-    return hasRing ? size - 2 * (_ringWidth + _ringGap) : size;
-  }
-
-  bool get _showLivePill => isLive && size >= 48;
-
-  double get _badgeIconSize => (size * 0.21).clamp(7.0, 13.0);
-  double get _badgePadding => (size * 0.07).clamp(2.5, 5.0);
-  double get _badgeBorderWidth => size >= 48 ? 2.0 : 1.5;
-
   @override
-  State<TeqAvatar> createState() => _TeqAvatarState();
+  ConsumerState<TeqAvatar> createState() => _TeqAvatarState();
 }
 
-class _TeqAvatarState extends State<TeqAvatar>
+class _TeqAvatarState extends ConsumerState<TeqAvatar>
     with SingleTickerProviderStateMixin {
   AnimationController? _glowCtrl;
   Animation<double>? _glow;
 
+  // ── Seed verisi endpoint'ten gelir; WS repo dolana kadar kullanılır ──────────
+
   @override
   void initState() {
     super.initState();
+    _seedRepository();
     if (widget.isLive) _startGlow();
   }
 
   @override
   void didUpdateWidget(TeqAvatar old) {
     super.didUpdateWidget(old);
-    if (widget.isLive && !old.isLive) {
+    _seedRepository();
+    final nowLive = _effectiveIsLive;
+    final wasLive = old.isLive;
+    if (nowLive && !wasLive) {
       _startGlow();
-    } else if (!widget.isLive && old.isLive) {
+    } else if (!nowLive && wasLive) {
       _stopGlow();
     }
   }
+
+  void _seedRepository() {
+    if (widget.userId == null) return;
+    ref.read(userStatusRepositoryProvider).seed(
+      widget.userId!,
+      isLive: widget.isLive,
+      hasStory: widget.hasStory,
+      activeStreamId: widget.activeStreamId,
+    );
+  }
+
+  // ── Efektif durum: provider > prop ──────────────────────────────────────────
+
+  bool get _effectiveIsLive {
+    if (widget.userId == null) return widget.isLive;
+    return ref.read(userStatusRepositoryProvider).get(widget.userId!)?.isLive ?? widget.isLive;
+  }
+
+  bool get _effectiveHasStory {
+    if (widget.userId == null) return widget.hasStory;
+    return ref.read(userStatusRepositoryProvider).get(widget.userId!)?.hasStory ?? widget.hasStory;
+  }
+
+  int? get _effectiveStreamId {
+    if (widget.userId == null) return widget.activeStreamId;
+    return ref.read(userStatusRepositoryProvider).get(widget.userId!)?.activeStreamId ?? widget.activeStreamId;
+  }
+
+  // ── Halka boyut hesapları ───────────────────────────────────────────────────
+
+  double _ringWidth() => (widget.size * 0.048).clamp(2.0, 3.0);
+  double _ringGap() => 2.0;
+  double _avatarDiameter(bool isLive, bool hasStory) {
+    final hasRing = isLive || hasStory;
+    return hasRing ? widget.size - 2 * (_ringWidth() + _ringGap()) : widget.size;
+  }
+
+  bool _showLivePill(bool isLive) => isLive && widget.size >= 48;
+  double get _badgeIconSize => (widget.size * 0.21).clamp(7.0, 13.0);
+  double get _badgePadding => (widget.size * 0.07).clamp(2.5, 5.0);
+  double get _badgeBorderWidth => widget.size >= 48 ? 2.0 : 1.5;
 
   void _startGlow() {
     _glowCtrl ??= AnimationController(
@@ -107,35 +138,39 @@ class _TeqAvatarState extends State<TeqAvatar>
 
   @override
   Widget build(BuildContext context) {
-    final avatarCore = _buildAvatarCore(context);
-    final ringContent = _wrapWithRing(context, avatarCore);
-    final badgeIconSize = widget._badgeIconSize;
-    final badgePadding = widget._badgePadding;
-    final badgeBorderWidth = widget._badgeBorderWidth;
+    // userId varsa provider'ı dinle — değişince rebuild tetiklenir
+    if (widget.userId != null) {
+      ref.watch(userStatusProvider(widget.userId!));
+    }
+
+    final isLive = _effectiveIsLive;
+    final hasStory = _effectiveHasStory;
+
+    // Animasyon durumunu güncelle
+    if (isLive && _glowCtrl == null) _startGlow();
+    if (!isLive && _glowCtrl != null) _stopGlow();
+
+    final avatarCore = _buildAvatarCore(context, isLive, hasStory);
+    final ringContent = _wrapWithRing(context, avatarCore, isLive, hasStory);
 
     Widget result = Stack(
       clipBehavior: Clip.none,
       alignment: Alignment.center,
       children: [
-        // Halka + avatar
         ringContent,
-
-        // CANLI pill — alt orta, halkayı %40 oranında geçer
-        if (widget._showLivePill)
+        if (_showLivePill(isLive))
           Positioned(
             bottom: -(widget.size * 0.14),
             child: _LivePill(avatarSize: widget.size),
           ),
-
-        // Tier rozeti — sağ alt köşe
         Positioned(
           bottom: 0,
           right: 0,
           child: TierCrownBadge(
             userType: widget.userType,
-            iconSize: badgeIconSize,
-            padding: badgePadding,
-            borderWidth: badgeBorderWidth,
+            iconSize: _badgeIconSize,
+            padding: _badgePadding,
+            borderWidth: _badgeBorderWidth,
           ),
         ),
       ],
@@ -147,20 +182,16 @@ class _TeqAvatarState extends State<TeqAvatar>
 
     return SizedBox(
       width: widget.size,
-      height: widget.size + (widget._showLivePill ? widget.size * 0.14 : 0),
+      height: widget.size + (_showLivePill(isLive) ? widget.size * 0.14 : 0),
       child: result,
     );
   }
 
-  // ── Avatar çekirdeği (fotoğraf veya baş harf) ───────────────────────────────
-
-  Widget _buildAvatarCore(BuildContext context) {
-    final diameter = widget._avatarDiameter;
+  Widget _buildAvatarCore(BuildContext context, bool isLive, bool hasStory) {
+    final diameter = _avatarDiameter(isLive, hasStory);
     final radius = diameter / 2;
     final url = widget.imageUrl;
-    final initial = widget.username.isNotEmpty
-        ? widget.username[0].toUpperCase()
-        : '?';
+    final initial = widget.username.isNotEmpty ? widget.username[0].toUpperCase() : '?';
 
     return CircleAvatar(
       radius: radius,
@@ -168,8 +199,7 @@ class _TeqAvatarState extends State<TeqAvatar>
       backgroundImage: url != null && url.isNotEmpty
           ? CachedNetworkImageProvider(
               url,
-              cacheKey: TeqlifCacheManager.avatarCacheKey(
-                  widget.username, url),
+              cacheKey: TeqlifCacheManager.avatarCacheKey(widget.username, url),
               cacheManager: TeqlifCacheManager(),
             )
           : null,
@@ -186,13 +216,11 @@ class _TeqAvatarState extends State<TeqAvatar>
     );
   }
 
-  // ── Halka sarmalayıcı ───────────────────────────────────────────────────────
+  Widget _wrapWithRing(BuildContext context, Widget child, bool isLive, bool hasStory) {
+    if (!isLive && !hasStory) return child;
 
-  Widget _wrapWithRing(BuildContext context, Widget child) {
-    if (!widget.isLive && !widget.hasStory) return child;
-
-    final ringW = widget._ringWidth;
-    final ringGap = widget._ringGap;
+    final ringW = _ringWidth();
+    final ringGap = _ringGap();
 
     final innerContainer = Container(
       padding: EdgeInsets.all(ringGap),
@@ -205,7 +233,7 @@ class _TeqAvatarState extends State<TeqAvatar>
 
     final ringDecoration = BoxDecoration(
       shape: BoxShape.circle,
-      gradient: widget.isLive
+      gradient: isLive
           ? const LinearGradient(
               colors: [Color(0xFFEF4444), Color(0xFFF97316)],
               begin: Alignment.topLeft,
@@ -226,8 +254,7 @@ class _TeqAvatarState extends State<TeqAvatar>
       child: innerContainer,
     );
 
-    // Canlı yayın için animasyonlu glow efekti
-    if (widget.isLive && _glow != null) {
+    if (isLive && _glow != null) {
       return AnimatedBuilder(
         animation: _glow!,
         builder: (_, child) => Container(

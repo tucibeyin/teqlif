@@ -3,6 +3,8 @@ import 'package:app_badge_plus/app_badge_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../models/user_status.dart';
+import '../../../providers/user_status_provider.dart';
 import '../../../services/analytics_service.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/cache_service.dart';
@@ -70,6 +72,7 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
   StreamSubscription<RemoteMessage>? _fcmSub;
   StreamSubscription<Map<String, dynamic>>? _notifStreamSub;
   StreamSubscription<Map<String, dynamic>>? _wsCacheInvalidateSub;
+  StreamSubscription<Map<String, dynamic>>? _userStatusSub;
   StreamSubscription<void>? _badgeRefreshSub;
   StreamSubscription<Uri>? _deepLinkSub;
   StreamSubscription<void>? _authFailedSub;
@@ -99,6 +102,7 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
       _fcmSub?.cancel();
       _notifStreamSub?.cancel();
       _wsCacheInvalidateSub?.cancel();
+      _userStatusSub?.cancel();
       _badgeRefreshSub?.cancel();
       _deepLinkSub?.cancel();
       _authFailedSub?.cancel();
@@ -151,6 +155,21 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
           ref.read(cacheServiceProvider).clearData('entity_listing_$id');
           _patchFeedWithFreshListing(id).ignore();
         }
+      }
+    });
+
+    // USER-STATUS: BE'den gelen is_live/has_story değişiklikleri → UserStatusRepository
+    _userStatusSub = ref.read(notifWsServiceProvider).messageStream.stream.listen((data) {
+      if (data['type'] != 'user_status_changed') return;
+      if (data['user_id'] == null) return;
+      final repo = ref.read(userStatusRepositoryProvider);
+      repo.applyWsUpdate(UserStatus.fromWs(data));
+      // stream_started: stream_id mevcut → markLive ile de güncelle
+      if (data['is_live'] == true && data['active_stream_id'] != null) {
+        repo.markLive(
+          (data['user_id'] as num).toInt(),
+          (data['active_stream_id'] as num).toInt(),
+        );
       }
     });
   }
@@ -285,6 +304,16 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
 
     switch (type) {
       case 'stream_started':
+        // stream_started → is_live cache güncelle (user_status_changed gelmeden önce)
+        final streamStartedUserId = int.tryParse(data['sender_id']?.toString() ?? '');
+        final streamStartedId = int.tryParse(data['stream_id']?.toString() ?? '') ?? int.tryParse(data['sender_id']?.toString() ?? '');
+        if (streamStartedUserId != null && streamStartedId != null) {
+          ref.read(userStatusRepositoryProvider).markLive(streamStartedUserId, streamStartedId);
+        }
+        if (StreamService.isHosting) break;
+        final sidStarted = streamId();
+        if (sidStarted != null) _navigate(MainNavigationEvent.toLiveStream, sidStarted);
+        break;
       case 'outbid':
       case 'smart_auction_alert':
       case 'new_bid':

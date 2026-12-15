@@ -34,6 +34,7 @@ class SellerAvatarCard extends ConsumerWidget {
               isLive: seller['is_live'] as bool? ?? false,
               hasStory: seller['has_story'] as bool? ?? false,
               activeStreamId: seller['active_stream_id'] as int?,
+              userId: seller['id'] as int?,
             ),
             const SizedBox(height: 6),
             Row(

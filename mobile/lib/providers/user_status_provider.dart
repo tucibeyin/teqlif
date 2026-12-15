@@ -1,0 +1,35 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/user_status.dart';
+import '../repositories/user_status_repository.dart';
+
+// ── Singleton repository ──────────────────────────────────────────────────────
+
+final userStatusRepositoryProvider = Provider<UserStatusRepository>((ref) {
+  final repo = UserStatusRepository();
+  ref.onDispose(repo.dispose);
+  return repo;
+});
+
+// ── Tek kullanıcı durumu (TeqAvatar bunu izler) ──────────────────────────────
+
+final userStatusProvider = StreamProvider.family<UserStatus, int>((ref, userId) {
+  final repo = ref.watch(userStatusRepositoryProvider);
+
+  return repo.onChange
+      .where((id) => id == userId)
+      .map((_) => repo.get(userId) ?? UserStatus(userId: userId));
+});
+
+// ── Seed helper (endpoint verisi geldiğinde çağrılır) ────────────────────────
+
+extension UserStatusRepositoryExt on UserStatusRepository {
+  void seedFromMap(int userId, Map<String, dynamic> data) {
+    seed(
+      userId,
+      isLive: data['is_live'] as bool? ?? false,
+      hasStory: data['has_story'] as bool? ?? false,
+      activeStreamId: (data['active_stream_id'] as num?)?.toInt(),
+    );
+  }
+}

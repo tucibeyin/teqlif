@@ -514,6 +514,7 @@ class _StoryGroupItem extends ConsumerWidget {
             hasStory: author.hasStory,
             isLive: author.isLive,
             activeStreamId: author.activeStreamId,
+            userId: author.id,
             onTap: onTap,
           ),
           const SizedBox(height: 5),

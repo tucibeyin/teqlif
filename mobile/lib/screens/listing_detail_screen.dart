@@ -1455,6 +1455,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
                           isLive: user['is_live'] as bool? ?? false,
                           hasStory: user['has_story'] as bool? ?? false,
                           activeStreamId: user['active_stream_id'] as int?,
+                          userId: user['id'] as int?,
                         );
                       }),
                       const SizedBox(width: 12),

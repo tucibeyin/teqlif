@@ -105,8 +105,10 @@ class ConfirmLiveCommand:
             logger.warning("[STREAMS] call_presence set hatası | stream_id=%s | %s", stream.id, _exc)
 
         from app.use_cases.streams.stream_utils import notify_followers_task
+        from app.services.user_status_cache import on_stream_started
 
         background_tasks.add_task(notify_followers_task, user.id, user.username, stream.title, stream.id)
+        background_tasks.add_task(on_stream_started, user.id, stream.id)
         background_tasks.add_task(
             _publish_recording_event,
             stream.id,
