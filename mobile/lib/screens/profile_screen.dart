@@ -81,8 +81,6 @@ import '../widgets/tier_badge.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import '../services/iap_service.dart';
 import 'wallet/teqlik_conversion_tab.dart';
-import 'wallet/convert_minutes_sheet.dart';
-import 'viewmodels/wallet_conversion_view_model.dart';
 import '../providers/user_status_provider.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -4019,8 +4017,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
   int _teqlikLocked = 0;
   bool _emailVerified = false;
   bool _phoneVerified = false;
-  int _bonusMinutes = 0;
-
   late TabController _tabController;
   // İŞLEMLER sekmesi içindeki alt tab controller
   late TabController _txnTabController;
@@ -4110,7 +4106,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
         _teqlikLocked   = summaryData['teqlik_locked'] as int? ?? 0;
         _emailVerified  = summaryData['email_verified'] as bool? ?? false;
         _phoneVerified  = summaryData['phone_verified'] as bool? ?? false;
-        _bonusMinutes   = summaryData['stream_minutes_bonus'] as int? ?? 0;
       }
     });
 
@@ -7903,7 +7898,3 @@ class _PrivacyBanner extends ConsumerWidget {
   }
 }
 
-List<Color> _tierBadgeColors(String userType) {
-  if (UserTier.isTier3OrAbove(userType)) return const [Color(0xFF0284C7), Color(0xFF38BDF8)];
-  return const [Color(0xFFD97706), Color(0xFFFFD700)];
-}

@@ -45,7 +45,6 @@ import '../ui_library/components/inputs/teq_text_field.dart';
 import '../ui_library/components/buttons/teq_button.dart';
 import '../ui_library/components/buttons/teq_async_button.dart';
 import '../ui_library/components/avatars/teq_avatar.dart';
-import '../ui_library/components/badges/tier_crown_badge.dart';
 import '../models/credit_gate_data.dart';
 import '../core/event_bus.dart';
 import '../services/cache_service.dart';
@@ -352,7 +351,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen>
           _videoCtrl = null;
           _chewieCtrl = null;
           final ctrl = VideoPlayerController.networkUrl(
-            Uri.parse(ref.read(apiClientProvider).imgUrl(newVideoUrl!)),
+            Uri.parse(ref.read(apiClientProvider).imgUrl(newVideoUrl)),
           );
           _videoCtrl = ctrl;
           await ctrl.initialize();
@@ -2708,41 +2707,3 @@ class _ListingDeepLinkLoaderState extends ConsumerState<ListingDeepLinkLoader> {
   }
 }
 
-// ── Yardımcı widget ───────────────────────────────────────────────────────────
-
-class _BoostRow extends ConsumerWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color? valueColor;
-
-  const _BoostRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.valueColor,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: const Color(0xFFF97316)),
-          const SizedBox(width: 8),
-          Text(label, style: const TextStyle(fontSize: 13)),
-          const Spacer(),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: valueColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

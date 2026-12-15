@@ -132,7 +132,7 @@ class ApiClient {
 
       if (response.statusCode == 429 && !retried429) {
         await _waitForRateLimit(response);
-        return call(request, retried: retried, retried429: true);
+        return await call(request, retried: retried, retried429: true);
       }
 
       final Map<String, dynamic> body;
@@ -146,7 +146,7 @@ class ApiClient {
 
       if (response.statusCode >= 500 && !retried) {
         await Future.delayed(const Duration(milliseconds: 500));
-        return call(request, retried: true, retried429: retried429);
+        return await call(request, retried: true, retried429: retried429);
       }
 
       if (response.statusCode >= 400) {
@@ -157,7 +157,7 @@ class ApiClient {
           if (!isAuthEndpoint) {
             final authService = ref.read(authServiceProvider);
             final outcome = await authService.tryRefresh();
-            if (outcome == RefreshOutcome.succeeded) return call(request, retried: true);
+            if (outcome == RefreshOutcome.succeeded) return await call(request, retried: true);
             if (outcome == RefreshOutcome.revoked) {
               authService.authFailedStream.add(null);
             }
@@ -213,7 +213,7 @@ class ApiClient {
 
       if (response.statusCode == 429 && !retried429) {
         await _waitForRateLimit(response);
-        return callList(request, retried: retried, retried429: true);
+        return await callList(request, retried: retried, retried429: true);
       }
 
       if (response.statusCode == 401 && !retried) {
@@ -223,7 +223,7 @@ class ApiClient {
         if (!isAuthEndpoint) {
           final authService = ref.read(authServiceProvider);
           final outcome = await authService.tryRefresh();
-          if (outcome == RefreshOutcome.succeeded) return callList(request, retried: true);
+          if (outcome == RefreshOutcome.succeeded) return await callList(request, retried: true);
           if (outcome == RefreshOutcome.revoked) {
             authService.authFailedStream.add(null);
           }

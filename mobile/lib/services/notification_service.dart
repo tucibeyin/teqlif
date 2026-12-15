@@ -67,7 +67,7 @@ class NotificationService {
 
   Future<List<dynamic>> getMessageRequests() async {
     try {
-      return _api.callList(
+      return await _api.callList(
         () async => http.get(Uri.parse('${_api.config.baseUrl}/messages/requests'), headers: await _headers()),
       );
     } catch (e) {

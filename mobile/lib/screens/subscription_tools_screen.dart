@@ -3,7 +3,6 @@ import '../ui_library/components/buttons/teq_button.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:intl/intl.dart';
 import '../config/app_colors.dart';
-import '../config/theme.dart';
 import '../core/tool_access_policy.dart';
 import '../core/user_tier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -350,20 +349,6 @@ class _ProStatusCard extends ConsumerWidget {
     if (type == null || type.isEmpty) return loc.t('subMonthly');
     final key = 'pro${type[0].toUpperCase()}${type.substring(1)}';
     return loc.tOr(key, loc.t('subMonthly'));
-  }
-
-  String _getTierName(TranslationPack loc, String type) {
-    switch (type) {
-      case UserTier.tier4: return loc.tOr('tierLabelPremiumPlus', 'PREMIUM+');
-      case UserTier.tier3: return loc.tOr('tierLabelPremium', 'PREMIUM');
-      case UserTier.tier2: return loc.tOr('tierLabelProPlus', 'PRO+');
-      default:             return loc.tOr('tierLabelPro', 'PRO');
-    }
-  }
-
-  Color _getTierColor(String type) {
-    if (UserTier.isTier3OrAbove(type)) return const Color(0xFF0EA5E9);
-    return const Color(0xFFD97706); // tier1, tier2 → altın
   }
 
   List<Color> _getTierGradient(String type) {
@@ -890,7 +875,7 @@ class _StreamHoursRow extends ConsumerWidget {
     final tierLimitMins = _streamLimitMinutesFor(userType);
     final isUnlimited = tierLimitMins == null;
     // Efektif limit: tier limiti + bonus dakikalar
-    final effectiveLimitMins = isUnlimited ? null : tierLimitMins! + bonusMinutes;
+    final effectiveLimitMins = isUnlimited ? null : tierLimitMins + bonusMinutes;
     final progress = isUnlimited ? 0.0 : (minutesUsed / effectiveLimitMins!).clamp(0.0, 1.0);
 
     final Color barColor = isUnlimited
@@ -901,7 +886,7 @@ class _StreamHoursRow extends ConsumerWidget {
                 ? const Color(0xFFF59E0B)
                 : const Color(0xFF22C55E);
 
-    final remainingMins = isUnlimited ? 0 : (effectiveLimitMins! - minutesUsed).clamp(0, effectiveLimitMins!);
+    final remainingMins = isUnlimited ? 0 : (effectiveLimitMins! - minutesUsed).clamp(0, effectiveLimitMins);
     final percent = isUnlimited ? null : (progress * 100).round();
 
     return InkWell(

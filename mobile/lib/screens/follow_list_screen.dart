@@ -61,8 +61,6 @@ class FollowListScreen extends ConsumerWidget {
               final fullName = u['full_name'] as String? ?? '';
               final username = u['username'] as String? ?? '';
               final rawImg = u['profile_image_url'] as String?;
-              final initial = fullName.isNotEmpty ? fullName[0].toUpperCase() : '?';
-
               final resolvedImg = rawImg != null
                   ? ref.read(apiClientProvider).imgUrl(rawImg)
                   : null;

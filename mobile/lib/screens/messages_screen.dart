@@ -420,9 +420,6 @@ class _MessagesTabState extends ConsumerState<_MessagesTab>
                 final lastAt = conv['last_at'] as String?;
                 final unread = (conv['unread_count'] as int?) ?? 0;
                 final otherId = (conv['user_id'] as int?) ?? 0;
-                final initial = (fullName.isNotEmpty ? fullName[0] : '?')
-                    .toUpperCase();
-
                 final otherAvatarUrl =
                     conv['profile_image_thumb_url'] as String?;
                 final hasArchive = (conv['has_archive'] as bool?) ?? false;
@@ -684,7 +681,6 @@ class _RequestsListTab extends ConsumerWidget {
           final lastAt = conv['last_at'] as String?;
           final unread = (conv['unread_count'] as int?) ?? 0;
           final otherId = (conv['user_id'] as int?) ?? 0;
-          final initial = (fullName.isNotEmpty ? fullName[0] : '?').toUpperCase();
           final otherAvatarUrl = conv['profile_image_thumb_url'] as String?;
           final hasArchive = (conv['has_archive'] as bool?) ?? false;
           final reqResolvedUrl = otherAvatarUrl != null &&

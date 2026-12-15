@@ -485,7 +485,7 @@ class _GroupPageState extends ConsumerState<_GroupPage> with TickerProviderState
     });
     try {
       final result = await ref.read(storyViewerViewModelProvider.notifier).toggleLike(_currentItem.id);
-      if (mounted && result != null) {
+      if (mounted) {
         setState(() {
           _currentLikesCount = result['likes_count'] as int? ?? _currentLikesCount;
           _currentIsLiked = result['is_liked'] as bool? ?? _currentIsLiked;
@@ -1342,9 +1342,9 @@ class _ViewersSheetState extends ConsumerState<_ViewersSheet> {
           Divider(height: 1, color: AppColors.divider(context)),
           // İçerik
           if (isLoading)
-            const Padding(
-              padding: EdgeInsets.all(40),
-              child: CircularProgressIndicator(),
+            Padding(
+              padding: const EdgeInsets.all(40),
+              child: CircularProgressIndicator(color: kPrimary),
             )
           else if (errorMsg != null)
             Padding(
@@ -1500,9 +1500,9 @@ class _LikersSheetState extends ConsumerState<_LikersSheet> {
           const SizedBox(height: 10),
           Divider(height: 1, color: AppColors.divider(context)),
           if (isLoading)
-            const Padding(
-              padding: EdgeInsets.all(40),
-              child: CircularProgressIndicator(),
+            Padding(
+              padding: const EdgeInsets.all(40),
+              child: CircularProgressIndicator(color: kPrimary),
             )
           else if (errorMsg != null)
             Padding(
@@ -1601,10 +1601,13 @@ class _SheetAvatar extends ConsumerWidget {
         ? ref.read(apiClientProvider).imgUrl(thumbUrl!)
         : null;
     final initial = username.isNotEmpty ? username[0].toUpperCase() : '?';
+    final avatarBg = AppColors.isDark(context)
+        ? const Color(0xFF262626)
+        : kPrimaryLight.withValues(alpha: 0.18);
 
     return CircleAvatar(
       radius: 22,
-      backgroundColor: kPrimaryLight.withValues(alpha: 0.25),
+      backgroundColor: avatarBg,
       child: resolved != null
           ? ClipOval(
               child: CachedNetworkImage(
@@ -1616,7 +1619,7 @@ class _SheetAvatar extends ConsumerWidget {
                 fit: BoxFit.cover,
                 errorWidget: (_, _, _) => Text(
                   initial,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: kPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
@@ -1626,7 +1629,7 @@ class _SheetAvatar extends ConsumerWidget {
             )
           : Text(
               initial,
-              style: const TextStyle(
+              style: TextStyle(
                 color: kPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,

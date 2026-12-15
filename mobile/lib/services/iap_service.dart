@@ -197,12 +197,12 @@ class IAPService {
       // İlk denemede 30 sn bekleyip tekrar dene; ikinci denemede bırak.
       if (resp.statusCode == 429 && attempt == 1) {
         await Future.delayed(const Duration(seconds: 30));
-        return _verifyWithBackend(purchase, attempt: 2);
+        return await _verifyWithBackend(purchase, attempt: 2);
       }
       // 5xx hatası ve ilk deneme — 2 saniye bekle, bir kez daha dene
       if (resp.statusCode >= 500 && attempt == 1) {
         await Future.delayed(const Duration(seconds: 2));
-        return _verifyWithBackend(purchase, attempt: 2);
+        return await _verifyWithBackend(purchase, attempt: 2);
       }
       debugPrint('[IAP] backend verify failed: ${resp.statusCode} ${resp.body}');
       return false;

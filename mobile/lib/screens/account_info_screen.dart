@@ -10,7 +10,6 @@ import '../ui_library/components/inputs/teq_text_field.dart';
 import '../ui_library/components/buttons/teq_button.dart';
 import '../core/app_exception.dart';
 import 'viewmodels/account_info_view_model.dart';
-import '../core/user_tier.dart';
 import '../core/event_bus.dart';
 
 class AccountInfoScreen extends ConsumerStatefulWidget {

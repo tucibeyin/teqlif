@@ -169,7 +169,6 @@ class _ConvertMinutesSheetState extends ConsumerState<ConvertMinutesSheet> {
     final loc = ref.watch(localizationProvider);
     final state = ref.watch(walletConversionProvider);
     final notifier = ref.read(walletConversionProvider.notifier);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final cost = state.costFor(widget.teqlikPerMinute);
 
     return Padding(
