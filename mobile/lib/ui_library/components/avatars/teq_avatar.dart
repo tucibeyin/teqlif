@@ -63,12 +63,10 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
   void didUpdateWidget(TeqAvatar old) {
     super.didUpdateWidget(old);
     _seedRepository();
-    final nowLive = _effectiveIsLive;
-    final wasLive = old.isLive;
-    if (nowLive && !wasLive) {
-      _startGlow();
-    } else if (!nowLive && wasLive) {
-      _stopGlow();
+    // Sadece prop değişimini yönet — repo-driven değişimler ref.listen tarafından yönetilir.
+    if (widget.userId == null) {
+      if (widget.isLive && !old.isLive) _startGlow();
+      else if (!widget.isLive && old.isLive) _stopGlow();
     }
   }
 
@@ -92,11 +90,6 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
   bool get _effectiveHasStory {
     if (widget.userId == null) return widget.hasStory;
     return ref.read(userStatusRepositoryProvider).get(widget.userId!)?.hasStory ?? widget.hasStory;
-  }
-
-  int? get _effectiveStreamId {
-    if (widget.userId == null) return widget.activeStreamId;
-    return ref.read(userStatusRepositoryProvider).get(widget.userId!)?.activeStreamId ?? widget.activeStreamId;
   }
 
   // ── Halka boyut hesapları ───────────────────────────────────────────────────
@@ -138,17 +131,21 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
 
   @override
   Widget build(BuildContext context) {
-    // userId varsa provider'ı dinle — değişince rebuild tetiklenir
     if (widget.userId != null) {
+      // Durum değişince glow animasyonunu yönet (build() side-effect yerine)
+      ref.listen<AsyncValue<UserStatus>>(
+        userStatusProvider(widget.userId!),
+        (_, next) {
+          final live = next.valueOrNull?.isLive ?? widget.isLive;
+          if (live && _glowCtrl == null) _startGlow();
+          if (!live && _glowCtrl != null) _stopGlow();
+        },
+      );
       ref.watch(userStatusProvider(widget.userId!));
     }
 
     final isLive = _effectiveIsLive;
     final hasStory = _effectiveHasStory;
-
-    // Animasyon durumunu güncelle
-    if (isLive && _glowCtrl == null) _startGlow();
-    if (!isLive && _glowCtrl != null) _stopGlow();
 
     final avatarCore = _buildAvatarCore(context, isLive, hasStory);
     final ringContent = _wrapWithRing(context, avatarCore, isLive, hasStory);

@@ -2,11 +2,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/app_event_bus.dart';
 import '../../../models/stream.dart';
 import '../../../services/api_service.dart';
-import '../../../services/notif_ws_service.dart';
 import '../../../services/stream_service.dart';
-import '../../../services/ws_service.dart';
 import '../../../services/connectivity_service.dart';
 import '../../../services/storage_service.dart';
 
@@ -43,8 +42,9 @@ class LiveListState {
 }
 
 class LiveListViewModel extends AsyncNotifier<LiveListState> {
-  StreamSubscription<Map<String, dynamic>>? _wsSub;
-  StreamSubscription<Map<String, dynamic>>? _notifWsSub;
+  StreamSubscription<AppEvent>? _streamEndedSub;
+  StreamSubscription<AppEvent>? _thumbnailSub;
+  StreamSubscription<AppEvent>? _streamStartedSub;
   StreamSubscription<List<StreamOut>>? _swrSub;
   Completer<List<StreamOut>>? _pendingCompleter;
   final _connectSvc = ConnectivityService();
@@ -58,13 +58,37 @@ class LiveListViewModel extends AsyncNotifier<LiveListState> {
 
   @override
   FutureOr<LiveListState> build() async {
-    // WS bağlantısı: her build'de yenile (invalidateSelf sonrası onDispose null'ladı).
-    _wsSub?.cancel();
-    _wsSub = ref.read(wsServiceProvider).messageStream.stream.listen(_onWsMessage);
+    final bus = ref.read(appEventBusProvider);
 
-    // Notif WS: stream_started → listeye inject (follower'lar için)
-    _notifWsSub?.cancel();
-    _notifWsSub = ref.read(notifWsServiceProvider).messageStream.stream.listen(_onNotifWsMessage);
+    _streamEndedSub?.cancel();
+    _streamEndedSub = bus.on<StreamEndedWsEvent>().listen((e) {
+      final current = state.value;
+      if (current == null) return;
+      state = AsyncValue.data(current.copyWith(
+        streams: current.streams.where((s) => s.id != e.streamId).toList(),
+        recommended: current.recommended.where((s) => s.id != e.streamId).toList(),
+      ));
+    });
+
+    _thumbnailSub?.cancel();
+    _thumbnailSub = bus.on<StreamThumbnailUpdatedEvent>().listen((e) {
+      final current = state.value;
+      if (current == null) return;
+      state = AsyncValue.data(current.copyWith(
+        streams: current.streams.map((s) =>
+          s.id == e.streamId ? s.copyWith(thumbnailUrl: e.thumbnailUrl) : s
+        ).toList(),
+        recommended: current.recommended.map((s) =>
+          s.id == e.streamId ? s.copyWith(thumbnailUrl: e.thumbnailUrl) : s
+        ).toList(),
+      ));
+    });
+
+    _streamStartedSub?.cancel();
+    _streamStartedSub = bus.on<StreamStartedNotifEvent>().listen((_) {
+      if (StreamService.isHosting) return;
+      refresh(bypassCache: true).ignore();
+    });
 
     // Connectivity listener: her build'de taze lokal subscription (story provider'larla aynı pattern).
     // ??= KULLANILMAZ — onDispose cancel eder ama null yapmaz; bir sonraki build
@@ -90,10 +114,9 @@ class LiveListViewModel extends AsyncNotifier<LiveListState> {
     });
 
     ref.onDispose(() {
-      _wsSub?.cancel();
-      _wsSub = null;
-      _notifWsSub?.cancel();
-      _notifWsSub = null;
+      _streamEndedSub?.cancel();
+      _thumbnailSub?.cancel();
+      _streamStartedSub?.cancel();
       connectSub?.cancel();
       _swrSub?.cancel();
       if (_pendingCompleter != null && !_pendingCompleter!.isCompleted) {
@@ -211,43 +234,6 @@ class LiveListViewModel extends AsyncNotifier<LiveListState> {
       isLoggedIn: isLoggedIn,
       isOffline: !isOnline,
     );
-  }
-
-  void _onNotifWsMessage(Map<String, dynamic> data) {
-    if (data['type'] != 'notification') return;
-    if (data['notif_type'] != 'stream_started') return;
-    // Kendi yayınımız başlarken zaten oradayız; tekrar inject etme.
-    if (StreamService.isHosting) return;
-    // Taze liste çek — stream detayları WS'te yok; tam StreamOut gerekiyor.
-    refresh(bypassCache: true).ignore();
-  }
-
-  void _onWsMessage(Map<String, dynamic> msg) {
-    final current = state.value;
-    if (current == null) return;
-
-    if (msg['type'] == 'stream_ended') {
-      final streamId = msg['stream_id'];
-      if (streamId is int) {
-        state = AsyncValue.data(current.copyWith(
-          streams: current.streams.where((s) => s.id != streamId).toList(),
-          recommended: current.recommended.where((s) => s.id != streamId).toList(),
-        ));
-      }
-    } else if (msg['type'] == 'stream_thumbnail_updated') {
-      final streamId = msg['stream_id'];
-      final thumbUrl = msg['thumbnail_url'] as String?;
-      if (streamId is int && thumbUrl != null) {
-        state = AsyncValue.data(current.copyWith(
-          streams: current.streams.map((s) =>
-            s.id == streamId ? s.copyWith(thumbnailUrl: thumbUrl) : s
-          ).toList(),
-          recommended: current.recommended.map((s) =>
-            s.id == streamId ? s.copyWith(thumbnailUrl: thumbUrl) : s
-          ).toList(),
-        ));
-      }
-    }
   }
 
   Future<void> refresh({bool bypassCache = true}) async {

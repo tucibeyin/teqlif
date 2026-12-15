@@ -6,9 +6,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../services/image_cache_manager.dart';
 import 'package:teqlif/core/network/api_client.dart';
 import '../config/app_colors.dart';
+import '../core/app_event_bus.dart';
 import '../services/call_service.dart' show callServiceProvider, CallStatus;
 import '../services/push_notification_service.dart';
-import '../services/ws_service.dart';
 import '../screens/incoming_call_screen.dart';
 import '../screens/call_screen.dart';
 import '../call/routing/call_screen_router.dart';
@@ -32,7 +32,7 @@ class IncomingCallOverlay extends ConsumerStatefulWidget {
 
 class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
   StreamSubscription<Map<String, dynamic>>? _notifSub;
-  StreamSubscription<Map<String, dynamic>>? _wsSub;
+  StreamSubscription<AppEvent>? _callEventSub;
   bool _isBarDismissed = false;
   CallStatus _prevStatus = CallStatus.idle;
 
@@ -40,10 +40,8 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
   void initState() {
     super.initState();
     _cpLog('UI', 'IncomingCallOverlay initState | currentStatus=${ref.read(callServiceProvider).state.value.status.name}');
-    _notifSub = PushNotificationService.notificationStream.stream.listen(
-      _onData,
-    );
-    _wsSub = ref.read(wsServiceProvider).messageStream.stream.listen(_onData);
+    _notifSub = PushNotificationService.notificationStream.stream.listen(_onData);
+    _callEventSub = ref.read(appEventBusProvider).on<CallWsEvent>().listen((e) => _onData(e.raw));
     ref.read(callServiceProvider).state.addListener(_onCallState);
     ref.read(callServiceProvider).isCallScreenVisible.addListener(_onCallState);
 
@@ -271,7 +269,7 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
   @override
   void dispose() {
     _notifSub?.cancel();
-    _wsSub?.cancel();
+    _callEventSub?.cancel();
     ref.read(callServiceProvider).state.removeListener(_onCallState);
     ref.read(callServiceProvider).isCallScreenVisible.removeListener(_onCallState);
     super.dispose();

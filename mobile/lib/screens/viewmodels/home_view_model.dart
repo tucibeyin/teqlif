@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/app_event_bus.dart';
 import '../../../repositories/home_repository.dart';
 import '../../../services/analytics_service.dart';
-import '../../../services/notif_ws_service.dart';
 import '../../../models/listing_filter_state.dart';
 
 class HomeState {
@@ -67,7 +67,7 @@ class HomeState {
 
 class HomeViewModel extends AutoDisposeAsyncNotifier<HomeState> {
   HomeRepository get _repo => ref.read(homeRepositoryProvider);
-  StreamSubscription<Map<String, dynamic>>? _notifWsSub;
+  StreamSubscription<AppEvent>? _notifEventSub;
 
   static const _kNewListingNotifTypes = {
     'new_listing', 'search_alert', 'budget_match', 'price_drop_alert',
@@ -75,16 +75,17 @@ class HomeViewModel extends AutoDisposeAsyncNotifier<HomeState> {
 
   @override
   FutureOr<HomeState> build() async {
-    _notifWsSub?.cancel();
-    _notifWsSub = ref.read(notifWsServiceProvider).messageStream.stream.listen(_onNotifWsMessage);
-    ref.onDispose(() => _notifWsSub?.cancel());
+    _notifEventSub?.cancel();
+    _notifEventSub = ref.read(appEventBusProvider).on<NotifWsReceivedEvent>().listen(_onNotifEvent);
+    ref.onDispose(() => _notifEventSub?.cancel());
 
     await _loadFromCache();
     await _fetchInitial();
     return state.value ?? const HomeState();
   }
 
-  void _onNotifWsMessage(Map<String, dynamic> data) {
+  void _onNotifEvent(NotifWsReceivedEvent event) {
+    final data = event.raw;
     if (data['type'] != 'notification') return;
     final notifType = data['notif_type'] as String? ?? '';
     if (!_kNewListingNotifTypes.contains(notifType)) return;

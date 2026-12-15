@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_colors.dart';
+import '../core/app_event_bus.dart';
 import '../screens/viewmodels/main_view_model.dart';
 import '../screens/viewmodels/notification_settings_view_model.dart';
-import '../services/notif_ws_service.dart';
 import '../services/push_notification_service.dart';
 
 // ── In-app notification data ──────────────────────────────────────────────────
@@ -95,7 +95,7 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
   late final AnimationController _ctrl;
   late final Animation<Offset> _slide;
   Timer? _autoDismiss;
-  StreamSubscription<Map<String, dynamic>>? _wsSub;
+  StreamSubscription<AppEvent>? _notifEventSub;
 
   @override
   void initState() {
@@ -108,10 +108,11 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
     _slide = Tween<Offset>(begin: const Offset(0, -1), end: Offset.zero)
         .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
 
-    _wsSub = ref.read(notifWsServiceProvider).messageStream.stream.listen(_onWsMessage);
+    _notifEventSub = ref.read(appEventBusProvider).on<NotifWsReceivedEvent>().listen(_onNotifEvent);
   }
 
-  void _onWsMessage(Map<String, dynamic> data) {
+  void _onNotifEvent(NotifWsReceivedEvent event) {
+    final data = event.raw;
     if (data['type'] != 'notification') return;
     PushNotificationService.badgeRefreshNeeded.add(null);
     // Üye kullanıcı banner'ı kapattıysa gösterme (standart kullanıcıda ayar yok → her zaman true).
@@ -123,7 +124,7 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
   @override
   void dispose() {
     _autoDismiss?.cancel();
-    _wsSub?.cancel();
+    _notifEventSub?.cancel();
     _ctrl.dispose();
     super.dispose();
   }

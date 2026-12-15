@@ -4878,3 +4878,97 @@ Kullanıcı filterbar'da tarih seçtiğinde hem listing analitikleri hem de feed
 | `mobile/pubspec.lock` | Bağımlılık güncellemesi |
 | `mobile/android/app/build.gradle.kts` | `minSdk = 24` |
 
+
+---
+
+## §75 — Redis `user:status:{uid}` Cache + Follower WS Push + UserStatusRepository (2026-12-15)
+
+### Bağlam
+
+Avatar bileşenleri `is_live` ve `has_story` durumunu HTTP endpoint'ten alıyordu. Yayın başlama/bitişi veya hikaye değişikliğinde tüm sayfanın yeniden yüklenmesi gerekiyordu.
+
+### Karar
+
+**Backend:**
+- `user:status:{uid}` → `{is_live, has_story, active_stream_id}` JSON, TTL=300s, Redis
+- `_write_status(uid, patch)` → **atomik Lua scripti** ile GET+MERGE+SET (eş zamanlı yazmalarda alan kaybı yok)
+- `_push_full_snapshot(uid, fallback)` → `_write_status` sonrası tam Redis snapshot'ı okuyup takipçilere push eder (partial payload clobber önlenir)
+- Trigger noktaları: `on_stream_started`, `on_stream_ended`, `on_story_ready`, `on_story_removed`
+- `story_service.py`: fotoğraf hikayeleri, `cleanup_expired_stories`, `delete_story` → `on_story_ready`/`on_story_removed` hook'ları eklendi
+- Push: `ws_manager.publish(dm_broadcast, notif:{follower_id}, {type: user_status_changed, ...})` — sadece online takipçilere
+
+**Mobile:**
+- `UserStatusRepository`: singleton, `Map<int, UserStatus>` in-memory store
+  - `seed()`: HTTP verisiyle başlangıç değeri atar (guard kaldırıldı — her zaman günceller)
+  - `applyWsUpdate()`: WS push gelince günceller; `is_live=false` → `activeStreamId=null` (dead-value fix)
+  - `clear()`: logout'ta temizler
+- `userStatusProvider`: `StreamProvider.autoDispose.family<UserStatus, int>` — bellek sızıntısı giderildi
+- `TeqAvatar`: `userId` verildiğinde repository'yi izler; WS push → rebuild → glow animasyonu `ref.listen` ile tetiklenir (build() side-effect yok)
+
+**Trade-off:** 300s TTL sonrası Redis miss → DB'den çekme yerine `has_story=false` fallback. Kabul edilebilir: hikaye 24sa'dir, 5dk liveness yeterli.
+
+### Etkilenen Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/services/user_status_cache.py` | Lua atomik write, `_push_full_snapshot`, `on_story_removed` |
+| `backend/app/services/story_service.py` | Photo story hook, cleanup RETURNING user_id, delete hook |
+| `backend/app/constants/ws_types.py` | `USER_STATUS_CHANGED`, `BADGE_REFRESH` sabitleri |
+| `mobile/lib/repositories/user_status_repository.dart` | seed guard kaldırma, dead-value fix, clear() |
+| `mobile/lib/providers/user_status_provider.dart` | autoDispose.family |
+| `mobile/lib/ui_library/components/avatars/teq_avatar.dart` | ref.listen glow yönetimi, _effectiveStreamId kaldırıldı |
+
+---
+
+## §76 — AppEventBus + AppEventPublisher: Polling Timer'lardan Event-Driven Mimariye (2026-12-15)
+
+### Bağlam
+
+Rozet sayısı 30s Timer, canlı yayın listesi 30s Timer ile yenileniyordu. Farklı ekranlar aynı WS stream'ini ayrı ayrı subscribe ediyordu. Bu yaklaşım gereksiz ağ isteği, duplicate kod ve ölçeklenemez bağımlılık grafiği yaratıyordu.
+
+### Karar
+
+**Backend — `AppEventPublisher`:**
+- `push_badge_refresh(user_id)` → `notif:{user_id}` kanalına `{type: badge_refresh}` push
+- `push_to_notif_channel(user_id, payload)` → genel facade; `notification_service.py`'da her bildirim sonrası çağrılır
+- Tüm hardcoded `{"type": "badge_refresh"}` push'ları facade ile değiştirildi
+
+**Mobile — `AppEventBus`:**
+- `AppEventBus.init(ws, notifWs)`: her iki WS bağlantısını tek typed event akışında birleştirir
+- `on<T extends AppEvent>()`: `stream.where((e) => e is T).cast<T>()` ile tip güvenli subscribe
+
+**Sealed event hierarchy:**
+| Event | Kaynak | Tüketici |
+|-------|--------|----------|
+| `UserStatusChangedEvent` | notifWs `user_status_changed` | live/story providers, search VM |
+| `BadgeRefreshEvent` | notifWs `badge_refresh` | main VM |
+| `NotifWsReceivedEvent` | notifWs (tüm tipler) | home VM, notif tab VM, in-app banner |
+| `StreamStartedNotifEvent` | notifWs `notification/stream_started` | live list VM |
+| `StreamEndedWsEvent` | ws `stream_ended` | live list VM |
+| `StreamThumbnailUpdatedEvent` | ws `stream_thumbnail_updated` | live list VM |
+| `ListingCacheInvalidatedEvent` | ws `cache_invalidate` | main VM, home VM |
+| `CallWsEvent` | ws `call_*`, `incoming_*`, `connected` | incoming call overlay |
+| `DmWsEvent` | ws `message`, `connected`, `typing`, vb. | messages screen, conversations VM |
+
+**Kaldırılan Timer'lar:**
+- `main_view_model.dart`: `Timer? _badgeTimer` (30s polling)
+- `search_view_model.dart`: `Timer? _streamsTimer` (30s polling)
+
+**Tam migration tamamlandı (tüm dosyalar):** `home_view_model`, `live_list_view_model`, `in_app_notif_banner`, `incoming_call_overlay`, `messages_view_model` (3 VM), `messages_screen`.
+
+### Etkilenen Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `backend/app/services/app_event_publisher.py` | Yeni — badge_refresh + notif push facade |
+| `mobile/lib/core/app_event_bus.dart` | Yeni — sealed events + AppEventBus + provider |
+| `mobile/lib/screens/viewmodels/main_view_model.dart` | Timer kaldırma, AppEventBus subscribe |
+| `mobile/lib/screens/viewmodels/search_view_model.dart` | Timer kaldırma, debounce+SWR |
+| `mobile/lib/screens/viewmodels/home_view_model.dart` | NotifWsReceivedEvent migration |
+| `mobile/lib/screens/live/viewmodels/live_list_view_model.dart` | StreamEndedWsEvent + StreamThumbnailUpdatedEvent + StreamStartedNotifEvent |
+| `mobile/lib/widgets/in_app_notif_banner.dart` | NotifWsReceivedEvent migration |
+| `mobile/lib/widgets/incoming_call_overlay.dart` | CallWsEvent migration |
+| `mobile/lib/screens/viewmodels/messages_view_model.dart` | DmWsEvent + NotifWsReceivedEvent migration |
+| `mobile/lib/screens/messages_screen.dart` | DmWsEvent migration |
+| `mobile/lib/providers/live_stream_provider.dart` | UserStatusChangedEvent migration |
+| `mobile/lib/providers/story_provider.dart` | UserStatusChangedEvent migration |

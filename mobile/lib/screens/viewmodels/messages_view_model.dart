@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/app_event_bus.dart';
 import '../../repositories/message_repository.dart';
 import '../../services/cache_service.dart';
-import '../../services/notif_ws_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/push_notification_service.dart';
 import '../../services/storage_service.dart';
-import '../../services/ws_service.dart';
 
 // ─── Messages Screen View Model ──────────────────────────────────────────────
 
@@ -27,7 +26,7 @@ class MessagesUiState {
 class MessagesScreenViewModel extends AutoDisposeAsyncNotifier<MessagesUiState> {
   StreamSubscription<void>? _badgeSub;
   StreamSubscription<Map<String, dynamic>>? _fcmSub;
-  StreamSubscription<Map<String, dynamic>>? _wsSub;
+  StreamSubscription<AppEvent>? _dmEventSub;
 
   @override
   FutureOr<MessagesUiState> build() async {
@@ -35,14 +34,14 @@ class MessagesScreenViewModel extends AutoDisposeAsyncNotifier<MessagesUiState> 
     // zone'una gitmez → AsyncError state set edilmez.
     _badgeSub = PushNotificationService.badgeRefreshNeeded.stream.listen((_) => _loadCounts().ignore());
     _fcmSub = PushNotificationService.notificationStream.stream.listen((_) => _loadCounts().ignore());
-    _wsSub = ref.read(wsServiceProvider).messageStream.stream.listen((data) {
-      if (data['type'] == 'message') _loadCounts().ignore();
+    _dmEventSub = ref.read(appEventBusProvider).on<DmWsEvent>().listen((e) {
+      if (e.type == 'message') _loadCounts().ignore();
     });
 
     ref.onDispose(() {
       _badgeSub?.cancel();
       _fcmSub?.cancel();
-      _wsSub?.cancel();
+      _dmEventSub?.cancel();
     });
 
     final results = await Future.wait([
@@ -124,26 +123,24 @@ class MessagesTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
   // İlk N konuşmayı açılışta arka planda ısıtır (offline erişim için).
   static const _kPreWarmCount = 5;
   StreamSubscription<Map<String, dynamic>>? _fcmSub;
-  StreamSubscription<Map<String, dynamic>>? _wsSub;
+  StreamSubscription<AppEvent>? _dmEventSub;
   bool _loadInProgress = false;
 
   @override
   FutureOr<ConversationsUiState> build() {
     _fcmSub = PushNotificationService.notificationStream.stream.listen((_) => load(silent: true).ignore());
-    _wsSub = ref.read(wsServiceProvider).messageStream.stream.listen((data) {
-      final type = data['type'] as String?;
-      if (type == 'connected') {
-        // WS yeniden bağlandı: offline süreçte gelen mesajları yakala
+    _dmEventSub = ref.read(appEventBusProvider).on<DmWsEvent>().listen((e) {
+      if (e.type == 'connected') {
         load(silent: true).ignore();
-      } else if (type == 'message') {
-        _updateConversationInMemory(data);
+      } else if (e.type == 'message') {
+        _updateConversationInMemory(e.raw);
         PushNotificationService.badgeRefreshNeeded.add(null);
       }
     });
 
     ref.onDispose(() {
       _fcmSub?.cancel();
-      _wsSub?.cancel();
+      _dmEventSub?.cancel();
     });
 
     final myUserId = StorageService.currentUserIdSync;
@@ -305,25 +302,24 @@ class NotificationsTabViewModel extends AutoDisposeAsyncNotifier<NotificationsUi
   CacheService get _cache => ref.read(cacheServiceProvider);
 
   StreamSubscription<Map<String, dynamic>>? _sub;
-  StreamSubscription<Map<String, dynamic>>? _notifWsSub;
+  StreamSubscription<AppEvent>? _notifEventSub;
 
   @override
   FutureOr<NotificationsUiState> build() {
     // FCM / tap tabanlı yenileme (arka planda gelinen push)
     _sub = PushNotificationService.notificationStream.stream.listen((_) => load(silent: true).ignore());
     // Foreground WS bildirimi: optimistic prepend → arka planda tam yenileme
-    _notifWsSub = ref.read(notifWsServiceProvider).messageStream.stream.listen((data) {
-      final type = data['type'] as String?;
+    _notifEventSub = ref.read(appEventBusProvider).on<NotifWsReceivedEvent>().listen((e) {
+      final type = e.raw['type'] as String?;
       if (type == 'connected') {
-        // NotifWS yeniden bağlandı: offline süreçte gelen bildirimleri yakala
         load(silent: true).ignore();
       } else if (type == 'notification') {
-        _prependNotification(data);
+        _prependNotification(e.raw);
       }
     });
     ref.onDispose(() {
       _sub?.cancel();
-      _notifWsSub?.cancel();
+      _notifEventSub?.cancel();
     });
 
     final _notifKey = StorageService.cacheNotifications;
@@ -410,18 +406,18 @@ class RequestsTabViewModel extends AutoDisposeAsyncNotifier<ConversationsUiState
   CacheService get _cache => ref.read(cacheServiceProvider);
 
   StreamSubscription<Map<String, dynamic>>? _fcmSub;
-  StreamSubscription<Map<String, dynamic>>? _wsSub;
+  StreamSubscription<AppEvent>? _dmEventSub;
   bool _loadInProgress = false;
 
   @override
   FutureOr<ConversationsUiState> build() {
     _fcmSub = PushNotificationService.notificationStream.stream.listen((_) => load(silent: true).ignore());
-    _wsSub = ref.read(wsServiceProvider).messageStream.stream.listen((data) {
-      if (data['type'] == 'message') load(silent: true).ignore();
+    _dmEventSub = ref.read(appEventBusProvider).on<DmWsEvent>().listen((e) {
+      if (e.type == 'message') load(silent: true).ignore();
     });
     ref.onDispose(() {
       _fcmSub?.cancel();
-      _wsSub?.cancel();
+      _dmEventSub?.cancel();
     });
 
     final _reqKey = StorageService.cacheMessageRequests;

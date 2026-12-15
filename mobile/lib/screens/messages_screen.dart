@@ -29,6 +29,7 @@ import '../services/notification_service.dart';
 import '../services/offline_queue_service.dart';
 import '../services/storage_service.dart';
 import '../services/push_notification_service.dart';
+import '../core/app_event_bus.dart';
 import '../services/ws_service.dart';
 import 'public_profile_screen.dart';
 import 'follow_requests_screen.dart';
@@ -1262,7 +1263,7 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
   List<Map<String, dynamic>> _archiveMessages = [];
   bool _sending = false;
   bool _isOtherTyping = false;
-  StreamSubscription<Map<String, dynamic>>? _wsSub;
+  StreamSubscription<AppEvent>? _wsSub;
   int? _myUserId;
   Timer? _typingDebounce;       // inactivity → typing_stopped
   Timer? _typingThrottle;       // leading-edge throttle: max 1 event / 3s
@@ -1376,8 +1377,9 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen>
   }
 
   void _listenWs() {
-    _wsSub = _wsService.messageStream.stream.listen((data) {
-      final type = data['type'] as String?;
+    _wsSub = ref.read(appEventBusProvider).on<DmWsEvent>().listen((event) {
+      final data = event.raw;
+      final type = event.type;
 
       if (type == 'connected') {
         ref.read(messageThreadProvider(widget.otherUserId).notifier).refresh();

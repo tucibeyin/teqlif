@@ -18,6 +18,26 @@ logger = logging.getLogger(__name__)
 _STATUS_TTL = 300  # 5 dakika
 _DM_CHANNEL = "dm_broadcast"
 
+# Atomik GET+MERGE+SET: eş zamanlı yazmalarda alan kaybını önler (Redis WATCH gerektirmez).
+_LUA_MERGE_STATUS = """
+local raw = redis.call('GET', KEYS[1])
+local cur
+if raw then
+    cur = cjson.decode(raw)
+else
+    cur = {}
+    cur['is_live'] = false
+    cur['has_story'] = false
+    cur['active_stream_id'] = cjson.null
+end
+local patch = cjson.decode(ARGV[1])
+for k, v in pairs(patch) do
+    cur[k] = v
+end
+redis.call('SET', KEYS[1], cjson.encode(cur), 'EX', tonumber(ARGV[2]))
+return 1
+"""
+
 
 async def get_cached_status(uid: int) -> dict | None:
     """Redis'ten tek kullanıcı durumunu döner. Miss → None."""
@@ -53,15 +73,18 @@ async def get_cached_status_bulk(uids: list[int]) -> dict[int, dict]:
 
 
 async def _write_status(uid: int, patch: dict) -> None:
-    """Mevcut cache kaydını patch ile birleştirip Redis'e yazar."""
+    """Mevcut cache kaydını Lua scripti ile atomik olarak birleştirip Redis'e yazar."""
     try:
         from app.utils.redis_client import get_redis
 
         redis = await get_redis()
-        existing_raw = await redis.get(f"user:status:{uid}")
-        base = json.loads(existing_raw) if existing_raw else {"is_live": False, "has_story": False, "active_stream_id": None}
-        merged = {**base, **patch}
-        await redis.set(f"user:status:{uid}", json.dumps(merged), ex=_STATUS_TTL)
+        await redis.eval(
+            _LUA_MERGE_STATUS,
+            1,
+            f"user:status:{uid}",
+            json.dumps(patch),
+            str(_STATUS_TTL),
+        )
     except Exception as exc:
         logger.warning("[UserStatusCache] write failed uid=%d: %s", uid, exc)
 

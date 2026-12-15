@@ -42,6 +42,34 @@ class NotifWsReceivedEvent extends AppEvent {
   const NotifWsReceivedEvent(this.raw);
 }
 
+/// WS stream_ended olayı — canlı yayın listesinden kaldır.
+class StreamEndedWsEvent extends AppEvent {
+  final int streamId;
+  const StreamEndedWsEvent(this.streamId);
+}
+
+/// WS stream_thumbnail_updated olayı — thumbnail güncelle.
+class StreamThumbnailUpdatedEvent extends AppEvent {
+  final int streamId;
+  final String thumbnailUrl;
+  const StreamThumbnailUpdatedEvent({required this.streamId, required this.thumbnailUrl});
+}
+
+/// Arama WS olayı — incoming_call, call_accepted, call_ended vb. + connected (kurtarma).
+class CallWsEvent extends AppEvent {
+  final String type;
+  final Map<String, dynamic> raw;
+  const CallWsEvent(this.type, this.raw);
+}
+
+/// DM WS olayı — message, connected, messages_read, typing, typing_stopped,
+/// message_deleted, relationship_changed.
+class DmWsEvent extends AppEvent {
+  final String type;
+  final Map<String, dynamic> raw;
+  const DmWsEvent(this.type, this.raw);
+}
+
 // ── AppEventBus ───────────────────────────────────────────────────────────────
 
 /// DM WS + bildirim WS'yi tek tip, güçlü tip olay akışında birleştirir.
@@ -75,26 +103,58 @@ class AppEventBus {
         }
       case 'badge_refresh':
         _controller.add(const BadgeRefreshEvent());
-      case 'notification':
+      default:
+        // notification, connected ve diğer tüm notifWs mesajları → ham olay
         _controller.add(NotifWsReceivedEvent(data));
-        final notifType = data['notif_type'] as String?;
-        if (notifType == 'stream_started') {
-          final rawId = data['stream_id'];
-          final streamId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
-          if (streamId != null) {
-            _controller.add(StreamStartedNotifEvent(
-              streamId: streamId,
-              username: (data['sender_username'] ?? data['username'] ?? '') as String,
-            ));
+        if (type == 'notification') {
+          final notifType = data['notif_type'] as String?;
+          if (notifType == 'stream_started') {
+            final rawId = data['stream_id'];
+            final streamId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+            if (streamId != null) {
+              _controller.add(StreamStartedNotifEvent(
+                streamId: streamId,
+                username: (data['sender_username'] ?? data['username'] ?? '') as String,
+              ));
+            }
           }
         }
     }
   }
 
   void _onWsMessage(Map<String, dynamic> data) {
-    if (data['type'] == 'cache_invalidate' && data['scope'] == 'listing') {
-      final id = data['id'];
-      if (id is int) _controller.add(ListingCacheInvalidatedEvent(id));
+    final type = data['type'] as String?;
+    if (type == null) return;
+    switch (type) {
+      case 'cache_invalidate':
+        if (data['scope'] == 'listing') {
+          final id = data['id'];
+          if (id is int) _controller.add(ListingCacheInvalidatedEvent(id));
+        }
+      case 'stream_ended':
+        final streamId = data['stream_id'];
+        if (streamId is int) _controller.add(StreamEndedWsEvent(streamId));
+      case 'stream_thumbnail_updated':
+        final streamId = data['stream_id'];
+        final thumbUrl = data['thumbnail_url'] as String?;
+        if (streamId is int && thumbUrl != null) {
+          _controller.add(StreamThumbnailUpdatedEvent(streamId: streamId, thumbnailUrl: thumbUrl));
+        }
+      case 'connected':
+        // Hem arama kurtarma hem DM yeniden bağlanma için iki event yayınla.
+        _controller.add(CallWsEvent(type, data));
+        _controller.add(DmWsEvent(type, data));
+      case 'message':
+      case 'messages_read':
+      case 'typing':
+      case 'typing_stopped':
+      case 'message_deleted':
+      case 'relationship_changed':
+        _controller.add(DmWsEvent(type, data));
+      default:
+        if (type.startsWith('call') || type.startsWith('incoming')) {
+          _controller.add(CallWsEvent(type, data));
+        }
     }
   }
 
