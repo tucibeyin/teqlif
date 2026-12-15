@@ -1,7 +1,7 @@
 # coding: utf-8
 """OTA i18n — Public profile: kullanıcı bulunamadı ve yükleme hatası string'leri
 
-Revision ID: zzzzzzzzw_public_profile_error_i18n
+Revision ID: zzzzzzzzw_pub_profile_i18n
 Revises: zzzzzzzzv_share_instagram_fix
 Create Date: 2026-12-15
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "zzzzzzzzw_public_profile_error_i18n"
+revision = "zzzzzzzzw_pub_profile_i18n"
 down_revision = "zzzzzzzzv_share_instagram_fix"
 branch_labels = None
 depends_on = None
