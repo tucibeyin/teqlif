@@ -134,6 +134,9 @@ class _SwipeLiveScreenState extends ConsumerState<SwipeLiveScreen> {
 
   VoidCallback? _pipAction;
 
+  // Swipe sırasında erken prefetch için takip edilen hedef sayfa
+  int? _swipePrefetchTarget;
+
   @override
   void initState() {
     super.initState();
@@ -159,6 +162,7 @@ class _SwipeLiveScreenState extends ConsumerState<SwipeLiveScreen> {
     );
     _currentPage = _feedManager.getPageForLiveIndex(widget.initialIndex);
     _pageCtrl = PageController(initialPage: _currentPage);
+    _pageCtrl.addListener(_onPageScroll);
     
     _loadListingFeed();
     _dwellStart = DateTime.now().millisecondsSinceEpoch;
@@ -256,6 +260,7 @@ class _SwipeLiveScreenState extends ConsumerState<SwipeLiveScreen> {
     activeScreenCount--;
     _notifSub?.cancel();
     _streamCheckTimer?.cancel();
+    _pageCtrl.removeListener(_onPageScroll);
     _pageCtrl.dispose();
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -310,6 +315,30 @@ class _SwipeLiveScreenState extends ConsumerState<SwipeLiveScreen> {
         );
       });
       debugPrint('[${DateTime.now().toString()}] [EVENT: CTR_UPDATE] listingsPerGroup updated to $_currentListingsPerGroup based on avg dwell: $avgMs ms');
+    }
+  }
+
+  /// Swipe animasyonu %35'i geçtiğinde hedef yayın için erken prefetch başlatır.
+  /// _onPageChanged'den önce çalışır — WebRTC handshake swipe animasyonuyla paralel ilerler.
+  void _onPageScroll() {
+    final page = _pageCtrl.page;
+    if (page == null) return;
+
+    final lower = page.floor();
+    final upper = page.ceil();
+    if (lower == upper) {
+      _swipePrefetchTarget = null;
+      return;
+    }
+
+    final fraction = page - lower;
+    final target = fraction >= 0.35 ? upper : (fraction <= -0.35 ? lower : null);
+    if (target == null || target == _swipePrefetchTarget || target == _currentPage) return;
+    _swipePrefetchTarget = target;
+
+    final item = _feedManager.getItemAt(target);
+    if (item is LiveFeedItem) {
+      _connectionManager.prefetchNow(item.stream.id);
     }
   }
 

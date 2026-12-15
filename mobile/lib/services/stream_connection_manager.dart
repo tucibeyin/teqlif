@@ -21,28 +21,29 @@ class LiveSession extends ChangeNotifier {
   Room? room;
   JoinTokenOut? token;
   EventsListener<RoomEvent>? listener;
-  
+
   VideoTrack? hostVideoTrack;
   VideoTrack? coHostVideoTrack;
   String? hostParticipantSid;
-  
+
   LocalVideoTrack? localVideoTrack;
-  
+
   SessionState state = SessionState.none;
   bool isConnecting = false;
   bool isConnected = false;
   bool streamEnded = false;
   bool isDisposed = false;
+  /// true → peek-token ile bağlandı, viewer kaydı henüz oluşturulmadı.
+  /// false → joinStream ile bağlandı, viewer DB'ye yazıldı.
+  bool isPeeked = false;
   Object? error;
-  
+
   LiveSession(this.streamId);
-  
+
   void update() {
-    if (!isDisposed) {
-      notifyListeners();
-    }
+    if (!isDisposed) notifyListeners();
   }
-  
+
   @override
   void dispose() {
     isDisposed = true;
@@ -147,9 +148,17 @@ class StreamConnectionManager with WidgetsBindingObserver {
     return _sessions.putIfAbsent(streamId, () => LiveSession(streamId));
   }
 
-  /// Ekran açılmadan hemen önce erken bağlantı başlatır
+  /// Ekran açılmadan hemen önce erken bağlantı başlatır.
   void prefetchForImmediateJoin(int streamId) {
     updateViewport(activeStreamId: streamId, nextStreamIds: {}, farStreamIds: {});
+  }
+
+  /// Swipe threshold geçildiğinde hedef yayını anında prefetch'e alır.
+  /// Zaten bağlıysa no-op; bağlantı başlamışsa no-op.
+  void prefetchNow(int streamId) {
+    final session = getSession(streamId);
+    if (session.isConnected || session.isConnecting) return;
+    _setSessionState(streamId, SessionState.prefetched);
   }
 
   /// PageView kaydırıldıkça (veya feed yenilendikçe) çağrılır.
@@ -200,23 +209,43 @@ class StreamConnectionManager with WidgetsBindingObserver {
 
   Future<void> _setSessionState(int id, SessionState targetState) async {
     final session = getSession(id);
+
     if (session.state == targetState) {
-      // Eğer durum aynı ama bağlantı kopuksa ve state > none ise tekrar bağlanmayı dene
       if (targetState != SessionState.none && !session.isConnected && !_connectionLocks.contains(id)) {
         _connectRoom(session);
       }
       return;
     }
-    
+
     session.state = targetState;
 
     if (!session.isConnected && !_connectionLocks.contains(id)) {
-      // Arka planda bağlanmaya başla
       _connectRoom(session);
     } else if (session.isConnected) {
-      // Zaten bağlıysa abonelikleri güncelle
+      // Peek bağlantısı aktif oldu → arka planda viewer kaydını oluştur
+      if (targetState == SessionState.active && session.isPeeked) {
+        _upgradeToFullJoin(session);
+      }
       _scheduleTrackSubscriptions(session);
     }
+  }
+
+  /// Peek bağlantısını gerçek join'e yükseltir: DB'ye viewer kaydı yazar.
+  /// Görünür gecikme olmaz — bağlantı zaten kurulu, token arka planda alınır.
+  void _upgradeToFullJoin(LiveSession session) {
+    providerContainer
+        .read(streamServiceProvider)
+        .joinStream(session.streamId)
+        .then((freshToken) {
+          if (!session.isDisposed) {
+            session.token = freshToken;
+            session.isPeeked = false;
+          }
+        })
+        .catchError((_) {
+          // Soft fail: bağlantı zaten var, viewer kaydı oluşturulamadı.
+          // Yayın bitene kadar tekrar deneme gerekmez.
+        });
   }
 
   Future<void> _connectRoom(LiveSession session) async {
@@ -226,7 +255,14 @@ class StreamConnectionManager with WidgetsBindingObserver {
     session.update();
 
     try {
-      final token = await providerContainer.read(streamServiceProvider).joinStream(session.streamId);
+      // Aktif olmayan yayınlar peek-token ile bağlanır (viewer kaydı yok).
+      // Yalnızca active state gerçek join yaparak viewer kaydını oluşturur.
+      final bool usePeek = session.state != SessionState.active;
+      final token = usePeek
+          ? await providerContainer.read(streamServiceProvider).peekStream(session.streamId)
+          : await providerContainer.read(streamServiceProvider).joinStream(session.streamId);
+      session.isPeeked = usePeek;
+
       final room = Room(
         roomOptions: RoomOptions(
           adaptiveStream: true,

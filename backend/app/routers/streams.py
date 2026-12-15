@@ -22,7 +22,7 @@ from app.core.uow import SqlAlchemyUnitOfWork
 from app.database import get_db, get_uow
 from app.models.stream import LiveStream
 from app.models.user import User
-from app.schemas.stream import JoinTokenOut, StreamOut, StreamStart, StreamTokenOut, SwipeLiveConfig
+from app.schemas.stream import JoinTokenOut, PeekTokenOut, StreamOut, StreamStart, StreamTokenOut, SwipeLiveConfig
 from app.services.like_service import LikeService
 from app.services.subscription.tier import FEED_TOP_TIER_BOOST, TIER_STANDARD, is_top_tier, require_premium
 from app.utils.auth import bearer_scheme, decode_token, get_current_user
@@ -39,6 +39,7 @@ from app.use_cases.streams.commands.cohost_commands import (
     RemoveCohostCommand,
 )
 from app.use_cases.streams.commands.join_stream import JoinStreamCommand
+from app.use_cases.streams.commands.peek_stream import PeekStreamQuery
 from app.use_cases.streams.commands.lifecycle_commands import CancelPendingStreamCommand, ConfirmLiveCommand
 from app.use_cases.streams.commands.misc_commands import EndStreamCommand, UpdateThumbnailCommand
 from app.use_cases.streams.commands.start_stream import StartStreamCommand
@@ -542,6 +543,16 @@ async def get_viewers(
     current_user: User = Depends(get_current_user),
 ):
     return await GetViewersQuery(uow).execute(stream_id, current_user)
+
+
+@router.get("/{stream_id}/peek-token", response_model=PeekTokenOut)
+async def peek_stream_token(
+    stream_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Ön-bağlantı tokeni. Viewer kaydı oluşturmaz; Redis'te 90s cache'lenir."""
+    return await PeekStreamQuery(db).execute(stream_id, current_user)
 
 
 @router.post("/{stream_id}/join", response_model=JoinTokenOut)

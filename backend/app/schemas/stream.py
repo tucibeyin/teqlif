@@ -70,6 +70,18 @@ class JoinTokenOut(BaseModel):
     host_livekit_identity: str  # LiveKit token identity = str(host.id)
 
 
+class PeekTokenOut(BaseModel):
+    """Viewer kaydı oluşturmadan ön-bağlantı için hafif token."""
+    stream_id: int
+    room_name: str
+    livekit_url: str
+    token: str
+    title: str
+    category: str
+    host_username: str
+    host_livekit_identity: str
+
+
 class SwipeLiveConfig(BaseModel):
     """
     SwipeLive başlangıcında mobil uygulamaya gönderilen kişiselleştirme konfigürasyonu.

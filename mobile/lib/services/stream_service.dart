@@ -166,6 +166,15 @@ class StreamService {
     }
   }
 
+  /// Viewer kaydı oluşturmadan ön-bağlantı tokeni alır.
+  /// Yalnızca [StreamConnectionManager] tarafından prefetch için kullanılır.
+  Future<JoinTokenOut> peekStream(int streamId) async {
+    final body = await _api.call(
+      () async => http.get(Uri.parse('${_api.config.baseUrl}/streams/$streamId/peek-token'), headers: await _headers()),
+    );
+    return JoinTokenOut.fromJson(body);
+  }
+
   Future<JoinTokenOut> joinStream(int streamId) async {
     final body = await _api.call(
       () async => http.post(Uri.parse('${_api.config.baseUrl}/streams/$streamId/join'), headers: await _headers()),
