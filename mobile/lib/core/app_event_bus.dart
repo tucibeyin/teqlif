@@ -174,9 +174,10 @@ class AppEventBus {
 // ── Riverpod Provider ─────────────────────────────────────────────────────────
 
 /// Uygulama ömrü boyunca canlı tutulan merkezi olay yolcusu.
-/// MainViewModel.build() içinde init() çağrılır.
+/// WS servislerine provider içinde bağlanır — MainViewModel lifecycle'ına bağımlılık yok.
 final appEventBusProvider = Provider<AppEventBus>((ref) {
   final bus = AppEventBus();
+  bus.init(ref.read(wsServiceProvider), ref.read(notifWsServiceProvider));
   ref.onDispose(bus.dispose);
   return bus;
 });

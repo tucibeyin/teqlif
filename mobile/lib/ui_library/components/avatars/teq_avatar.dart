@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../config/app_colors.dart';
 import '../../../config/theme.dart';
+import '../../../models/user_status.dart';
 import '../../../providers/user_status_provider.dart';
 import '../../../services/image_cache_manager.dart';
 import '../badges/tier_crown_badge.dart';
@@ -56,15 +57,23 @@ class _TeqAvatarState extends ConsumerState<TeqAvatar>
   void initState() {
     super.initState();
     _seedRepository();
-    if (widget.isLive) _startGlow();
+    // Repo'da zaten WS ile güncel veri olabilir; prop değil efektif duruma bak.
+    if (_effectiveIsLive) _startGlow();
   }
 
   @override
   void didUpdateWidget(TeqAvatar old) {
     super.didUpdateWidget(old);
-    _seedRepository();
-    // Sadece prop değişimini yönet — repo-driven değişimler ref.listen tarafından yönetilir.
-    if (widget.userId == null) {
+    // Yalnızca prop değiştiğinde seed et — aksi halde scroll/rebuild WS durumunu ezer.
+    final propsChanged = old.userId != widget.userId ||
+        old.isLive != widget.isLive ||
+        old.hasStory != widget.hasStory ||
+        old.activeStreamId != widget.activeStreamId;
+    if (propsChanged) {
+      Future.microtask(_seedRepository); // build döngüsü dışında stream broadcast
+    }
+    // userId=null: WS yok, prop değişimini doğrudan glow'a yansıt.
+    if (widget.userId == null && propsChanged) {
       if (widget.isLive && !old.isLive) _startGlow();
       else if (!widget.isLive && old.isLive) _stopGlow();
     }

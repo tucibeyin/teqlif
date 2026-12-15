@@ -4905,7 +4905,9 @@ Avatar bileşenleri `is_live` ve `has_story` durumunu HTTP endpoint'ten alıyord
 - `userStatusProvider`: `StreamProvider.autoDispose.family<UserStatus, int>` — bellek sızıntısı giderildi
 - `TeqAvatar`: `userId` verildiğinde repository'yi izler; WS push → rebuild → glow animasyonu `ref.listen` ile tetiklenir (build() side-effect yok)
 
-**Trade-off:** 300s TTL sonrası Redis miss → DB'den çekme yerine `has_story=false` fallback. Kabul edilebilir: hikaye 24sa'dir, 5dk liveness yeterli.
+**TTL clobber çözümü:** 300s TTL dolmuşsa Lua'nın `{is_live:false, has_story:false}` varsayılanı yanlış push üretir (ör. 10dk canlı yayındayken hikaye atılınca `is_live:false` gider). `_write_status` önce `redis.exists` denetler; miss ise `_fetch_status_from_db` ile `LiveStream.is_live` + `Story.status=ready` sorgusundan gerçek tabanı çeker ve `NX=True` ile önbelleğe alır; sonra Lua patch'i güvenle uygular.
+
+**`clear()` çağrı noktaları:** `profile_screen.dart` logout butonu + `main_view_model.dart` `_authFailedSub` → her iki logout yolu için repository temizlenir.
 
 ### Etkilenen Dosyalar
 

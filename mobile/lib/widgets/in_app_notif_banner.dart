@@ -6,7 +6,6 @@ import '../config/app_colors.dart';
 import '../core/app_event_bus.dart';
 import '../screens/viewmodels/main_view_model.dart';
 import '../screens/viewmodels/notification_settings_view_model.dart';
-import '../services/push_notification_service.dart';
 
 // ── In-app notification data ──────────────────────────────────────────────────
 
@@ -114,8 +113,8 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
   void _onNotifEvent(NotifWsReceivedEvent event) {
     final data = event.raw;
     if (data['type'] != 'notification') return;
-    PushNotificationService.badgeRefreshNeeded.add(null);
-    // Üye kullanıcı banner'ı kapattıysa gösterme (standart kullanıcıda ayar yok → her zaman true).
+    // Badge refresh, backend'in gönderdiği ayrı badge_refresh WS olayı ile tetikleniyor.
+    // Burada tekrar badgeRefreshNeeded.add() çağırmak çift HTTP isteğine yol açar.
     final bannerEnabled = ref.read(notificationSettingsProvider).valueOrNull?.inAppBannerEnabled ?? true;
     if (!bannerEnabled) return;
     ref.read(inAppNotifProvider.notifier).show(InAppNotif.fromWs(data));

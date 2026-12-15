@@ -83,6 +83,7 @@ import '../services/iap_service.dart';
 import 'wallet/teqlik_conversion_tab.dart';
 import 'wallet/convert_minutes_sheet.dart';
 import 'viewmodels/wallet_conversion_view_model.dart';
+import '../providers/user_status_provider.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -2312,6 +2313,7 @@ class _SettingsScreenState extends ConsumerState<_SettingsScreen> {
                   ),
                   onTap: () => _logoutGuard.run(() async {
                     final nav = Navigator.of(context);
+                    ref.read(userStatusRepositoryProvider).clear();
                     await ref.read(authServiceProvider).logout();
                     nav.pushNamedAndRemoveUntil('/login', (_) => false);
                   }),

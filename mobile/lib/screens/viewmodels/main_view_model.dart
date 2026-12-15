@@ -4,7 +4,6 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/app_event_bus.dart';
-import '../../../models/user_status.dart';
 import '../../../providers/user_status_provider.dart';
 import '../../../services/analytics_service.dart';
 import '../../../services/auth_service.dart';
@@ -115,9 +114,7 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
   }
 
   void _initListeners() {
-    // AppEventBus'ı her iki WS servisine bağla
     final bus = ref.read(appEventBusProvider);
-    bus.init(ref.read(wsServiceProvider), ref.read(notifWsServiceProvider));
 
     // FCM ön plan — badge + analitik (FCM yolu, timer değil)
     _fcmSub = FirebaseMessaging.onMessage.listen((msg) {
@@ -138,6 +135,7 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
     });
 
     _authFailedSub = ref.read(authServiceProvider).authFailedStream.stream.listen((_) {
+      ref.read(userStatusRepositoryProvider).clear();
       ref.read(authServiceProvider).logout().then((_) {
         state = AsyncValue.data(state.value!.copyWith(
           navigationData: const MainNavigationData(event: MainNavigationEvent.toLogin),
@@ -162,11 +160,7 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
 
     // USER-STATUS: BE'den gelen is_live/has_story → UserStatusRepository (avatar güncelleme)
     _userStatusEventSub = bus.on<UserStatusChangedEvent>().listen((event) {
-      final repo = ref.read(userStatusRepositoryProvider);
-      repo.applyWsUpdate(event.status);
-      if (event.status.isLive && event.status.activeStreamId != null) {
-        repo.markLive(event.status.userId, event.status.activeStreamId!);
-      }
+      ref.read(userStatusRepositoryProvider).applyWsUpdate(event.status);
     });
   }
 

@@ -72,16 +72,70 @@ async def get_cached_status_bulk(uids: list[int]) -> dict[int, dict]:
         return {}
 
 
+async def _fetch_status_from_db(uid: int) -> dict:
+    """
+    Redis cache miss durumunda DB'den gerçek is_live / has_story değerlerini okur.
+    300s TTL dolmuşsa Lua'nın false varsayılanı yerine doğru taban sağlar.
+    """
+    try:
+        from sqlalchemy import func, select
+
+        from app.database import AsyncSessionLocal
+        from app.models.stream import LiveStream
+        from app.models.story import Story
+
+        async with AsyncSessionLocal() as db:
+            stream_id = (
+                await db.execute(
+                    select(LiveStream.id)
+                    .where(LiveStream.host_id == uid, LiveStream.is_live.is_(True))
+                    .limit(1)
+                )
+            ).scalar()
+
+            has_story = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(Story)
+                    .where(
+                        Story.user_id == uid,
+                        Story.status == "ready",
+                        Story.expires_at > func.now(),
+                    )
+                )
+            ).scalar() > 0
+
+        return {
+            "is_live": stream_id is not None,
+            "has_story": has_story,
+            "active_stream_id": stream_id,
+        }
+    except Exception as exc:
+        logger.warning("[UserStatusCache] DB fallback failed uid=%d: %s", uid, exc)
+        return {"is_live": False, "has_story": False, "active_stream_id": None}
+
+
 async def _write_status(uid: int, patch: dict) -> None:
-    """Mevcut cache kaydını Lua scripti ile atomik olarak birleştirip Redis'e yazar."""
+    """
+    Mevcut cache kaydını Lua scripti ile atomik olarak birleştirip Redis'e yazar.
+    Cache miss (300s TTL dolmuş) durumunda DB'den gerçek taban değerlerini okur —
+    bu sayede uzun yayın + hikaye gibi eş zamanlı durumlarda yanlış false push engellenir.
+    """
     try:
         from app.utils.redis_client import get_redis
 
         redis = await get_redis()
+        key = f"user:status:{uid}"
+
+        if not await redis.exists(key):
+            base = await _fetch_status_from_db(uid)
+            # nx=True: eş zamanlı başka bir istek seti kaçırmaz
+            await redis.set(key, json.dumps(base), ex=_STATUS_TTL, nx=True)
+
         await redis.eval(
             _LUA_MERGE_STATUS,
             1,
-            f"user:status:{uid}",
+            key,
             json.dumps(patch),
             str(_STATUS_TTL),
         )
