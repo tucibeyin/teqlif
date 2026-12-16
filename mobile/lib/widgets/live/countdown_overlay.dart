@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/countdown_provider.dart';
@@ -91,28 +90,11 @@ class _OverlayContent extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // ── Vinyeting: kenarlar koyulaşır, merkez şeffaf ──────────────────────
-        ClipRect(
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment.center,
-                  radius: 0.75,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.55),
-                  ],
-                  stops: const [0.35, 1.0],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // ── Orta rakam ────────────────────────────────────────────────────────
-        Center(
+        // ── Rakam: ekranın üst bölümünde, blur/overlay yok ───────────────────
+        // Alignment(0, -0.35): dikey eksenin biraz üst yarısı — aksiyon
+        // butonlarını (teklif, sohbet) gölgelemez.
+        Align(
+          alignment: const Alignment(0, -0.35),
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
             transitionBuilder: (child, anim) {
@@ -128,12 +110,12 @@ class _OverlayContent extends StatelessWidget {
               '$remaining',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 180,
+                fontSize: 110,
                 fontWeight: FontWeight.w900,
                 color: _numberColor(remaining),
                 height: 1.0,
                 shadows: _shadows(remaining),
-                letterSpacing: -8,
+                letterSpacing: -4,
               ),
             ),
           ),

@@ -109,7 +109,7 @@ class _CommerceActivityToggleState extends ConsumerState<CommerceActivityToggle>
             curve: Curves.easeInOut,
             clipBehavior: Clip.hardEdge,
             width: widget.isOpen ? 32 : 38,
-            height: widget.isOpen ? kCommerceActivityH / 2 : 160,
+            height: widget.isOpen ? kCommerceActivityH : 160,
             padding: widget.isOpen
                 ? EdgeInsets.zero
                 : const EdgeInsets.symmetric(vertical: 14),
