@@ -179,7 +179,7 @@ Future<void> _showRegularNotification({
       iOS: DarwinNotificationDetails(
         presentAlert: true,
         presentBadge: false,
-        presentSound: false,
+        presentSound: true,
       ),
     ),
     payload: data != null ? jsonEncode(data) : null,

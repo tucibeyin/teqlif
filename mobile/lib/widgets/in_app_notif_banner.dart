@@ -6,6 +6,7 @@ import '../config/app_colors.dart';
 import '../core/app_event_bus.dart';
 import '../screens/viewmodels/main_view_model.dart';
 import '../screens/viewmodels/notification_settings_view_model.dart';
+import '../services/storage_service.dart';
 
 // ── In-app notification data ──────────────────────────────────────────────────
 
@@ -95,6 +96,7 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
   late final Animation<Offset> _slide;
   Timer? _autoDismiss;
   StreamSubscription<AppEvent>? _notifEventSub;
+  StreamSubscription<AppEvent>? _dmEventSub;
 
   @override
   void initState() {
@@ -108,6 +110,7 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
         .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
 
     _notifEventSub = ref.read(appEventBusProvider).on<NotifWsReceivedEvent>().listen(_onNotifEvent);
+    _dmEventSub = ref.read(appEventBusProvider).on<DmWsEvent>().listen(_onDmEvent);
   }
 
   void _onNotifEvent(NotifWsReceivedEvent event) {
@@ -120,10 +123,31 @@ class _InAppNotifBannerState extends ConsumerState<InAppNotifBanner>
     ref.read(inAppNotifProvider.notifier).show(InAppNotif.fromWs(data));
   }
 
+  void _onDmEvent(DmWsEvent event) {
+    if (event.type != 'message') return;
+    final bannerEnabled = ref.read(notificationSettingsProvider).valueOrNull?.inAppBannerEnabled ?? true;
+    if (!bannerEnabled) return;
+    // Gönderenin kendi mesajları için banner gösterme
+    final currentUserId = StorageService.currentUserIdSync;
+    final senderId = (event.raw['sender_id'] as num?)?.toInt();
+    if (currentUserId != null && senderId == currentUserId) return;
+    final username = event.raw['sender_username'] as String? ?? '';
+    if (username.isEmpty) return;
+    ref.read(inAppNotifProvider.notifier).show(InAppNotif(
+      id: (event.raw['id'] as num?)?.toInt() ?? 0,
+      notifType: 'message',
+      title: username,
+      body: event.raw['content'] as String?,
+      relatedId: senderId,
+      senderUsername: username,
+    ));
+  }
+
   @override
   void dispose() {
     _autoDismiss?.cancel();
     _notifEventSub?.cancel();
+    _dmEventSub?.cancel();
     _ctrl.dispose();
     super.dispose();
   }

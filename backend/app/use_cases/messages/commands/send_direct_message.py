@@ -214,7 +214,21 @@ class SendDirectMessageCommand:
                     "sender_username": sender_username,
                 },
             )
-        elif not is_new_request and not is_pending_for_initiator:
+        elif is_new_request:
+            await send_message_push(
+                receiver_id,
+                {
+                    "type": "message",
+                    "i18n": {
+                        "title_key": "notifMsgRequest",
+                        "title_params": {"username": sender_username},
+                    },
+                    "body": content[:100],
+                    "related_id": sender_id,
+                    "sender_username": sender_username,
+                },
+            )
+        elif not is_pending_for_initiator:
             await send_message_push(
                 receiver_id,
                 {
