@@ -49,7 +49,10 @@ class CountdownNotifier extends StateNotifier<CountdownState> {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final remaining = ((endsAtMs - nowMs) / 1000).ceil()
         .clamp(0, kCountdownTotalSeconds);
-    if (remaining <= 0) return; // Sunucu tarafında zaten bitti
+    if (remaining <= 0) {
+      state = const CountdownState.idle(); // Önceden running olsa da sıfırla
+      return;
+    }
     state = CountdownState(remaining);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }

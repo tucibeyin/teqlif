@@ -13,6 +13,7 @@ Geriye dönük uyumluluk re-exportları:
 import asyncio
 import contextlib
 import json
+import time
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -144,7 +145,11 @@ async def _handle_ws_message(
     host_id: int | None = None,
     room_name: str | None = None,
 ) -> None:
-    """Gelen WS payload tipine göre message veya host_pin işleyicisine yönlendirir."""
+    """Gelen WS payload tipine göre ilgili işleyiciye yönlendirir.
+
+    Desteklenen tipler: message, host_pin, countdown_start (host-only),
+    countdown_cancel (host-only).
+    """
     msg_type = payload.get("type")
     if msg_type == WS.MESSAGE:
         await _handle_chat_message(
@@ -174,14 +179,12 @@ async def _handle_countdown_event(*, stream_id: int, event_type: str) -> None:
     bağlantı anında aktif sayımı yakalayabilir.
     COUNTDOWN_CANCEL: Redis anahtarı silinir.
     """
-    import time as _time
-
     payload: dict = {"type": event_type}
     try:
         redis = await get_redis()
         key = f"countdown:{stream_id}"
         if event_type == WS.COUNTDOWN_START:
-            ends_at = int(_time.time() * 1000) + (_COUNTDOWN_DURATION_SECS * 1000)
+            ends_at = int(time.time() * 1000) + (_COUNTDOWN_DURATION_SECS * 1000)
             await redis.set(key, str(ends_at), ex=_COUNTDOWN_TTL_SECS)
             payload["ends_at"] = ends_at
         else:
@@ -577,12 +580,11 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
 
             # Aktif geri sayım varsa yeni bağlanana ends_at ile gönder
             try:
-                import time as _time
                 _cd_redis = await get_redis()
                 _cd_raw = await _cd_redis.get(f"countdown:{stream_id}")
                 if _cd_raw:
                     _ends_at = int(_cd_raw.decode() if isinstance(_cd_raw, bytes) else _cd_raw)
-                    if _ends_at > int(_time.time() * 1000):
+                    if _ends_at > int(time.time() * 1000):
                         await safe_send_json(
                             websocket,
                             {"type": WS.COUNTDOWN_START, "ends_at": _ends_at},
