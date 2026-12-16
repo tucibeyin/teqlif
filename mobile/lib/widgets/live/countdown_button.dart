@@ -181,6 +181,7 @@ class _ExpandedBtn extends StatelessWidget {
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(Icons.timer_rounded, color: color, size: 14),
               const SizedBox(width: 6),
