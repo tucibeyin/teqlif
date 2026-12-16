@@ -12,7 +12,7 @@ from app.models.user import User
 from app.services.fraud_detection_service import _log_fraud_attempt
 
 # ── Mutlak tavan (doğrulanmış/doğrulanmamış ayrımı olmaksızın her kullanıcı için) ──
-_ABSOLUTE_MAX_BID_TL = 500_000.0  # platform teklif tavanı (TL)
+_ABSOLUTE_MAX_BID_TL = 1_000_000_000.0  # platform teklif tavanı (TL)
 _MAX_MULTIPLIER_HARD = 15.0  # mevcut teklifin 15× üzeri → troll
 
 # ── Telefon doğrulaması gerektiren eşikler ──
