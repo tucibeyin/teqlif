@@ -153,5 +153,10 @@
   "USER_ALREADY_DELETED": "Benutzer wurde bereits gelöscht.",
   "ACTIVE_BALANCE_OR_WITHDRAWAL_PENDING": "Sie können Ihr Konto nicht löschen, solange Sie ein aktives Guthaben oder eine ausstehende Auszahlungsanfrage haben.",
   "USER_FCM_NOT_FOUND": "Benutzer nicht gefunden oder FCM-Token fehlt.",
-  "STORY_DELETE_FORBIDDEN": "Sie dürfen diese Story nicht löschen."
+  "STORY_DELETE_FORBIDDEN": "Sie dürfen diese Story nicht löschen.",
+  "countdownStartBtn": "Countdown starten",
+  "countdownCancelTitle": "Countdown abbrechen?",
+  "countdownCancelBody": "Der Countdown wird gestoppt und zurückgesetzt.",
+  "countdownCancelConfirm": "Abbrechen",
+  "countdownResume": "Weiter"
 }

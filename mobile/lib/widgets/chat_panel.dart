@@ -226,6 +226,12 @@ class ChatPanel extends ConsumerStatefulWidget {
   /// Pin state değişince çağrılır: true = aktif pin var, false = pin yok.
   final void Function(bool hasPinned)? onPinChanged;
 
+  /// Host geri sayım başlattığında tüm odaya gelir.
+  final VoidCallback? onCountdownStart;
+
+  /// Host geri sayımı iptal ettiğinde tüm odaya gelir.
+  final VoidCallback? onCountdownCancel;
+
   const ChatPanel({
     super.key,
     required this.streamId,
@@ -252,6 +258,8 @@ class ChatPanel extends ConsumerStatefulWidget {
     this.onHypeUpdate,
     this.onHypeAlert,
     this.onPinChanged,
+    this.onCountdownStart,
+    this.onCountdownCancel,
   });
 
   @override
@@ -569,6 +577,10 @@ class ChatPanelState extends ConsumerState<ChatPanel> {
           } else if (json['type'] == 'hype_alert') {
             final message = json['message'] as String? ?? '';
             widget.onHypeAlert?.call(message);
+          } else if (json['type'] == 'countdown_start') {
+            widget.onCountdownStart?.call();
+          } else if (json['type'] == 'countdown_cancel') {
+            widget.onCountdownCancel?.call();
           } else if (json['type'] == 'error') {
             final code = json['code'] as String? ?? '';
             if (code == 'rate_limited' && mounted) {
@@ -760,6 +772,16 @@ class ChatPanelState extends ConsumerState<ChatPanel> {
   /// Boş string = sabiti kaldır komutu, gönderilmeli.
   void sendHostPin(String content) {
     _ws?.send({'type': 'host_pin', 'content': content.trim()});
+  }
+
+  /// Host tarafından çağrılır — geri sayımı başlatır ve tüm odaya yayınlar.
+  void sendCountdownStart() {
+    _ws?.send({'type': 'countdown_start'});
+  }
+
+  /// Host tarafından çağrılır — geri sayımı iptal eder ve tüm odaya yayınlar.
+  void sendCountdownCancel() {
+    _ws?.send({'type': 'countdown_cancel'});
   }
 
   void _showHistory() {

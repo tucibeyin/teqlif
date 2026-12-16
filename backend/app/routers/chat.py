@@ -159,6 +159,15 @@ async def _handle_ws_message(
         )
     elif msg_type == WS.HOST_PIN and is_host:
         await _handle_host_pin(stream_id=stream_id, payload=payload, username=username)
+    elif msg_type == WS.COUNTDOWN_START and is_host:
+        await _handle_countdown_event(stream_id=stream_id, event_type=WS.COUNTDOWN_START)
+    elif msg_type == WS.COUNTDOWN_CANCEL and is_host:
+        await _handle_countdown_event(stream_id=stream_id, event_type=WS.COUNTDOWN_CANCEL)
+
+
+async def _handle_countdown_event(*, stream_id: int, event_type: str) -> None:
+    """Geri sayım olayını tüm odaya yayınlar. Sadece host tarafından tetiklenir."""
+    await publish_chat(stream_id, {"type": event_type})
 
 
 async def _handle_chat_message(

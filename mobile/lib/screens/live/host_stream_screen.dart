@@ -35,6 +35,7 @@ import '../../ui_library/components/live/commerce_activity_overlay.dart';
 import '../../ui_library/components/live/commerce_activity_toggle.dart';
 import '../../ui_library/foundation/teq_spacing.dart';
 import '../../providers/commerce_activity_provider.dart';
+import '../../widgets/live/countdown_button.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/network/api_client.dart';
 import '../../services/image_cache_manager.dart';
@@ -1273,7 +1274,7 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
                 ),
               ),
 
-            // ── Aktivite Paneli (Teklif + DS) — en üstte, sürüklenebilir ─────────
+            // ── Aktivite Paneli (Teklif + DS) + Geri Sayım Butonu ────────────
             // live=false iken Builder ağaca girmez → ref.watch(commerceActivityProvider)
             // kaydı olmaz → loadHistory bitişinden gelen erken rebuild engellenir.
             if (live && widget.streamToken.category != 'chat')
@@ -1286,51 +1287,61 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
                     0,
                     (s, g) => s + g.events.length,
                   );
-                  if (totalEvents == 0) {
-                    return const Positioned(
-                      top: 0,
-                      right: 0,
-                      child: SizedBox.shrink(),
-                    );
-                  }
                   return Positioned(
                     top: _activityPanelTop!,
                     right: 0,
-                    child: Row(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onPanUpdate: (d) {
-                            setState(() {
-                              _activityPanelTop =
-                                  (_activityPanelTop! + d.delta.dy).clamp(
-                                    topPad + 50.0,
-                                    screenH - botPad - 260.0,
-                                  );
-                            });
-                          },
-                          child: CommerceActivityToggle(
-                            isOpen: _activityVisible,
-                            count: totalEvents,
-                            onToggle: () => setState(
-                              () => _activityVisible = !_activityVisible,
-                            ),
+                        // Aktivite paneli — yalnızca event varsa göster
+                        if (totalEvents > 0)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onPanUpdate: (d) {
+                                  setState(() {
+                                    _activityPanelTop =
+                                        (_activityPanelTop! + d.delta.dy).clamp(
+                                          topPad + 50.0,
+                                          screenH - botPad - 260.0,
+                                        );
+                                  });
+                                },
+                                child: CommerceActivityToggle(
+                                  isOpen: _activityVisible,
+                                  count: totalEvents,
+                                  onToggle: () => setState(
+                                    () => _activityVisible = !_activityVisible,
+                                  ),
+                                ),
+                              ),
+                              AnimatedOpacity(
+                                duration: const Duration(milliseconds: 200),
+                                opacity: _activityVisible ? 1.0 : 0.0,
+                                child: SizedBox(
+                                  width: _activityVisible ? 148 : 0,
+                                  height: kCommerceActivityH,
+                                  child: CommerceActivityOverlay(
+                                    groups: activityGroups,
+                                    scrollController: _activityScrollCtrl,
+                                    onUsernameTap: _showModSheet,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        AnimatedOpacity(
-                          duration: const Duration(milliseconds: 200),
-                          opacity: _activityVisible ? 1.0 : 0.0,
-                          child: SizedBox(
-                            width: _activityVisible ? 148 : 0,
-                            height: kCommerceActivityH,
-                            child: CommerceActivityOverlay(
-                              groups: activityGroups,
-                              scrollController: _activityScrollCtrl,
-                              onUsernameTap: _showModSheet,
-                            ),
-                          ),
+                        // Geri sayım butonu — her zaman görünür (event bağımsız)
+                        CountdownButton(
+                          streamId: widget.streamToken.streamId,
+                          isExpanded: _activityVisible,
+                          onSendStart: () =>
+                              _chatKey.currentState?.sendCountdownStart(),
+                          onSendCancel: () =>
+                              _chatKey.currentState?.sendCountdownCancel(),
                         ),
                       ],
                     ),

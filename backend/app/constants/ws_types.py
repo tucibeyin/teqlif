@@ -88,3 +88,7 @@ USER_STATUS_CHANGED = "user_status_changed"  # is_live/has_story — takipçiler
 
 # ── Rozet & Badge ─────────────────────────────────────────────────────────────
 BADGE_REFRESH = "badge_refresh"  # {"type": "badge_refresh"} — 30s poll yerine anlık
+
+# ── Geri Sayım ───────────────────────────────────────────────────────────────
+COUNTDOWN_START = "countdown_start"   # Host başlattı → tüm odaya broadcast
+COUNTDOWN_CANCEL = "countdown_cancel" # Host iptal etti → tüm odaya broadcast

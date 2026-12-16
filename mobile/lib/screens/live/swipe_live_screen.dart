@@ -51,6 +51,8 @@ import '../../services/category_service.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../core/user_tier.dart';
 import '../../widgets/tier_badge.dart';
+import '../../providers/countdown_provider.dart';
+import '../../widgets/live/countdown_overlay.dart';
 
 // ── SwipeLiveScreen ──────────────────────────────────────────────────────────
 
@@ -1529,6 +1531,12 @@ class _SwipeLivePageState extends ConsumerState<_SwipeLivePage>
                         _handleCoHostRemoved();
                       }
                     },
+                    onCountdownStart: () {
+                      ref.read(countdownProvider(widget.stream.id).notifier).start();
+                    },
+                    onCountdownCancel: () {
+                      ref.read(countdownProvider(widget.stream.id).notifier).cancel();
+                    },
                     onUsernameTap: (username) {
                       if (_isCoHost) {
                         _showCoHostModSheet(username);
@@ -1599,6 +1607,8 @@ class _SwipeLivePageState extends ConsumerState<_SwipeLivePage>
               ),
             ),
           ),
+        // ── Geri sayım FOMO overlay ──────────────────────────────────────
+        CountdownOverlay(streamId: widget.stream.id),
         // ── Kazanan konfetisi — tüm ekranı kaplar ───────────────────────
         Align(
           alignment: Alignment.topCenter,

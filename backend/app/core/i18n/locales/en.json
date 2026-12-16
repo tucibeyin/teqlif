@@ -153,5 +153,10 @@
   "USER_ALREADY_DELETED": "User has already been deleted.",
   "ACTIVE_BALANCE_OR_WITHDRAWAL_PENDING": "You cannot delete your account while you have an active balance or a pending withdrawal request.",
   "USER_FCM_NOT_FOUND": "User not found or FCM token missing.",
-  "STORY_DELETE_FORBIDDEN": "You are not allowed to delete this story."
+  "STORY_DELETE_FORBIDDEN": "You are not allowed to delete this story.",
+  "countdownStartBtn": "Start Countdown",
+  "countdownCancelTitle": "Cancel Countdown?",
+  "countdownCancelBody": "The countdown will be stopped and reset.",
+  "countdownCancelConfirm": "Cancel It",
+  "countdownResume": "Continue"
 }
