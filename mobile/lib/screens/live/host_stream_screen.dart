@@ -118,6 +118,8 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
     // Navigasyon callback'lerini ViewModel'e bağla
     _vm.onNavigateToReport = (id, title) {
       if (!mounted) return;
+      _thumbTimer?.cancel();
+      _thumbTimer = null;
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
@@ -128,6 +130,8 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
     };
     _vm.onNavigateHome = () {
       if (!mounted) return;
+      _thumbTimer?.cancel();
+      _thumbTimer = null;
       Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
     };
 
