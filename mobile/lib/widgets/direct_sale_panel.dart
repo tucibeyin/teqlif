@@ -350,6 +350,7 @@ class _IdleHostPanel extends ConsumerWidget {
           // ✕ Ana panele dön
           _pillIconBtn(
             icon: Icons.close_rounded,
+            color: const Color(0xFFEF4444),
             onTap: onExit,
           ),
           const SizedBox(width: 8),
@@ -378,17 +379,19 @@ class _IdleHostPanel extends ConsumerWidget {
     VoidCallback? onTap,
   }) {
     final hasLabel = label != null;
+    final hasColor = color != null;
+    final isPill = hasLabel || hasColor;
     final bg = color ?? Colors.white.withValues(alpha: 0.15);
     return LivePressBtn(
       onTap: onTap,
       child: Container(
-        padding: hasLabel
+        padding: isPill
             ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
             : const EdgeInsets.all(7),
         decoration: BoxDecoration(
-          color: hasLabel ? bg : Colors.white.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(hasLabel ? 20 : 8),
-          border: hasLabel
+          color: isPill ? bg : Colors.white.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(isPill ? 20 : 8),
+          border: isPill
               ? null
               : Border.all(color: Colors.white.withValues(alpha: 0.3)),
         ),
@@ -405,7 +408,7 @@ class _IdleHostPanel extends ConsumerWidget {
                           fontWeight: FontWeight.w700)),
                 ],
               )
-            : Icon(icon, color: Colors.white54, size: 16),
+            : Icon(icon, color: isPill ? Colors.white : Colors.white54, size: 16),
       ),
     );
   }

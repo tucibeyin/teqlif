@@ -453,14 +453,14 @@ class _AuctionPanelState extends ConsumerState<AuctionPanel> {
       return const SizedBox.shrink();
     }
 
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Host + active/paused/pending → full card layout
-          if (_isHostLike && (state.isActive || state.isPaused || state.isPending))
+    // Active/paused/pending: geniş kart (12px yan kenar boşluğuyla)
+    if (_isHostLike && (state.isActive || state.isPaused || state.isPending)) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             _AuctionHostActiveCard(
               state: state,
               fmt: _fmt,
@@ -473,104 +473,124 @@ class _AuctionPanelState extends ConsumerState<AuctionPanel> {
               onShowListing: state.listingId != null
                   ? () => _showListingPopup(context, state.listingId!)
                   : null,
-            )
-          else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-              ),
-              child: Row(
-                children: [
-                  // Status badge
-                  _statusBadge(state),
-                  const SizedBox(width: 8),
-                  // Ürün + fiyat
-                  Expanded(
-                    child: LivePressBtn(
-                      onTap: (!_isHostLike && state.listingId != null)
-                          ? () => _showListingPopup(context, state.listingId!)
-                          : null,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (state.itemName != null)
-                                  Text(
-                                    state.itemName!,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                if (state.currentBid != null ||
-                                    state.startPrice != null)
-                                  Text(
-                                    '₺${_fmt(state.currentBid ?? state.startPrice)}'
-                                    '${state.currentBidder != null ? ' · @${state.currentBidder}' : ''}',
-                                    style: const TextStyle(
-                                      color: Color(0xFF4ADE80),
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          // Pure viewer: pinlenmiş ilan varsa ikon göster
-                          if (!_isHostLike && state.listingId != null)
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(start: 4),
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: Colors.amber.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: Colors.amber.withValues(alpha: 0.6),
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.open_in_new,
-                                  color: Colors.amber,
-                                  size: 12,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Host / Co-Host inline kontroller
-                  if (_isHostLike) _hostInlineControls(state),
-                  // Pure viewer: teklif butonu (co-host teklif vermez, yönetir)
-                  if (!_isHostLike && state.isActive)
-                    _viewerBidButton(context, state),
-                ],
-              ),
             ),
-          // Mesaj/hata çıktısı
-          if (_msg != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(top: 4, start: 14),
-              child: Text(
-                _msg!,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: _msgError ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-                  shadows: const [Shadow(blurRadius: 4, color: Colors.black)],
+            if (_msg != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: 4, start: 14),
+                child: Text(
+                  _msg!,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: _msgError ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                    shadows: const [Shadow(blurRadius: 4, color: Colors.black)],
+                  ),
                 ),
               ),
+          ],
+        ),
+      );
+    }
+
+    // Idle/ended/viewer inline görünüm: DirectSalePanel ile aynı boyutlarda
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          ),
+          child: Row(
+            children: [
+              // Status badge
+              _statusBadge(state),
+              const SizedBox(width: 8),
+              // Ürün + fiyat
+              Expanded(
+                child: LivePressBtn(
+                  onTap: (!_isHostLike && state.listingId != null)
+                      ? () => _showListingPopup(context, state.listingId!)
+                      : null,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (state.itemName != null)
+                              Text(
+                                state.itemName!,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            if (state.currentBid != null ||
+                                state.startPrice != null)
+                              Text(
+                                '₺${_fmt(state.currentBid ?? state.startPrice)}'
+                                '${state.currentBidder != null ? ' · @${state.currentBidder}' : ''}',
+                                style: const TextStyle(
+                                  color: Color(0xFF4ADE80),
+                                  fontSize: 11,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      // Pure viewer: pinlenmiş ilan varsa ikon göster
+                      if (!_isHostLike && state.listingId != null)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 4),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: Colors.amber.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.open_in_new,
+                              color: Colors.amber,
+                              size: 12,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Host / Co-Host inline kontroller
+              if (_isHostLike) _hostInlineControls(state),
+              // Pure viewer: teklif butonu (co-host teklif vermez, yönetir)
+              if (!_isHostLike && state.isActive)
+                _viewerBidButton(context, state),
+            ],
+          ),
+        ),
+        // Mesaj/hata çıktısı
+        if (_msg != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 4, start: 14),
+            child: Text(
+              _msg!,
+              style: TextStyle(
+                fontSize: 11,
+                color: _msgError ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                shadows: const [Shadow(blurRadius: 4, color: Colors.black)],
+              ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -801,7 +821,7 @@ class _AuctionPanelState extends ConsumerState<AuctionPanel> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if ((state.isIdle || state.isEnded) && widget.onAuctionReset != null) ...[
-            _iconBtn(Icons.close_rounded, Colors.white54, widget.onAuctionReset!),
+            _pillIconBtn(Icons.close_rounded, null, const Color(0xFFEF4444), widget.onAuctionReset!),
             const SizedBox(width: 6),
           ],
           _pillIconBtn(
@@ -1244,33 +1264,38 @@ class _AuctionPanelState extends ConsumerState<AuctionPanel> {
 
   Widget _pillIconBtn(
     IconData icon,
-    String label,
+    String? label,
     Color color,
     VoidCallback? onTap,
   ) {
+    final hasLabel = label != null && label.isNotEmpty;
     return LivePressBtn(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: hasLabel
+            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 7)
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.circular(20),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: Colors.white, size: 12),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
+        child: hasLabel
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: Colors.white, size: 12),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              )
+            : Icon(icon, color: Colors.white, size: 14),
       ),
     );
   }
