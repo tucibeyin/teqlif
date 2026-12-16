@@ -1336,15 +1336,28 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
                           ),
                         // Geri sayım butonu — her zaman görünür (event bağımsız).
                         // Expanded modda panel içeriğiyle (148px) aynı genişlikte.
-                        SizedBox(
-                          width: totalEvents > 0 && _activityVisible ? 148 : null,
-                          child: CountdownButton(
-                            streamId: widget.streamToken.streamId,
-                            isExpanded: totalEvents > 0 && _activityVisible,
-                            onSendStart: () =>
-                                _chatKey.currentState?.sendCountdownStart(),
-                            onSendCancel: () =>
-                                _chatKey.currentState?.sendCountdownCancel(),
+                        // Toggle gibi sürüklenebilir; _activityPanelTop günceller.
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanUpdate: (d) {
+                            setState(() {
+                              _activityPanelTop =
+                                  (_activityPanelTop! + d.delta.dy).clamp(
+                                    topPad + 50.0,
+                                    screenH - botPad - 260.0,
+                                  );
+                            });
+                          },
+                          child: SizedBox(
+                            width: totalEvents > 0 && _activityVisible ? 148 : null,
+                            child: CountdownButton(
+                              streamId: widget.streamToken.streamId,
+                              isExpanded: totalEvents > 0 && _activityVisible,
+                              onSendStart: () =>
+                                  _chatKey.currentState?.sendCountdownStart(),
+                              onSendCancel: () =>
+                                  _chatKey.currentState?.sendCountdownCancel(),
+                            ),
                           ),
                         ),
                       ],
