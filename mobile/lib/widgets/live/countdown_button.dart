@@ -32,8 +32,6 @@ class _CountdownButtonState extends ConsumerState<CountdownButton>
   late final AnimationController _heartCtrl;
   late final Animation<double> _heartAnim;
 
-  int _prevRemaining = -1;
-
   @override
   void initState() {
     super.initState();
@@ -119,7 +117,10 @@ class _CountdownButtonState extends ConsumerState<CountdownButton>
         ],
       ),
     );
-    if (confirmed == true && mounted) {
+    // Sayaç dialog açıkken bitmiş olabilir; sadece hâlâ çalışıyorsa iptal et.
+    if (confirmed == true &&
+        mounted &&
+        ref.read(countdownProvider(widget.streamId)).isRunning) {
       ref.read(countdownProvider(widget.streamId).notifier).cancel();
       widget.onSendCancel();
     }
@@ -127,15 +128,14 @@ class _CountdownButtonState extends ConsumerState<CountdownButton>
 
   @override
   Widget build(BuildContext context) {
+    // Yan etkileri build() dışında, Riverpod'un öngördüğü şekilde yönet.
+    ref.listen<CountdownState>(countdownProvider(widget.streamId), (prev, next) {
+      if (next.isRunning && prev?.remaining != next.remaining) {
+        _heartCtrl.forward(from: 0);
+      }
+    });
+
     final state = ref.watch(countdownProvider(widget.streamId));
-
-    // Her saniye değişiminde kalp atışı animasyonunu tetikle
-    if (state.isRunning && state.remaining != _prevRemaining) {
-      _prevRemaining = state.remaining;
-      _heartCtrl.forward(from: 0);
-    }
-    if (state.isIdle) _prevRemaining = -1;
-
     final isRunning = state.isRunning;
     final color = isRunning ? const Color(0xFFF59E0B) : const Color(0xFF10B981);
 
@@ -238,8 +238,9 @@ class _CollapsedBtn extends StatelessWidget {
             borderRadius: const BorderRadiusDirectional.horizontal(
               start: Radius.circular(12),
             ),
-            border: Border(
-              left: BorderSide(color: color.withValues(alpha: 0.35)),
+            // RTL'de "start" sol (LTR) veya sağ (RTL) kenardır.
+            border: BorderDirectional(
+              start: BorderSide(color: color.withValues(alpha: 0.35)),
               top: BorderSide(color: color.withValues(alpha: 0.35)),
               bottom: BorderSide(color: color.withValues(alpha: 0.35)),
             ),

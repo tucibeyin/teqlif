@@ -153,10 +153,5 @@
   "USER_ALREADY_DELETED": "Пользователь уже удалён.",
   "ACTIVE_BALANCE_OR_WITHDRAWAL_PENDING": "Вы не можете удалить аккаунт, пока у вас есть активный баланс или ожидающий запрос на вывод средств.",
   "USER_FCM_NOT_FOUND": "Пользователь не найден или токен FCM отсутствует.",
-  "STORY_DELETE_FORBIDDEN": "Вам не разрешено удалять эту историю.",
-  "countdownStartBtn": "Начать обратный отсчёт",
-  "countdownCancelTitle": "Отменить отсчёт?",
-  "countdownCancelBody": "Обратный отсчёт будет остановлен и сброшен.",
-  "countdownCancelConfirm": "Отменить",
-  "countdownResume": "Продолжить"
+  "STORY_DELETE_FORBIDDEN": "Вам не разрешено удалять эту историю."
 }

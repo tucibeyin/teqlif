@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Geri sayım toplam süresi (saniye). Overlay ve provider paylaşır.
+const int kCountdownTotalSeconds = 10;
+
 /// Geri sayım durumu — immutable value object.
 class CountdownState {
   final int remaining; // -1 = idle; 10..0 = sayım devam ediyor
@@ -10,6 +13,10 @@ class CountdownState {
 
   bool get isIdle => remaining < 0;
   bool get isRunning => remaining >= 0;
+
+  /// 1.0 (tam) → 0.0 (bitti). Overlay progress bar için.
+  double get progress =>
+      isIdle ? 0.0 : remaining / kCountdownTotalSeconds;
 
   @override
   bool operator ==(Object other) =>
@@ -24,8 +31,6 @@ class CountdownState {
 /// WS gönderimi bu notifier'ın sorumluluğu değildir; UI katmanı
 /// [start] / [cancel] çağrılarının yanında WS olayını ChatPanel üzerinden tetikler.
 class CountdownNotifier extends StateNotifier<CountdownState> {
-  static const int _totalSeconds = 10;
-
   Timer? _timer;
 
   CountdownNotifier() : super(const CountdownState.idle());
@@ -33,7 +38,7 @@ class CountdownNotifier extends StateNotifier<CountdownState> {
   /// Lokal sayacı sıfırdan başlatır.
   void start() {
     _timer?.cancel();
-    state = const CountdownState(_totalSeconds);
+    state = const CountdownState(kCountdownTotalSeconds);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
@@ -53,6 +58,14 @@ class CountdownNotifier extends StateNotifier<CountdownState> {
       return;
     }
     state = CountdownState(next);
+    // "0" kısa süre görünür, ardından periodik timer yerine tek seferlik
+    // gecikme ile idle'a geçilir; toplam süre tam 10 saniye olur.
+    if (next == 0) {
+      _timer?.cancel();
+      _timer = Timer(const Duration(milliseconds: 700), () {
+        if (mounted) state = const CountdownState.idle();
+      });
+    }
   }
 
   @override

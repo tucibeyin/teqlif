@@ -5,27 +5,39 @@ import '../../providers/countdown_provider.dart';
 
 /// İzleyici ekranında geri sayım başladığında ortaya çıkan FOMO overlay.
 ///
-/// Dokunma olaylarını engellemez (IgnorePointer) — izleyici teklif/sohbet
-/// işlemlerine devam edebilir.
+/// Dokunma olaylarını HİÇBİR ZAMAN engellemez (IgnorePointer(ignoring: true)) —
+/// izleyici teklif/sohbet işlemlerine geri sayım süresince de devam edebilir.
 /// Sayım biterken rakam rengi beyazdan kırmızıya geçer; heyecan etkisi yaratır.
-class CountdownOverlay extends ConsumerWidget {
+class CountdownOverlay extends ConsumerStatefulWidget {
   final int streamId;
 
   const CountdownOverlay({super.key, required this.streamId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(countdownProvider(streamId));
+  ConsumerState<CountdownOverlay> createState() => _CountdownOverlayState();
+}
+
+class _CountdownOverlayState extends ConsumerState<CountdownOverlay> {
+  // Son geçerli remaining değerini saklar; idle'a geçince AnimatedOpacity
+  // fade-out animasyonu tamamlanana kadar içerik görünür kalır.
+  int _lastRemaining = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(countdownProvider(widget.streamId));
+
+    if (state.isRunning) _lastRemaining = state.remaining;
 
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 400),
       opacity: state.isRunning ? 1.0 : 0.0,
-      // Overlay kaybolunca pointer olaylarını tamamen geç
       child: IgnorePointer(
-        ignoring: !state.isRunning,
-        child: state.isIdle
-            ? const SizedBox.shrink()
-            : _OverlayContent(remaining: state.remaining),
+        // Her zaman geçirgen — izleyici dokunmalar hiçbir zaman engellenmez.
+        ignoring: true,
+        child: _OverlayContent(
+          remaining: _lastRemaining,
+          progress: state.isRunning ? state.progress : (_lastRemaining / kCountdownTotalSeconds),
+        ),
       ),
     );
   }
@@ -33,8 +45,9 @@ class CountdownOverlay extends ConsumerWidget {
 
 class _OverlayContent extends StatelessWidget {
   final int remaining;
+  final double progress;
 
-  const _OverlayContent({required this.remaining});
+  const _OverlayContent({required this.remaining, required this.progress});
 
   /// Rakama göre renk: 10-8 beyaz, 7-5 sarı, 4-3 turuncu, 2-0 kırmızı
   Color _numberColor(int n) {
@@ -116,7 +129,7 @@ class _OverlayContent extends StatelessWidget {
           left: 0,
           right: 0,
           child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 1.0, end: (remaining / 10.0)),
+            tween: Tween(begin: 1.0, end: progress),
             duration: const Duration(milliseconds: 900),
             curve: Curves.linear,
             builder: (_, v, _) => LinearProgressIndicator(

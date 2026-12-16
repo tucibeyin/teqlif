@@ -1337,7 +1337,9 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
                         // Geri sayım butonu — her zaman görünür (event bağımsız)
                         CountdownButton(
                           streamId: widget.streamToken.streamId,
-                          isExpanded: _activityVisible,
+                          // Panel açık VE üstünde aktivite varsa expanded görünüm;
+                          // yoksa collapsed (tam pill) — üstte kesik border önlenir.
+                          isExpanded: totalEvents > 0 && _activityVisible,
                           onSendStart: () =>
                               _chatKey.currentState?.sendCountdownStart(),
                           onSendCancel: () =>

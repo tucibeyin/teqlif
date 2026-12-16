@@ -153,10 +153,5 @@
   "USER_ALREADY_DELETED": "Kullanıcı zaten silinmiş.",
   "ACTIVE_BALANCE_OR_WITHDRAWAL_PENDING": "Hesabınızda aktif bakiye veya bekleyen para çekme talebi varken hesabınızı silemezsiniz.",
   "USER_FCM_NOT_FOUND": "Kullanıcı bulunamadı veya FCM token yok.",
-  "STORY_DELETE_FORBIDDEN": "Bu hikayeyi silme yetkiniz yok.",
-  "countdownStartBtn": "Geri Sayım Başlat",
-  "countdownCancelTitle": "Geri Sayımı İptal Et?",
-  "countdownCancelBody": "Geri sayım durdurulacak ve sıfırlanacak.",
-  "countdownCancelConfirm": "İptal Et",
-  "countdownResume": "Devam Et"
+  "STORY_DELETE_FORBIDDEN": "Bu hikayeyi silme yetkiniz yok."
 }
