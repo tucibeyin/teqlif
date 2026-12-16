@@ -1298,7 +1298,7 @@ class _HostStreamScreenState extends ConsumerState<HostStreamScreen>
                         if (totalEvents > 0)
                           Row(
                             mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               GestureDetector(
                                 behavior: HitTestBehavior.opaque,

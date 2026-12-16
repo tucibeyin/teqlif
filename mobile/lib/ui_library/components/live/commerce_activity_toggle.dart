@@ -84,8 +84,11 @@ class _CommerceActivityToggleState extends ConsumerState<CommerceActivityToggle>
   @override
   Widget build(BuildContext context) {
     final loc = ref.watch(localizationProvider);
-    const radius =
-        BorderRadiusDirectional.horizontal(start: Radius.circular(12));
+    // Açıkken tüm köşeler yuvarlak (serbest yüzen buton gibi).
+    // Kapalıyken sadece sol/start kenarı yuvarlak (panel dışına çıkan kulakçık).
+    final radius = widget.isOpen
+        ? BorderRadius.circular(12)
+        : const BorderRadiusDirectional.horizontal(start: Radius.circular(12));
     final borderColor =
         Colors.white.withValues(alpha: widget.isOpen ? 0.10 : 0.15);
 
@@ -109,7 +112,9 @@ class _CommerceActivityToggleState extends ConsumerState<CommerceActivityToggle>
             curve: Curves.easeInOut,
             clipBehavior: Clip.hardEdge,
             width: widget.isOpen ? 32 : 38,
-            height: widget.isOpen ? kCommerceActivityH : 160,
+            // Açıkken panel yüksekliğinin yarısı; Row center hizalamasıyla
+            // panel'in tam ortasına gelir.
+            height: widget.isOpen ? kCommerceActivityH / 2 : 160,
             padding: widget.isOpen
                 ? EdgeInsets.zero
                 : const EdgeInsets.symmetric(vertical: 14),
@@ -117,11 +122,13 @@ class _CommerceActivityToggleState extends ConsumerState<CommerceActivityToggle>
               color: Colors.black
                   .withValues(alpha: widget.isOpen ? 0.42 : 0.52),
               borderRadius: radius,
-              border: Border(
-                left: BorderSide(color: borderColor),
-                top: BorderSide(color: borderColor),
-                bottom: BorderSide(color: borderColor),
-              ),
+              border: widget.isOpen
+                  ? Border.all(color: borderColor)
+                  : Border(
+                      left: BorderSide(color: borderColor),
+                      top: BorderSide(color: borderColor),
+                      bottom: BorderSide(color: borderColor),
+                    ),
             ),
             child: widget.isOpen
                 ? Center(child: chevron)

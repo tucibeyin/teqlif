@@ -167,10 +167,7 @@ class _ExpandedBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: const BorderRadius.only(
-        bottomLeft: Radius.circular(12),
-        bottomRight: Radius.circular(12),
-      ),
+      borderRadius: BorderRadius.circular(12),
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: AnimatedContainer(
@@ -179,15 +176,8 @@ class _ExpandedBtn extends StatelessWidget {
               const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.18),
-            borderRadius: const BorderRadius.only(
-              bottomLeft: Radius.circular(12),
-              bottomRight: Radius.circular(12),
-            ),
-            border: Border(
-              left: BorderSide(color: color.withValues(alpha: 0.35)),
-              right: BorderSide(color: color.withValues(alpha: 0.35)),
-              bottom: BorderSide(color: color.withValues(alpha: 0.35)),
-            ),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: color.withValues(alpha: 0.35)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
