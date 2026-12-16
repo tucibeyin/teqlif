@@ -76,11 +76,11 @@ class _CountdownButtonState extends ConsumerState<CountdownButton>
         backgroundColor: const Color(0xFF1E293B),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          loc.t('countdownCancelTitle'),
+          loc.tOr('countdownCancelTitle', 'Geri Sayımı İptal Et?'),
           style: const TextStyle(color: Colors.white, fontSize: 16),
         ),
         content: Text(
-          loc.t('countdownCancelBody'),
+          loc.tOr('countdownCancelBody', 'Geri sayım durdurulacak ve sıfırlanacak.'),
           style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
         ),
         actionsPadding:
@@ -92,7 +92,7 @@ class _CountdownButtonState extends ConsumerState<CountdownButton>
                 child: TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
                   child: Text(
-                    loc.t('countdownResume'),
+                    loc.tOr('countdownResume', 'Devam Et'),
                     style: const TextStyle(color: Color(0xFF94A3B8)),
                   ),
                 ),
@@ -107,7 +107,7 @@ class _CountdownButtonState extends ConsumerState<CountdownButton>
                   ),
                   onPressed: () => Navigator.pop(ctx, true),
                   child: Text(
-                    loc.t('countdownCancelConfirm'),
+                    loc.tOr('countdownCancelConfirm', 'İptal Et'),
                     style: const TextStyle(color: Colors.white),
                   ),
                 ),
@@ -197,7 +197,7 @@ class _ExpandedBtn extends StatelessWidget {
                   ? _CountdownNumber(remaining: state.remaining, color: color)
                   : Consumer(
                       builder: (ctx, ref, _) => Text(
-                        ref.watch(localizationProvider).t('countdownStartBtn'),
+                        ref.watch(localizationProvider).tOr('countdownStartBtn', 'Geri Sayım Başlat'),
                         style: TextStyle(
                           color: color,
                           fontSize: 11,

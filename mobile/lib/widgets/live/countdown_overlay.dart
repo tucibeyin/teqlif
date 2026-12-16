@@ -18,25 +18,40 @@ class CountdownOverlay extends ConsumerStatefulWidget {
 }
 
 class _CountdownOverlayState extends ConsumerState<CountdownOverlay> {
-  // Son geçerli remaining değerini saklar; idle'a geçince AnimatedOpacity
-  // fade-out animasyonu tamamlanana kadar içerik görünür kalır.
+  // Son geçerli remaining değeri; idle'a geçince AnimatedOpacity fade-out
+  // animasyonu tamamlanana kadar içerik görünür kalır.
   int _lastRemaining = 0;
+
+  // fade-out (400ms) bitmeden _OverlayContent ağaçtan çıkarılmaz;
+  // çıkarılınca TweenAnimationBuilder gibi ticker'lar da durur.
+  bool _keepMounted = false;
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(countdownProvider(widget.streamId));
 
-    if (state.isRunning) _lastRemaining = state.remaining;
+    if (state.isRunning) {
+      _lastRemaining = state.remaining;
+      _keepMounted = true;
+    }
+
+    if (!_keepMounted) return const SizedBox.shrink();
 
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 400),
       opacity: state.isRunning ? 1.0 : 0.0,
+      // Fade-out animasyonu bitince içeriği ağaçtan çıkar → ticker durur.
+      onEnd: () {
+        if (state.isIdle && mounted) setState(() => _keepMounted = false);
+      },
       child: IgnorePointer(
         // Her zaman geçirgen — izleyici dokunmalar hiçbir zaman engellenmez.
         ignoring: true,
         child: _OverlayContent(
           remaining: _lastRemaining,
-          progress: state.isRunning ? state.progress : (_lastRemaining / kCountdownTotalSeconds),
+          progress: state.isRunning
+              ? state.progress
+              : (_lastRemaining / kCountdownTotalSeconds),
         ),
       ),
     );
