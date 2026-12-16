@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/countdown_provider.dart';
+import '../../ui_library/foundation/teq_colors.dart';
 
 /// İzleyici ekranında geri sayım başladığında ortaya çıkan FOMO overlay.
 ///
@@ -67,9 +68,9 @@ class _OverlayContent extends StatelessWidget {
   /// Rakama göre renk: 10-8 beyaz, 7-5 sarı, 4-3 turuncu, 2-0 kırmızı
   Color _numberColor(int n) {
     if (n >= 8) return Colors.white;
-    if (n >= 5) return const Color(0xFFFBBF24); // amber
-    if (n >= 3) return const Color(0xFFF97316); // orange
-    return const Color(0xFFEF4444);             // red
+    if (n >= 5) return const Color(0xFFFBBF24); // amber-300 (TeqColors'ta yok)
+    if (n >= 3) return const Color(0xFFF97316); // orange-500 (TeqColors'ta yok)
+    return TeqColors.error;                     // kırmızı
   }
 
   /// Son 2 rakamda hafif titreşim efekti için ek gölge

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/countdown_provider.dart';
 import '../../services/localization_service.dart';
+import '../../ui_library/foundation/teq_colors.dart';
 
 /// Yayıncı ekranında "İŞLEMLER" panelinin altına eklenen geri sayım butonu.
 ///
@@ -101,7 +102,7 @@ class _CountdownButtonState extends ConsumerState<CountdownButton>
               Expanded(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFEF4444),
+                    backgroundColor: TeqColors.error,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                   ),
@@ -137,7 +138,7 @@ class _CountdownButtonState extends ConsumerState<CountdownButton>
 
     final state = ref.watch(countdownProvider(widget.streamId));
     final isRunning = state.isRunning;
-    final color = isRunning ? const Color(0xFFF59E0B) : const Color(0xFF10B981);
+    final color = isRunning ? TeqColors.warning : TeqColors.success;
 
     return GestureDetector(
       onTap: () => _onTap(state),

@@ -1531,8 +1531,9 @@ class _SwipeLivePageState extends ConsumerState<_SwipeLivePage>
                         _handleCoHostRemoved();
                       }
                     },
-                    onCountdownStart: () {
-                      ref.read(countdownProvider(widget.stream.id).notifier).start();
+                    onCountdownStart: (endsAtMs) {
+                      ref.read(countdownProvider(widget.stream.id).notifier)
+                          .startFromEndsAt(endsAtMs);
                     },
                     onCountdownCancel: () {
                       ref.read(countdownProvider(widget.stream.id).notifier).cancel();

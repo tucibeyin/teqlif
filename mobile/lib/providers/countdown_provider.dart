@@ -42,6 +42,18 @@ class CountdownNotifier extends StateNotifier<CountdownState> {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
+  /// Sunucunun verdiği [endsAtMs] (UTC ms) değerinden kalan süreyi hesaplayarak
+  /// başlatır. Geç bağlanan veya yeniden bağlanan izleyiciler için kullanılır.
+  void startFromEndsAt(int endsAtMs) {
+    _timer?.cancel();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final remaining = ((endsAtMs - nowMs) / 1000).ceil()
+        .clamp(0, kCountdownTotalSeconds);
+    if (remaining <= 0) return; // Sunucu tarafında zaten bitti
+    state = CountdownState(remaining);
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
   /// Sayacı iptal eder ve idle'a döndürür.
   void cancel() {
     _timer?.cancel();

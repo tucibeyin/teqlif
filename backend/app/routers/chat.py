@@ -46,6 +46,8 @@ _WS_RECEIVE_TIMEOUT_SECS = 40.0  # ping timeout — istemciden max bekleme
 _MAX_MESSAGE_CHARS = 500  # chat mesajı max karakter
 _MAX_PIN_CHARS = 200  # host pin max karakter
 _PIN_TTL_SECS = 86_400  # Redis'te pin saklama süresi (24 saat)
+_COUNTDOWN_DURATION_SECS = 10  # geri sayım toplam süresi
+_COUNTDOWN_TTL_SECS = 15       # Redis countdown anahtarı TTL (süre + tampon)
 
 # ── WebSocket kapatma kodları ────────────────────────────────────────────────
 _WS_CODE_UNAUTHORIZED = 4001  # geçersiz token veya aktif olmayan kullanıcı
@@ -166,8 +168,27 @@ async def _handle_ws_message(
 
 
 async def _handle_countdown_event(*, stream_id: int, event_type: str) -> None:
-    """Geri sayım olayını tüm odaya yayınlar. Sadece host tarafından tetiklenir."""
-    await publish_chat(stream_id, {"type": event_type})
+    """Geri sayım olayını Redis'e kaydeder ve tüm odaya yayınlar.
+
+    COUNTDOWN_START: ends_at (UTC ms) Redis'e yazılır; geç bağlanan izleyiciler
+    bağlantı anında aktif sayımı yakalayabilir.
+    COUNTDOWN_CANCEL: Redis anahtarı silinir.
+    """
+    import time as _time
+
+    payload: dict = {"type": event_type}
+    try:
+        redis = await get_redis()
+        key = f"countdown:{stream_id}"
+        if event_type == WS.COUNTDOWN_START:
+            ends_at = int(_time.time() * 1000) + (_COUNTDOWN_DURATION_SECS * 1000)
+            await redis.set(key, str(ends_at), ex=_COUNTDOWN_TTL_SECS)
+            payload["ends_at"] = ends_at
+        else:
+            await redis.delete(key)
+    except Exception as exc:
+        logger.warning("[CHAT WS] Countdown Redis hatası | %s", exc)
+    await publish_chat(stream_id, payload)
 
 
 async def _handle_chat_message(
@@ -551,6 +572,21 @@ async def chat_ws(stream_id: int, websocket: WebSocket):
                 if _saved_pin:
                     _pin_str = _saved_pin.decode() if isinstance(_saved_pin, bytes) else _saved_pin
                     await safe_send_json(websocket, {"type": WS.HOST_PIN, "content": _pin_str})
+            except Exception:
+                pass
+
+            # Aktif geri sayım varsa yeni bağlanana ends_at ile gönder
+            try:
+                import time as _time
+                _cd_redis = await get_redis()
+                _cd_raw = await _cd_redis.get(f"countdown:{stream_id}")
+                if _cd_raw:
+                    _ends_at = int(_cd_raw.decode() if isinstance(_cd_raw, bytes) else _cd_raw)
+                    if _ends_at > int(_time.time() * 1000):
+                        await safe_send_json(
+                            websocket,
+                            {"type": WS.COUNTDOWN_START, "ends_at": _ends_at},
+                        )
             except Exception:
                 pass
 

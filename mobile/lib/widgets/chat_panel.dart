@@ -227,7 +227,8 @@ class ChatPanel extends ConsumerStatefulWidget {
   final void Function(bool hasPinned)? onPinChanged;
 
   /// Host geri sayım başlattığında tüm odaya gelir.
-  final VoidCallback? onCountdownStart;
+  /// [endsAtMs]: sunucunun hesapladığı bitiş zamanı (UTC ms).
+  final void Function(int endsAtMs)? onCountdownStart;
 
   /// Host geri sayımı iptal ettiğinde tüm odaya gelir.
   final VoidCallback? onCountdownCancel;
@@ -578,7 +579,9 @@ class ChatPanelState extends ConsumerState<ChatPanel> {
             final message = json['message'] as String? ?? '';
             widget.onHypeAlert?.call(message);
           } else if (json['type'] == 'countdown_start') {
-            widget.onCountdownStart?.call();
+            final endsAt = (json['ends_at'] as num?)?.toInt() ??
+                (DateTime.now().millisecondsSinceEpoch + 10000);
+            widget.onCountdownStart?.call(endsAt);
           } else if (json['type'] == 'countdown_cancel') {
             widget.onCountdownCancel?.call();
           } else if (json['type'] == 'error') {
