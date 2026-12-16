@@ -46,6 +46,7 @@ class GetVideoFeedQuery:
                 "price": listing.price,
                 "category": listing.category,
                 "location": listing.location,
+                "district": listing.district,
                 "video_url": listing.video_url,
                 "thumbnail_url": listing.thumbnail_url,
                 "video_thumbnail_url": listing.video_thumbnail_url,
