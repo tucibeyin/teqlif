@@ -72,6 +72,11 @@ scrape_configs:
         labels: { node: nodeDE, role: hosting }
 
 
+  - job_name: 'nodeAMS'
+    static_configs:
+      - targets: ['10.10.0.24:9100']
+        labels: { node: nodeAMS, role: hosting }
+
   - job_name: 'nodeEU'
     static_configs:
       - targets: ['10.10.0.22:9100']
