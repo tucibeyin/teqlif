@@ -64,6 +64,33 @@ scrape_configs:
       - targets: ['10.10.0.101:9100']
         labels: { node: node101, role: offsite-backup }
 
+  # ── 2gAI Hub-and-Spoke düğümleri (EU Project Hosting, EU Lab & US Lab) ──────────
+
+  - job_name: 'node103'
+    static_configs:
+      - targets: ['10.10.0.103:9100']
+        labels: { node: node103, role: storage-media }
+
+  - job_name: 'nodeDE'
+    static_configs:
+      - targets: ['10.10.0.21:9100']
+        labels: { node: nodeDE, role: hosting }
+
+  - job_name: 'nodeAMS'
+    static_configs:
+      - targets: ['10.10.0.24:9100']
+        labels: { node: nodeAMS, role: hosting }
+
+  - job_name: 'nodeEU'
+    static_configs:
+      - targets: ['10.10.0.22:9100']
+        labels: { node: nodeEU, role: lab }
+
+  - job_name: 'nodeUSA'
+    static_configs:
+      - targets: ['10.10.0.23:9100']
+        labels: { node: nodeUSA, role: lab }
+
   # ── SRE-116: Uygulama katmanı metrikleri ──────────────────────────────
 
   - job_name: 'postgres'
