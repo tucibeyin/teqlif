@@ -64,6 +64,7 @@ mkdir -p /etc/crowdsec/bouncers
 cat > /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local <<BCFG
 api_url: ${LAPI_URL}/
 api_key: ${BOUNCER_KEY}
+mode: nftables
 BCFG
 chmod 600 /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local
 
