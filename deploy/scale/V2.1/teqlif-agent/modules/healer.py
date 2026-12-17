@@ -47,6 +47,8 @@ _SERVICES_TO_WATCH = [
     "haproxy.service",
     "stalwart-mail.service",
     "restic-rest-server.service",        # node101 — offsite backup hedef
+    "crowdsec.service",
+    "crowdsec-firewall-bouncer.service",
 ]
 
 
