@@ -160,6 +160,62 @@ Karşılaştırma: `diff deploy/scale/V2.1/nodeX/resources/.../dosya <(ssh nodeX
 
 ---
 
+## Geliştirme Felsefesi ve Standartlar
+
+### Referans Sistemler
+teqlif, aşağıdaki sistemlerle aynı mühendislik kalitesinde geliştirilir:
+- **WhatsApp** — mesajlaşma güvenilirliği, gerçek zamanlı teslim, uçtan uca bütünlük
+- **Instagram** — feed algoritması, medya işleme, bildirim sistemi, story/live akışı
+- **Whatnot** — canlı yayın açık artırma motoru, gerçek zamanlı teklif senkronizasyonu
+- **Sahibinden** — C2C pazaryeri ölçeği, ilan yönetimi, güven & doğrulama katmanları
+
+Her özellik bu sistemlerin production mühendislik pratikleriyle kıyaslanabilir kalitede tasarlanır ve implemente edilir.
+
+### Mimari Prensipler
+
+**ADR (Architecture Decision Records):**
+Tüm önemli mimari kararlar README.md §9'da ADR olarak kayıt altındadır. Yeni bir karar alındığında ADR numarası ile belgelenir. Mevcut ADR kararlarına aykırı değişiklik önerilmez; gerekiyorsa önce yeni ADR yazılır.
+
+**Clean Architecture:**
+- Katmanlar arası bağımlılık tek yönlü: router → use_case → repository → model
+- Use case'ler framework bağımsız iş mantığını kapsar
+- Repository pattern: veri kaynağı (PG, Redis, CH, MinIO) use case'ten soyutlanır
+- Dependency injection: FastAPI `Depends()` ve Riverpod `Provider` ile
+
+**Clean Code:**
+- Fonksiyonlar tek sorumluluk taşır
+- İsimlendirme niyeti açıklar — yorum gerektirmez
+- Magic number yok; sabitler `constants/` altında
+- Hata yönetimi: domain exception'lar (`ForbiddenException`, `NotFoundException` vb.), HTTP layer'da map edilir
+
+**MVVM (Mobile):**
+- `screens/` → View (sadece UI, iş mantığı yok)
+- `providers/` → ViewModel (Riverpod `NotifierProvider`/`AsyncNotifierProvider`)
+- `repositories/` → Model/data katmanı
+- ViewModel'lar birbirini doğrudan çağırmaz; `AppEventBus` üzerinden event iletişimi
+
+**OTA (Over-The-Air) Uyumluluğu:**
+- Kritik iş mantığı backend'de; mobil sadece sunum katmanı
+- API versiyonlaması: breaking change'ler yeni endpoint açar, eskisi deprecate edilir
+- Feature flag yaklaşımı: yeni özellikler backend'den toggle edilebilir
+
+**ARB (Application Resource Bundle — i18n):**
+- Tüm kullanıcıya görünen string'ler `.arb` dosyalarında tanımlıdır (`mobile/lib/l10n/`)
+- Hard-coded Türkçe/İngilizce string yasak; `AppLocalizations.of(context)` kullanılır
+- Yeni string eklenirken tüm desteklenen dillere çeviri eklenir (eksik bırakılmaz)
+- Backend push notification ve e-posta metinleri de çok dilli: `app/constants/i18n/`
+
+### Endüstriyel Pratikler
+
+- **Güvenlik önce:** Her input boundary'de validation, parametrik sorgular, rate limiting, IDOR koruması
+- **Gözlemlenebilirlik:** Her servis Prometheus metrikleri + Loki log akışı + Telegram alert üretir
+- **Idempotency:** Kritik işlemler (ödeme, transfer, bildirim) tekrar çalıştırılabilir tasarlanır
+- **Graceful degradation:** Bir bileşen (AI proxy, CH) düşse çekirdek akış etkilenmez
+- **Backpressure:** ARQ queue derinliği izlenir; `critical > 500` anında alert
+- **Veri bütünlüğü:** Finansal işlemler (wallet, transfer) database transaction içinde; WORM arşivi TTK/MASAK uyumlu
+
+---
+
 ## Mimari Karar Referansları (ADR §)
 
 | ADR | Konu |
