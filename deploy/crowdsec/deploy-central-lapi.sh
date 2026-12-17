@@ -105,7 +105,7 @@ setup_lapi_and_register() {
         bkey="$(bouncer_key "${node}")"
         register_cmds+="
 sudo cscli machines delete '${node}' 2>/dev/null || true
-sudo cscli machines add '${node}' --password '${pass}' --url '${LAPI_URL}'
+sudo cscli machines add '${node}' --password '${pass}' --url '${LAPI_URL}' -f /dev/null
 sudo cscli bouncers delete '${node}-fw' 2>/dev/null || true
 sudo cscli bouncers add '${node}-fw' --key '${bkey}'
 echo '[OK] Kayıt: ${node}'"
