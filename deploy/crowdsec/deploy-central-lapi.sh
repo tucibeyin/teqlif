@@ -1,14 +1,18 @@
 #!/bin/bash
-# deploy-central-lapi.sh — teqlif CrowdSec Merkezi LAPI Kurulumu
+# deploy-central-lapi.sh — teqlif CrowdSec Merkezi LAPI Orkestrasyonu
 #
-# ADR §70: nodeMonitor (10.10.0.99) merkezi LAPI; node1/node3/node4/node5/node6 agent.
-# Dev makineden çalıştırılır. SSH erişimi: ssh node1, ssh node3, ...
+# ADR §70: nodeMonitor merkezi LAPI; node1/node3/node4/node5/node6 agent.
+#
+# Workflow (ADR kuralı):
+#   1. Scriptler repoya commit edilir
+#   2. git push origin main
+#   3. Bu script her node'da git pull yapar
+#   4. node üzerindeki setup-*.sh scriptlerini SSH ile çalıştırır
+#   SSH üzerinden inline script yok — scp yok.
 #
 # Kullanım:
 #   SECRETS_FILE=/path/to/secrets.env bash deploy-central-lapi.sh
 #   SECRETS_FILE=/path/to/secrets.env bash deploy-central-lapi.sh --verify
-#
-# --verify: Sadece mevcut durumu kontrol eder, değişiklik yapmaz.
 
 set -euo pipefail
 
@@ -32,274 +36,131 @@ CS_DIR="${REPO_DIR}/deploy/crowdsec"
 
 # Production agent node'ları (node5 staging ayrı)
 AGENT_NODES=("node1" "node3" "node4" "node6")
-# LiveKit parser kuracak node'lar (teqlif-livekit.service çalışanlar)
+# LiveKit parser kuracak node'lar
 LIVEKIT_NODES=("node3" "node4")
 
 # ── Secrets ──────────────────────────────────────────────────────────────────
 load_secrets() {
     local secrets_file="${SECRETS_FILE:-}"
-    if [ -z "${secrets_file}" ]; then
-        log_err "SECRETS_FILE env değişkeni gerekli"
-        log_err "Kullanım: SECRETS_FILE=/path/to/secrets.env bash $0"
-        exit 1
-    fi
-    [ -f "${secrets_file}" ] || { log_err "Secrets dosyası bulunamadı: ${secrets_file}"; exit 1; }
-    # Sadece crowdsec_lapi_secret'ı yükle
+    [ -n "${secrets_file}" ] || { log_err "SECRETS_FILE env gerekli"; exit 1; }
+    [ -f "${secrets_file}" ]  || { log_err "Dosya yok: ${secrets_file}"; exit 1; }
+
     CROWDSEC_LAPI_SECRET="$(grep '^crowdsec_lapi_secret=' "${secrets_file}" | cut -d= -f2- | tr -d '"'"'"' ')"
-    if [ -z "${CROWDSEC_LAPI_SECRET}" ]; then
+    [ -n "${CROWDSEC_LAPI_SECRET}" ] || {
         log_err "secrets.env içinde 'crowdsec_lapi_secret=' bulunamadı"
-        log_err "Ekle: crowdsec_lapi_secret=$(openssl rand -hex 24)"
+        log_err "Ekle: crowdsec_lapi_secret=\$(openssl rand -hex 32)"
         exit 1
-    fi
+    }
     log_ok "Secrets yüklendi"
 }
 
-# Her node için deterministik makine parolası: sha256(node_name + master_secret) ilk 32 karakter
+# Deterministik makine parolası: sha256(node_name + master_secret) ilk 32 karakter
 machine_password() {
-    local node_name="${1}"
-    echo -n "${node_name}${CROWDSEC_LAPI_SECRET}" | sha256sum | awk '{print $1}' | head -c 32
+    echo -n "${1}${CROWDSEC_LAPI_SECRET}" | sha256sum | awk '{print $1}' | head -c 32
 }
 
-# ── SSH yardımcıları ──────────────────────────────────────────────────────────
-rsh() { ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 "${1}" "${2}"; }
-rsh_sudo() { ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 "${1}" "sudo bash -s" <<< "${2}"; }
+# ── SSH yardımcısı (SSH config (~/.ssh/config) ProxyJump vb. zaten tanımlı) ──
+rsh() { ssh -o StrictHostKeyChecking=no -o ConnectTimeout=15 "$@"; }
 
-# ── Git pull ──────────────────────────────────────────────────────────────────
-git_pull_all() {
+# ── 0. Git push + pull ───────────────────────────────────────────────────────
+git_push_and_pull() {
+    log_step "Git push → origin main"
+    git -C "$(git rev-parse --show-toplevel 2>/dev/null || echo .)" push origin main 2>&1 || {
+        log_warn "git push başarısız — node'larda pull yine de deneniyor"
+    }
+
     log_step "Git pull — tüm node'lar"
     for node in "${LAPI_HOST}" "${AGENT_NODES[@]}"; do
         log_info "git pull ${node}..."
-        rsh "${node}" "cd ${REPO_DIR} && git pull --ff-only 2>&1 | tail -1" || log_warn "${node}: git pull başarısız (devam ediliyor)"
+        rsh "${node}" "cd ${REPO_DIR} && git pull --ff-only 2>&1 | tail -1" \
+            && log_ok "${node}: up to date" \
+            || log_warn "${node}: git pull başarısız (devam ediliyor)"
     done
-    log_ok "Git pull tamamlandı"
 }
 
-# ── 1. nodeMonitor — Merkezi LAPI Kurulumu ───────────────────────────────────
+# ── 1. nodeMonitor — Merkezi LAPI ────────────────────────────────────────────
 setup_lapi() {
-    log_step "nodeMonitor — Merkezi LAPI kurulumu"
-
-    rsh_sudo "${LAPI_HOST}" "
-set -euo pipefail
-
-# CrowdSec kurulu değilse kur
-if ! command -v cscli &>/dev/null; then
-    install -d /etc/apt/keyrings
-    rm -f /etc/apt/keyrings/crowdsec.gpg
-    curl -fsSL https://packagecloud.io/crowdsec/crowdsec/gpgkey \
-        | gpg --batch --yes --no-tty --dearmor -o /etc/apt/keyrings/crowdsec.gpg
-    codename=\$(. /etc/os-release; echo \"\${VERSION_CODENAME}\")
-    if ! curl -fsSI \"https://packagecloud.io/crowdsec/crowdsec/debian/dists/\${codename}/Release\" &>/dev/null; then
-        codename=bookworm
-    fi
-    echo \"deb [signed-by=/etc/apt/keyrings/crowdsec.gpg] https://packagecloud.io/crowdsec/crowdsec/debian/ \${codename} main\" \
-        > /etc/apt/sources.list.d/crowdsec.list
-    apt-get update -qq
-    apt-get install -y -qq crowdsec
-    echo '[INSTALLED] CrowdSec kuruldu'
-else
-    echo '[SKIP] CrowdSec zaten kurulu'
-fi
-
-# Hub güncelle
-cscli hub upgrade 2>/dev/null || true
-echo '[OK] Hub güncellendi'
-
-# LAPI'yi WireGuard IP'sinden dinlet (config.yaml .local override)
-cat > /etc/crowdsec/config.yaml.local <<'YAML'
-api:
-  server:
-    listen_uri: ${LAPI_WG_IP}:${LAPI_PORT}
-YAML
-echo '[OK] listen_uri ayarlandı: ${LAPI_WG_IP}:${LAPI_PORT}'
-
-# nftables: 8080'i WireGuard subnet'ten izin ver (internet'ten engelli)
-if ! nft list ruleset 2>/dev/null | grep -q 'crowdsec-lapi'; then
-    nft add rule inet filter input ip saddr 10.10.0.0/24 tcp dport ${LAPI_PORT} accept comment 'crowdsec-lapi'
-    # Kalıcılık için nftables kurallarını kaydet
-    nft list ruleset > /etc/nftables.conf 2>/dev/null || true
-    echo '[OK] nftables kuralı eklendi'
-else
-    echo '[SKIP] nftables kuralı zaten mevcut'
-fi
-
-# crowdsec'i başlat ve CAPI'ye kaydet
-systemctl enable --now crowdsec 2>/dev/null || systemctl restart crowdsec
-sleep 2
-
-# CAPI kaydı (zaten kayıtlıysa atla)
-if ! cscli capi status 2>/dev/null | grep -q 'successfully'; then
-    cscli capi register 2>/dev/null || true
-    systemctl restart crowdsec
-    sleep 2
-    echo '[OK] CAPI kaydı yapıldı'
-else
-    echo '[SKIP] CAPI zaten kayıtlı'
-fi
-
-echo '[DONE] nodeMonitor LAPI hazır'
-"
+    log_step "nodeMonitor — Merkezi LAPI (setup-lapi.sh)"
+    rsh "${LAPI_HOST}" \
+        "sudo -E env LAPI_WG_IP=${LAPI_WG_IP} LAPI_PORT=${LAPI_PORT} \
+         bash ${CS_DIR}/setup-lapi.sh"
     log_ok "nodeMonitor LAPI kurulumu tamamlandı"
 }
 
-# ── 2. Her agent node için makine + bouncer kaydı ────────────────────────────
+# ── 2. Agent makineleri + bouncer kayıtları (nodeMonitor'de cscli) ───────────
 register_agents() {
-    log_step "Agent makineleri + bouncer kayıtları (nodeMonitor'de)"
+    log_step "Agent makineleri + bouncer kayıtları (nodeMonitor cscli)"
 
     for node in "${AGENT_NODES[@]}"; do
         local pass
         pass="$(machine_password "${node}")"
+        log_info "${node}: makine kaydı..."
 
-        rsh_sudo "${LAPI_HOST}" "
-set -euo pipefail
-# Makine kaydı (zaten varsa sil ve yeniden ekle — idempotent)
-cscli machines delete '${node}' 2>/dev/null || true
-cscli machines add '${node}' --password '${pass}' --url '${LAPI_URL}' 2>/dev/null
-echo '[OK] machine: ${node}'
+        # Makine: idempotent — sil + yeniden ekle
+        rsh "${LAPI_HOST}" \
+            "sudo cscli machines delete '${node}' 2>/dev/null || true; \
+             sudo cscli machines add '${node}' --password '${pass}' --url '${LAPI_URL}'" \
+            && log_ok "${node}: machine kaydedildi"
 
-# Bouncer kaydı
-cscli bouncers delete '${node}-fw' 2>/dev/null || true
-"
-        # Bouncer key'i yakala
-        BOUNCER_KEY=$(rsh_sudo "${LAPI_HOST}" "cscli bouncers add '${node}-fw' -o raw 2>/dev/null | tail -1")
-        # Boş veya hatalı key kontrolü
-        if [ -z "${BOUNCER_KEY}" ] || [ ${#BOUNCER_KEY} -lt 20 ]; then
-            log_err "${node}: bouncer key alınamadı"
+        # Bouncer: key'i yakala
+        log_info "${node}: bouncer oluşturuluyor..."
+        rsh "${LAPI_HOST}" "sudo cscli bouncers delete '${node}-fw' 2>/dev/null || true"
+        local bouncer_key
+        bouncer_key="$(rsh "${LAPI_HOST}" \
+            "sudo cscli bouncers add '${node}-fw' -o raw 2>/dev/null")"
+
+        if [ -z "${bouncer_key}" ] || [ "${#bouncer_key}" -lt 20 ]; then
+            log_err "${node}: bouncer key alınamadı — atlanıyor"
             continue
         fi
+        log_ok "${node}: bouncer key alındı (${#bouncer_key} chars)"
 
-        log_info "${node}: makine ve bouncer kaydı OK — agent konfigüre ediliyor..."
-        configure_agent "${node}" "${pass}" "${BOUNCER_KEY}"
+        configure_agent "${node}" "${pass}" "${bouncer_key}"
     done
 }
 
-# ── 3. Agent node'u konfigüre et ─────────────────────────────────────────────
+# ── 3. Agent node konfigürasyonu (setup-agent.sh) ────────────────────────────
 configure_agent() {
-    local node="${1}"
-    local machine_pass="${2}"
-    local bouncer_key="${3}"
+    local node="${1}" machine_pass="${2}" bouncer_key="${3}"
+    local is_livekit=0
+    for lk in "${LIVEKIT_NODES[@]}"; do
+        [ "${lk}" = "${node}" ] && is_livekit=1 && break
+    done
 
-    rsh_sudo "${node}" "
-set -euo pipefail
-
-# CrowdSec kurulu değilse kur
-if ! command -v cscli &>/dev/null; then
-    install -d /etc/apt/keyrings
-    rm -f /etc/apt/keyrings/crowdsec.gpg
-    curl -fsSL https://packagecloud.io/crowdsec/crowdsec/gpgkey \
-        | gpg --batch --yes --no-tty --dearmor -o /etc/apt/keyrings/crowdsec.gpg
-    codename=\$(. /etc/os-release; echo \"\${VERSION_CODENAME}\")
-    if ! curl -fsSI \"https://packagecloud.io/crowdsec/crowdsec/debian/dists/\${codename}/Release\" &>/dev/null; then
-        codename=bookworm
-    fi
-    echo \"deb [signed-by=/etc/apt/keyrings/crowdsec.gpg] https://packagecloud.io/crowdsec/crowdsec/debian/ \${codename} main\" \
-        > /etc/apt/sources.list.d/crowdsec.list
-    apt-get update -qq
-    apt-get install -y -qq crowdsec crowdsec-firewall-bouncer
-    echo '[INSTALLED] CrowdSec + bouncer kuruldu'
-fi
-
-# Hub güncelle
-cscli hub upgrade 2>/dev/null || true
-
-# 1) Agent → merkezi LAPI credentials
-cat > /etc/crowdsec/local_api_credentials.yaml <<'CREDS'
-url: ${LAPI_URL}
-login: ${node}
-password: ${machine_pass}
-CREDS
-chmod 600 /etc/crowdsec/local_api_credentials.yaml
-echo '[OK] local_api_credentials.yaml güncellendi → ${LAPI_URL}'
-
-# 2) Lokal LAPI devre dışı (agent-only mod)
-cat > /etc/crowdsec/config.yaml.local <<'YAML'
-api:
-  server:
-    listen_uri: ''
-YAML
-echo '[OK] Lokal LAPI devre dışı (agent-only)'
-
-# 3) Bouncer → merkezi LAPI
-cat > /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local <<'BCFG'
-api_url: ${LAPI_URL}/
-api_key: ${bouncer_key}
-BCFG
-chmod 600 /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local
-echo '[OK] Bouncer → ${LAPI_URL}'
-
-# 4) Hub koleksiyonları (kurulu değilse kur)
-cscli collections install \
-    crowdsecurity/linux \
-    crowdsecurity/sshd \
-    crowdsecurity/nginx \
-    crowdsecurity/base-http-scenarios \
-    crowdsecurity/http-cve \
-    2>/dev/null || true
-
-# 5) Restart
-systemctl enable crowdsec crowdsec-firewall-bouncer 2>/dev/null || true
-systemctl restart crowdsec
-sleep 2
-systemctl restart crowdsec-firewall-bouncer
-echo '[DONE] ${node} agent + bouncer merkezi LAPI kullanıyor'
-"
+    log_info "${node}: agent konfigürasyonu (setup-agent.sh)..."
+    rsh "${node}" \
+        "sudo -E env \
+           LAPI_URL=${LAPI_URL} \
+           MACHINE_LOGIN=${node} \
+           MACHINE_PASS=${machine_pass} \
+           BOUNCER_KEY=${bouncer_key} \
+           IS_LIVEKIT_NODE=${is_livekit} \
+           REPO_DIR=${REPO_DIR} \
+         bash ${CS_DIR}/setup-agent.sh"
     log_ok "${node}: agent konfigürasyonu tamamlandı"
 }
 
-# ── 4. LiveKit parser/scenario/acquis kurulumu ────────────────────────────────
-install_livekit_parser() {
-    log_step "LiveKit TURN parser/scenario — node3 + node4"
-
-    for node in "${LIVEKIT_NODES[@]}"; do
-        rsh_sudo "${node}" "
-set -euo pipefail
-REPO='${REPO_DIR}'
-CS_SRC='\${REPO}/deploy/crowdsec/livekit'
-
-# Acquisition drop-in
-mkdir -p /etc/crowdsec/acquis.d
-cp '\${CS_SRC}/acquis.d/livekit-turn.yaml' /etc/crowdsec/acquis.d/livekit-turn.yaml
-
-# Parser
-mkdir -p /etc/crowdsec/parsers/s01-parse
-cp '\${CS_SRC}/parsers/s01-parse/livekit-turn-logs.yaml' \
-    /etc/crowdsec/parsers/s01-parse/livekit-turn-logs.yaml
-
-# Scenario
-mkdir -p /etc/crowdsec/scenarios
-cp '\${CS_SRC}/scenarios/livekit-turn-scan.yaml' \
-    /etc/crowdsec/scenarios/livekit-turn-scan.yaml
-
-# crowdsec'i reload (config yeniden yükle — servis yeniden başlamaz)
-systemctl reload crowdsec 2>/dev/null || systemctl restart crowdsec
-echo '[DONE] ${node} LiveKit parser/scenario aktif'
-"
-        log_ok "${node}: LiveKit TURN parser kuruldu"
-    done
-}
-
-# ── 5. Doğrulama ──────────────────────────────────────────────────────────────
+# ── 4. Doğrulama ──────────────────────────────────────────────────────────────
 verify() {
     log_step "Doğrulama"
 
-    log_info "nodeMonitor — kayıtlı makineler:"
-    rsh_sudo "${LAPI_HOST}" "cscli machines list 2>/dev/null" || true
+    log_info "Kayıtlı makineler:"
+    rsh "${LAPI_HOST}" "sudo cscli machines list 2>/dev/null" || true
 
-    log_info "nodeMonitor — bouncerlar:"
-    rsh_sudo "${LAPI_HOST}" "cscli bouncers list 2>/dev/null" || true
-
-    log_info "nodeMonitor — kararlar:"
-    rsh_sudo "${LAPI_HOST}" "cscli decisions list 2>/dev/null | head -10" || true
-
-    log_info "node3 — CrowdSec durumu:"
-    rsh "node3" "sudo systemctl is-active crowdsec crowdsec-firewall-bouncer 2>/dev/null | tr '\n' ' '" || true
+    log_info "Bouncerlar:"
+    rsh "${LAPI_HOST}" "sudo cscli bouncers list 2>/dev/null" || true
 
     log_info "Yayılma testi — 1.2.3.4'ü 2 dk banla:"
-    rsh_sudo "${LAPI_HOST}" "cscli decisions add --ip 1.2.3.4 --duration 2m --reason 'deploy-test' 2>/dev/null" || true
-    sleep 2
+    rsh "${LAPI_HOST}" \
+        "sudo cscli decisions add --ip 1.2.3.4 --duration 2m --reason 'deploy-verify' 2>/dev/null" \
+        || { log_warn "Test ban eklenemedi"; return; }
+    sleep 3
 
     for node in "${AGENT_NODES[@]}"; do
         local result
-        result=$(rsh_sudo "${node}" "cscli decisions list 2>/dev/null | grep '1.2.3.4' || echo 'YOK'" 2>/dev/null || echo "SSH HATASI")
+        result="$(rsh "${node}" \
+            "sudo cscli decisions list 2>/dev/null | grep '1.2.3.4' || echo YOK" \
+            2>/dev/null || echo "SSH_HATASI")"
         if echo "${result}" | grep -q "1.2.3.4"; then
             log_ok "${node}: ban yayıldı ✓"
         else
@@ -308,16 +169,16 @@ verify() {
     done
 
     log_info "Test ban kaldırılıyor..."
-    rsh_sudo "${LAPI_HOST}" "cscli decisions delete --ip 1.2.3.4 2>/dev/null" || true
+    rsh "${LAPI_HOST}" "sudo cscli decisions delete --ip 1.2.3.4 2>/dev/null" || true
     log_ok "Doğrulama tamamlandı"
 }
 
 # ── Ana akış ──────────────────────────────────────────────────────────────────
 main() {
     echo -e "${BOLD}${CYAN}teqlif — CrowdSec Merkezi LAPI Deploy (ADR §70)${NC}"
-    echo -e "  LAPI: ${LAPI_URL} (nodeMonitor)"
-    echo -e "  Agent node'lar: ${AGENT_NODES[*]}"
-    echo -e "  LiveKit node'lar: ${LIVEKIT_NODES[*]}"
+    echo -e "  LAPI:   ${LAPI_URL} (nodeMonitor)"
+    echo -e "  Agent:  ${AGENT_NODES[*]}"
+    echo -e "  LiveKit: ${LIVEKIT_NODES[*]}"
     echo ""
 
     if [ "${VERIFY_ONLY}" -eq 1 ]; then
@@ -327,10 +188,9 @@ main() {
     fi
 
     load_secrets
-    git_pull_all
+    git_push_and_pull
     setup_lapi
     register_agents
-    install_livekit_parser
     verify
 
     echo -e "\n${BOLD}${GREEN}Deploy tamamlandı.${NC}"
