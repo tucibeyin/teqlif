@@ -34,13 +34,35 @@ api:
     listen_uri: "${LAPI_WG_IP}:${LAPI_PORT}"
 YAML
 
-echo "[LAPI] nftables kuralı ekleniyor (10.10.0.0/24 → :${LAPI_PORT})..."
-if ! nft list ruleset 2>/dev/null | grep -q "crowdsec-lapi"; then
-    nft add rule inet filter input ip saddr 10.10.0.0/24 tcp dport "${LAPI_PORT}" accept comment '"crowdsec-lapi"'
-    nft list ruleset > /etc/nftables.conf 2>/dev/null || true
-    echo "[LAPI] nftables kuralı eklendi"
+echo "[LAPI] Firewall kuralı ekleniyor (10.10.0.0/24 → :${LAPI_PORT})..."
+if ufw status 2>/dev/null | grep -q "^Status: active"; then
+    # ufw aktif (nodeMonitor — Debian trixie)
+    if ufw status 2>/dev/null | grep -q "${LAPI_PORT}.*10.10.0.0"; then
+        echo "[LAPI] ufw kuralı zaten mevcut"
+    else
+        ufw allow from 10.10.0.0/24 to any port "${LAPI_PORT}" proto tcp comment "crowdsec-lapi"
+        echo "[LAPI] ufw kuralı eklendi"
+    fi
+elif nft list tables 2>/dev/null | grep -q "inet.*filter"; then
+    # nftables inet table (diğer node'lar)
+    if ! nft list ruleset 2>/dev/null | grep -q "crowdsec-lapi"; then
+        nft add rule inet filter input ip saddr 10.10.0.0/24 tcp dport "${LAPI_PORT}" accept comment '"crowdsec-lapi"'
+        nft list ruleset > /etc/nftables.conf 2>/dev/null || true
+        echo "[LAPI] nftables (inet) kuralı eklendi"
+    else
+        echo "[LAPI] nftables kuralı zaten mevcut"
+    fi
+elif nft list tables 2>/dev/null | grep -q "ip.*filter"; then
+    # nftables ip table (inet yoksa)
+    if ! nft list ruleset 2>/dev/null | grep -q "crowdsec-lapi"; then
+        nft add rule ip filter INPUT ip saddr 10.10.0.0/24 tcp dport "${LAPI_PORT}" accept comment '"crowdsec-lapi"'
+        nft list ruleset > /etc/nftables.conf 2>/dev/null || true
+        echo "[LAPI] nftables (ip) kuralı eklendi"
+    else
+        echo "[LAPI] nftables kuralı zaten mevcut"
+    fi
 else
-    echo "[LAPI] nftables kuralı zaten mevcut"
+    echo "[WARN] Tanınan firewall bulunamadı — port ${LAPI_PORT} manuel açılmalı (sadece 10.10.0.0/24)"
 fi
 
 echo "[LAPI] crowdsec başlatılıyor..."

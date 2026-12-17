@@ -1,0 +1,5 @@
+api:
+  server:
+    # WireGuard IP'sinden dinle — sadece cluster içi erişim (10.10.0.0/24)
+    # ufw kuralı: allow from 10.10.0.0/24 to any port 8080 proto tcp
+    listen_uri: "10.10.0.99:8080"
