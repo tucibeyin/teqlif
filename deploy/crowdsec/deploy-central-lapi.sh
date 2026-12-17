@@ -10,6 +10,12 @@
 #   4. node üzerindeki setup-*.sh scriptlerini SSH ile çalıştırır
 #   SSH üzerinden inline script yok — scp yok.
 #
+# Ön koşul: Tüm node'larda SSH kullanıcısı passwordless sudo yapılandırılmış
+# olmalı. Eksik node için:
+#   ssh -tt <node>
+#   sudo bash -c 'echo "tucibeyin ALL=(ALL) NOPASSWD:ALL" \
+#     > /etc/sudoers.d/tucibeyin-nopasswd && chmod 440 /etc/sudoers.d/tucibeyin-nopasswd'
+#
 # Kullanım:
 #   SECRETS_FILE=/path/to/secrets.env bash deploy-central-lapi.sh
 #   SECRETS_FILE=/path/to/secrets.env bash deploy-central-lapi.sh --verify
@@ -59,8 +65,30 @@ machine_password() {
     echo -n "${1}${CROWDSEC_LAPI_SECRET}" | sha256sum | awk '{print $1}' | head -c 32
 }
 
-# ── SSH yardımcısı (SSH config (~/.ssh/config) ProxyJump vb. zaten tanımlı) ──
+# ── SSH yardımcıları ──────────────────────────────────────────────────────────
+# rsh: output yakalamak için, sudo gerektirmeyen komutlar (TTY yok)
 rsh() { ssh -o StrictHostKeyChecking=no -o ConnectTimeout=15 "$@"; }
+# rsh_exec: agent node'larda passwordless sudo (TTY gereksiz ama zararsız)
+rsh_exec() { local node="$1"; shift; ssh -o StrictHostKeyChecking=no -o ConnectTimeout=30 "${node}" "$@"; }
+# rsh_interactive: nodeMonitor'de sudo parola gerektirir — TTY açar, kullanıcı girer
+rsh_interactive() { local node="$1"; shift; ssh -tt -o StrictHostKeyChecking=no -o ConnectTimeout=30 "${node}" "$@"; }
+
+# ── Preflight: passwordless sudo kontrolü (sadece agent node'lar) ─────────────
+preflight_check() {
+    log_step "Preflight — agent node'lar passwordless sudo kontrolü"
+    # nodeMonitor kasıtlı olarak sudo parola gerektirir (güvenlik kararı) — kontrol edilmez
+    local failed=0
+    for node in "${AGENT_NODES[@]}"; do
+        if rsh "${node}" "sudo -n true 2>/dev/null"; then
+            log_ok "${node}: NOPASSWD ✓"
+        else
+            log_err "${node}: sudo parola gerektiriyor (agent node'larda NOPASSWD olmalı)"
+            failed=1
+        fi
+    done
+    [ "${failed}" -eq 0 ] || { log_err "Preflight başarısız"; exit 1; }
+    log_ok "Preflight tamamlandı — nodeMonitor adımlarında sudo parolası sorulacak"
+}
 
 # ── 0. Git push + pull ───────────────────────────────────────────────────────
 git_push_and_pull() {
@@ -79,9 +107,11 @@ git_push_and_pull() {
 }
 
 # ── 1. nodeMonitor — Merkezi LAPI ────────────────────────────────────────────
+# nodeMonitor'de sudo parola gerektirir — rsh_interactive (TTY) kullanılır
 setup_lapi() {
     log_step "nodeMonitor — Merkezi LAPI (setup-lapi.sh)"
-    rsh "${LAPI_HOST}" \
+    log_warn "nodeMonitor sudo parolası sorulacak — terminale girin"
+    rsh_interactive "${LAPI_HOST}" \
         "sudo -E env LAPI_WG_IP=${LAPI_WG_IP} LAPI_PORT=${LAPI_PORT} \
          bash ${CS_DIR}/setup-lapi.sh"
     log_ok "nodeMonitor LAPI kurulumu tamamlandı"
@@ -96,18 +126,23 @@ register_agents() {
         pass="$(machine_password "${node}")"
         log_info "${node}: makine kaydı..."
 
-        # Makine: idempotent — sil + yeniden ekle
-        rsh "${LAPI_HOST}" \
+        # Makine: idempotent — sil + yeniden ekle (interaktif sudo)
+        log_warn "${node}: nodeMonitor sudo parolası sorulabilir"
+        rsh_interactive "${LAPI_HOST}" \
             "sudo cscli machines delete '${node}' 2>/dev/null || true; \
              sudo cscli machines add '${node}' --password '${pass}' --url '${LAPI_URL}'" \
             && log_ok "${node}: machine kaydedildi"
 
-        # Bouncer: key'i yakala
+        # Bouncer key: temp dosyaya yaz (interaktif sudo), TTY olmadan oku
         log_info "${node}: bouncer oluşturuluyor..."
-        rsh "${LAPI_HOST}" "sudo cscli bouncers delete '${node}-fw' 2>/dev/null || true"
+        rsh_interactive "${LAPI_HOST}" \
+            "sudo cscli bouncers delete '${node}-fw' 2>/dev/null || true; \
+             sudo cscli bouncers add '${node}-fw' -o raw 2>/dev/null \
+             > /tmp/cs_bouncer_${node} && echo 'key yazıldı'"
+
         local bouncer_key
-        bouncer_key="$(rsh "${LAPI_HOST}" \
-            "sudo cscli bouncers add '${node}-fw' -o raw 2>/dev/null")"
+        bouncer_key="$(rsh "${LAPI_HOST}" "cat /tmp/cs_bouncer_${node} && rm -f /tmp/cs_bouncer_${node}" \
+            | tr -d '\r\n ')"
 
         if [ -z "${bouncer_key}" ] || [ "${#bouncer_key}" -lt 20 ]; then
             log_err "${node}: bouncer key alınamadı — atlanıyor"
@@ -128,7 +163,7 @@ configure_agent() {
     done
 
     log_info "${node}: agent konfigürasyonu (setup-agent.sh)..."
-    rsh "${node}" \
+    rsh_exec "${node}" \
         "sudo -E env \
            LAPI_URL=${LAPI_URL} \
            MACHINE_LOGIN=${node} \
@@ -144,14 +179,14 @@ configure_agent() {
 verify() {
     log_step "Doğrulama"
 
-    log_info "Kayıtlı makineler:"
-    rsh "${LAPI_HOST}" "sudo cscli machines list 2>/dev/null" || true
+    log_info "Kayıtlı makineler (nodeMonitor sudo parolası sorulabilir):"
+    rsh_interactive "${LAPI_HOST}" "sudo cscli machines list 2>/dev/null" || true
 
     log_info "Bouncerlar:"
-    rsh "${LAPI_HOST}" "sudo cscli bouncers list 2>/dev/null" || true
+    rsh_interactive "${LAPI_HOST}" "sudo cscli bouncers list 2>/dev/null" || true
 
     log_info "Yayılma testi — 1.2.3.4'ü 2 dk banla:"
-    rsh "${LAPI_HOST}" \
+    rsh_interactive "${LAPI_HOST}" \
         "sudo cscli decisions add --ip 1.2.3.4 --duration 2m --reason 'deploy-verify' 2>/dev/null" \
         || { log_warn "Test ban eklenemedi"; return; }
     sleep 3
@@ -159,7 +194,7 @@ verify() {
     for node in "${AGENT_NODES[@]}"; do
         local result
         result="$(rsh "${node}" \
-            "sudo cscli decisions list 2>/dev/null | grep '1.2.3.4' || echo YOK" \
+            "sudo -n cscli decisions list 2>/dev/null | grep '1.2.3.4' || echo YOK" \
             2>/dev/null || echo "SSH_HATASI")"
         if echo "${result}" | grep -q "1.2.3.4"; then
             log_ok "${node}: ban yayıldı ✓"
@@ -169,15 +204,15 @@ verify() {
     done
 
     log_info "Test ban kaldırılıyor..."
-    rsh "${LAPI_HOST}" "sudo cscli decisions delete --ip 1.2.3.4 2>/dev/null" || true
+    rsh_interactive "${LAPI_HOST}" "sudo cscli decisions delete --ip 1.2.3.4 2>/dev/null" || true
     log_ok "Doğrulama tamamlandı"
 }
 
 # ── Ana akış ──────────────────────────────────────────────────────────────────
 main() {
     echo -e "${BOLD}${CYAN}teqlif — CrowdSec Merkezi LAPI Deploy (ADR §70)${NC}"
-    echo -e "  LAPI:   ${LAPI_URL} (nodeMonitor)"
-    echo -e "  Agent:  ${AGENT_NODES[*]}"
+    echo -e "  LAPI:    ${LAPI_URL} (nodeMonitor)"
+    echo -e "  Agent:   ${AGENT_NODES[*]}"
     echo -e "  LiveKit: ${LIVEKIT_NODES[*]}"
     echo ""
 
@@ -188,6 +223,7 @@ main() {
     fi
 
     load_secrets
+    preflight_check
     git_push_and_pull
     setup_lapi
     register_agents
