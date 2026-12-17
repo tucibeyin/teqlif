@@ -4979,30 +4979,29 @@ Rozet sayısı 30s Timer, canlı yayın listesi 30s Timer ile yenileniyordu. Far
 
 ---
 
-## 70. Merkezi CrowdSec LAPI — nodeMonitor Tabanlı Çok-Node Güvenlik Mimarisi
+## 70. Merkezi CrowdSec LAPI — nodeMonitor Tabanlı Cluster Güvenlik Mimarisi
 
 > **Durum:** Tasarım onaylandı — uygulama bekliyor
 
 ### Bağlam
 
-**Mevcut sorun:**  
-node3 ve node4'te LiveKit TURN sunucusu çalışıyor (gelecekte daha fazla node eklenebilir). Her node bağımsız CrowdSec instance barındırıyor (kendi LAPI'si var). Bu mimari şu sorunlara yol açıyor:
+**Mevcut sorun — cluster geneli:**  
+teqlif cluster'ında birden fazla internet-yüzlü node var ve her biri bağımsız CrowdSec instance barındırıyor (ya da hiç barındırmıyor). Bu mimari şu sorunlara yol açıyor:
 
-1. **Yalıtılmış kararlar** — node3'te tespit edilen bir saldırı IP'si node4'e anında iletilemiyor. CAPI (crowdsec.net community) üzerinden eventual consistency sağlanıyor ama bu yavaş ve tam değil.
-2. **Konfigürasyon tutarsızlığı** — parser/scenario değişikliği her LiveKit node'unda ayrı ayrı yapılması gerekiyor.
-3. **Görünürlük yok** — tüm cluster'ın güvenlik durumunu tek bir yerden izlemek mümkün değil.
-4. **Yatay büyüme zorluğu** — yeni bir LiveKit node eklendiğinde tam bir CrowdSec kurulumu (LAPI + agent + bouncer + config) gerekiyor.
+1. **Yalıtılmış kararlar** — node3'te tespit edilen TURN scanner, node1'de HTTP saldırısı yapıyorsa orada bloklanmıyor; tersine de geçerli
+2. **Cloudflare entegrasyonu eksik** — node1'de `crowdsec-cf-sync.service` var; merkezi LAPI olmadan diğer node'lardan gelen banlar Cloudflare'e ulaşmıyor
+3. **Görünürlük yok** — tüm cluster'ın güvenlik durumunu tek bir yerden izlemek mümkün değil
+4. **Yatay büyüme zorluğu** — yeni node eklendiğinde tam bir kurulum gerekiyor
 
 **Tespit edilen spesifik olay:**  
-Dış IP `66.132.224.90` node3'teki TURN portunu (5349) eski TLS versiyonlarıyla (`[302 301]`, `[301]`, `[]`) taramaya başladı. CrowdSec bu logları okuyamadığı için (LiveKit JSON parser yok) blok üretemedi.
+Dış IP `66.132.224.90` node3'teki TURN portunu (5349) eski TLS versiyonlarıyla (`[302 301]`, `[301]`, `[]`) taramaya başladı. CrowdSec bu logları okuyamadığı için (LiveKit JSON parser yok) blok üretemedi. Üstelik bu IP node1/node6'da da saldırı yapıyor olabilirdi ve yine de diğer node'lara yayılmazdı.
 
 **Neden nodeMonitor?**
 - WireGuard üzerinden tüm cluster'a erişimi var (10.10.0.99)
 - CrowdSec kurulu ama **inactive** — boş sayfa, reconfigure ihtiyacı yok
-- **İnternet erişimi var** (IPv6 üzerinden — `api.crowdsec.net` test edildi, bağlantı başarılı)
+- **İnternet erişimi var** (IPv4: 94.16.105.135 + IPv6 — `api.crowdsec.net` test edildi, bağlantı başarılı)
 - Prometheus/Grafana barındırıyor — güvenlik metriklerini de buradan izlemek mantıklı
 - Dedicated infrastructure node: API trafiği taşımıyor, LAPI yükü minimal
-- Cluster birbirine WireGuard ile bağlı — ban kararları LAPI üzerinden tüm node'lara anında yayılır
 
 ---
 
@@ -5026,28 +5025,42 @@ Dış IP `66.132.224.90` node3'teki TURN portunu (5349) eski TLS versiyonlarıyl
                     │  Prometheus + Grafana (mevcut)               │
                     └──────────────────┬───────────────────────────┘
                                        │ WireGuard 10.10.0.0/24
-         ┌─────────────────────────────┼─────────────────────────┐
-         │                             │                         │
-┌────────▼──────┐           ┌──────────▼──────┐       ┌─────────▼──────┐
-│    node3       │           │     node4        │       │  gelecek nodeX │
-│ (10.10.0.3)   │           │  (10.10.0.4)    │       │  (10.10.0.X)  │
-│               │           │                  │       │                │
-│ CS Agent      │           │  CS Agent        │       │  CS Agent      │
-│  + LiveKit    │           │   + LiveKit      │       │   + LiveKit    │
-│    parser     │           │     parser       │       │     parser     │
-│ CS Bouncer    │           │  CS Bouncer      │       │  CS Bouncer    │
-│  (nftables)   │           │   (nftables)     │       │   (nftables)   │
-└───────────────┘           └──────────────────┘       └────────────────┘
-      ↑ sinyal                    ↑ sinyal                    ↑ sinyal
-      └───────────── kararlar anında tüm node'lara ──────────┘
+         ┌─────────────────────────────┼───────────────────────────────┐
+         │                             │                               │
+┌────────▼──────────┐       ┌──────────▼──────┐             ┌─────────▼──────┐
+│      node1         │       │  node3 / node4   │             │     node6      │
+│  (10.10.0.1)      │       │  (10.10.0.3/4)  │             │  (10.10.0.6)  │
+│                   │       │                  │             │                │
+│ CS Agent          │       │  CS Agent        │             │  CS Agent      │
+│  nginx parser     │       │   + LiveKit      │             │   ai-proxy     │
+│  fastapi parser   │       │     TURN parser  │             │   parser (tbd) │
+│ CS Bouncer        │       │  CS Bouncer      │             │  CS Bouncer    │
+│  (nftables)       │       │   (nftables)     │             │   (nftables)   │
+│ crowdsec-cf-sync  │       │                  │             │                │
+│  → Cloudflare ◄───┼───────┼── ban yayılır ──┼─────────────┘                │
+└───────────────────┘       └──────────────────┘
+      ↑ sinyal                    ↑ sinyal
+      └────────── kararlar anında tüm node'lara + Cloudflare'e ──────────────┘
 ```
 
-**Veri akışı:**
-1. Agent (node3/4/X) LiveKit TURN loglarını okur → `TLS handshake failed` / `Failed to close conn` olaylarını parser'dan geçirir
-2. Scenario eşiği aşılırsa agent merkezi LAPI'ya sinyal gönderir
-3. Merkezi LAPI `ban` kararı üretir → tüm node'lardaki bouncers'a dağıtır
-4. Her node'daki CS Bouncer nftables'a ban kuralı yazar
-5. Merkezi LAPI aynı sinyali CAPI'ye iletir → community'ye katkı
+**Kritik çarpan etkisi — `crowdsec-cf-sync`:**  
+node1'deki `crowdsec-cf-sync.service` ban kararlarını Cloudflare WAF'a yazar. Merkezi LAPI ile **herhangi bir node'dan** gelen ban → node1'deki bouncer → Cloudflare blok. TURN scanner'ı HTTP katmanında da bloklanır.
+
+---
+
+### Node Rolleri
+
+| Node | İnternet Yüzü | CS Rolü | Parser İhtiyacı |
+|------|--------------|---------|----------------|
+| **node1** | ✅ Cloudflare + direkt | Agent + Bouncer + cf-sync | nginx, FastAPI |
+| **node2** | ❌ internal | Opsiyonel agent | - |
+| **node3** | ✅ TURN direkt | Agent + Bouncer | **livekit-turn** (yeni) |
+| **node4** | ✅ TURN direkt | Agent + Bouncer | **livekit-turn** (yeni) |
+| **node5** | ✅ staging | Agent + Bouncer | nginx, FastAPI |
+| **node6** | ✅ ai-proxy | Agent + Bouncer | tbd |
+| **nodeData** | ❌ internal | Opsiyonel agent | - |
+| **nodeMonitor** | ❌ internal (internet var) | **Central LAPI** | - |
+| **node101** | ❌ internal | Opsiyonel agent | - |
 
 ---
 
@@ -5058,44 +5071,41 @@ Dış IP `66.132.224.90` node3'teki TURN portunu (5349) eski TLS versiyonlarıyl
 | Bileşen | Detay |
 |---------|-------|
 | Dinleme adresi | `10.10.0.99:8080` (WireGuard IP) |
-| Dış erişim | `94.16.105.135` (IPv4) + `2a03:4000:50:80a:486f:efff:fe19:20d1` (IPv6) — internet var |
+| Dış erişim | `94.16.105.135` (IPv4) + IPv6 — internet var |
 | Erişim kısıtlaması | nftables: 8080 sadece `10.10.0.0/24` subnet'ten; internet'ten engelli |
 | CAPI bağlantısı | nodeMonitor üzerinden — IPv4/IPv6 test edildi, bağlantı başarılı |
-| Hub update | `cscli hub upgrade` — node3/node4 paketleri `🏠 local` durumda, güncelleme gerekli |
+| Hub update | `cscli hub upgrade` — tüm paketler `🏠 local` durumda, güncelleme gerekli |
 
-#### B) LiveKit Node'ları (node3, node4, gelecek nodeX) — Agent + Bouncer
+#### B) İnternet-Yüzlü Node'lar — Agent + Bouncer
 
 | Bileşen | Mevcut | Hedef |
 |---------|--------|-------|
 | CrowdSec LAPI | `127.0.0.1:8080` (lokal) | ~~kaldırılır~~ — merkezi LAPI |
 | CS Agent | `localhost` LAPI'ya bağlı | `10.10.0.99:8080` LAPI'ya bağlı |
 | CS Bouncer | `localhost` LAPI'dan karar çeker | `10.10.0.99:8080` LAPI'dan karar çeker |
-| LiveKit parser | ❌ yok | ✅ `parsers/s01-parse/livekit-turn-logs.yaml` |
-| LiveKit scenario | ❌ yok | ✅ `scenarios/livekit-turn-scan.yaml` |
-| Acquisition | SSH + nginx logları | + LiveKit journald (`teqlif-livekit.service`) |
+| LiveKit parser | ❌ yok (node3/4) | ✅ `parsers/s01-parse/livekit-turn-logs.yaml` |
+| LiveKit scenario | ❌ yok (node3/4) | ✅ `scenarios/livekit-turn-scan.yaml` |
+| Acquisition | SSH + nginx logları | + LiveKit journald (node3/4) |
 
-#### C) Parser — `livekit-turn-logs.yaml`
+#### C) LiveKit TURN Parser — `livekit-turn-logs.yaml`
 
 LiveKit pion/turn, hataları JSON formatında journald'a yazar:
 ```json
 {"level":"error","logger":"livekit.pion.turn","msg":"Failed to close conn: ...write tcp 51.75.74.124:5349->66.132.224.90:36758: write: connection reset by peer"}
 ```
 
-Parser, `type: livekit-turn` etiketli journald akışında `->IP:PORT:` formatındaki mesajlardan kaynak IP'yi çıkarır.
+Parser, `type: livekit-turn` etiketli journald akışında `->IP:PORT:` formatındaki mesajlardan kaynak IP'yi çıkarır.  
+**Not:** Sadece `Failed to close conn` loglarında IP var — `TLS handshake failed` loglarında IP yer almıyor.
 
-**Sadece `Failed to close conn` loglarında IP var** — `TLS handshake failed` loglarında IP yer almıyor. Dolayısıyla her bağlantı girişimi için iki log satırı üretilse de biz yalnızca IP içeren `Failed to close conn` satırlarını kullanıyoruz.
-
-#### D) Scenario — `livekit-turn-scan.yaml`
+#### D) LiveKit TURN Scenario — `livekit-turn-scan.yaml`
 
 | Parametre | Değer | Gerekçe |
 |-----------|-------|---------|
 | type | `leaky` | Zaman bazlı burst tespiti |
 | capacity | `5` | 5 başarısız bağlantı eşiği |
 | leakspeed | `60s` | Her 60 saniyede 1 token sızdırır |
-| blackhole | `10m` | Eşiği tekrar geçene kadar bekleme (aynı IP log spam'i önler) |
+| blackhole | `10m` | Eşiği tekrar geçene kadar bekleme |
 | labels.remediation | `true` | Bouncer bu olayı blokla |
-
-5 başarısız TLS bağlantısı / ~5 dakika = ban. Normal LiveKit kullanıcıları asla bu eşiği geçmez (TURN el sıkışması bir kez yapılır).
 
 ---
 
@@ -5107,16 +5117,18 @@ deploy/crowdsec/
     install-lapi.sh          # nodeMonitor'de bir kez çalıştırılır
   livekit/
     acquis.d/
-      livekit-turn.yaml      # journald kaynak tanımı
+      livekit-turn.yaml      # journald kaynak tanımı (teqlif-livekit.service)
     parsers/
       s01-parse/
         livekit-turn-logs.yaml
     scenarios/
       livekit-turn-scan.yaml
-    install-agent.sh         # Her LiveKit node'da çalıştırılır
+    install-agent.sh         # Her LiveKit node'da (node3, node4, gelecek nodeX)
+  common/
+    install-agent.sh         # node1, node5, node6 gibi node'lar için generic
 ```
 
-Her iki script de idempotent olmalı: tekrar çalıştırıldığında güvenli.
+Her script idempotent olmalı: tekrar çalıştırıldığında güvenli.
 
 ---
 
@@ -5125,39 +5137,48 @@ Her iki script de idempotent olmalı: tekrar çalıştırıldığında güvenli.
 ```
 1. nodeMonitor → install-lapi.sh
    - crowdsec.service aktif et
-   - /etc/crowdsec/config.yaml: listen_uri = 10.10.0.99:8080 (WireGuard IP)
+   - /etc/crowdsec/config.yaml: listen_uri = 10.10.0.99:8080
    - nftables: 10.10.0.0/24'ten 8080'e izin ver; internet'ten engelle
    - cscli hub upgrade (tüm paketleri güncelle)
    - CAPI kaydı: cscli capi register
 
-2. node3 → install-agent.sh
+2. node3 → livekit/install-agent.sh
    - /etc/crowdsec/local_api_credentials.yaml → 10.10.0.99:8080
    - nodeMonitor'de machine kaydı: cscli machines add node3
-   - Bouncer'ı merkezi LAPI'ya yönlendir: cscli bouncers add node3-fw
-   - Lokal LAPI'yı devre dışı bırak
+   - Bouncer → merkezi LAPI: cscli bouncers add node3-fw
+   - Lokal LAPI devre dışı
    - LiveKit parser/scenario/acquis kopyala
    - crowdsec reload
 
-3. node4 → aynı adımlar (install-agent.sh)
+3. node4 → aynı adımlar (livekit/install-agent.sh)
 
-4. Doğrulama
+4. node1 → common/install-agent.sh
+   - Lokal LAPI'yı merkezi'ye çevir
+   - crowdsec-cf-sync bouncer'ı da merkezi LAPI'ya yönlendir
+   - crowdsec reload
+
+5. node6 → common/install-agent.sh (ai-proxy)
+
+6. Doğrulama
    - node3'te test ban: sudo cscli decisions add --ip 1.2.3.4 --duration 1m
    - node4'te kontrol: sudo cscli decisions list → 1.2.3.4 görünmeli
    - nodeMonitor'de de görünmeli: sudo cscli decisions list
+   - node1 nftables'ında bloklandığını doğrula
    - Temizle: sudo cscli decisions delete --ip 1.2.3.4
 
-5. Yeni LiveKit node ekleme (gelecekte)
-   - install-agent.sh <nodeX> — WireGuard peer eklendikten sonra 5 dakikada hazır
+7. Yeni node ekleme (gelecekte)
+   - WireGuard peer eklendikten sonra: install-agent.sh <nodeX> → 5 dakikada hazır
 ```
 
 ---
 
 ### Güvenlik Notları
 
-- **LAPI portu internet'e açılmaz** — 8080 sadece WireGuard `10.10.0.0/24` subnet'ten erişilebilir; nftables kuralı bunu zorlar
+- **LAPI portu internet'e açılmaz** — 8080 sadece WireGuard `10.10.0.0/24` subnet'ten; nftables kuralı bunu zorlar
 - **API key'ler per-node** — her agent ve bouncer kendine ait key'le kaydolur; bir node ele geçirilirse diğerleri etkilenmez
-- **CAPI nodeMonitor üzerinden** — tek noktadan; node3/node4 agent'ları artık CAPI'ye doğrudan bağlanmaz
-- **Hub paketleri** — mevcut kurulum `🏠 local` (güncellenmemiş); migration sırasında `cscli hub upgrade` çalıştırılarak tüm parser/scenario'lar güncel sürüme getirilir
+- **CAPI nodeMonitor üzerinden** — tek noktadan; tüm agent'lar artık CAPI'ye doğrudan bağlanmaz
+- **crowdsec-cf-sync node1'de kalır** — bu bir bouncer; sadece LAPI adresini güncellenir, Cloudflare entegrasyonu bozulmaz
+- **Hub paketleri** — mevcut kurulum `🏠 local` (güncellenmemiş); migration sırasında `cscli hub upgrade`
 
 ---
 
@@ -5170,5 +5191,6 @@ Her iki script de idempotent olmalı: tekrar çalıştırıldığında güvenli.
 | `deploy/crowdsec/livekit/parsers/s01-parse/livekit-turn-logs.yaml` | Yeni — JSON parser, kaynak IP çıkarma |
 | `deploy/crowdsec/livekit/scenarios/livekit-turn-scan.yaml` | Yeni — TURN port scan tespiti |
 | `deploy/crowdsec/livekit/install-agent.sh` | Yeni — LiveKit node agent kurulum scripti |
+| `deploy/crowdsec/common/install-agent.sh` | Yeni — Generic node agent kurulum scripti |
 | `/etc/crowdsec/config.yaml` (nodeMonitor) | listen_uri: 127.0.0.1 → 10.10.0.99:8080 |
-| `/etc/crowdsec/local_api_credentials.yaml` (node3, node4, gelecek nodeX) | LAPI URL: 10.10.0.99:8080 |
+| `/etc/crowdsec/local_api_credentials.yaml` (tüm agent node'lar) | LAPI URL: 10.10.0.99:8080 |
