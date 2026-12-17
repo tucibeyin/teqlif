@@ -463,9 +463,12 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 
 **Kritik OS ayarları:**
 - `io_scheduler=none` (NVMe)
-- `vm.swappiness=10`
-- `vm.dirty_ratio=15`
+- `vm.swappiness=1` (ML/CH fork patterns için minimize; overcommit=1 ile birlikte)
+- `vm.dirty_ratio=20`
+- `vm.overcommit_memory=1` (FAISS/numpy fork)
+- `vm.max_map_count=524288` (FAISS mmap large index)
 - THP = `never`
+- TCP BBR congestion control
 
 **UFW:**
 ```
