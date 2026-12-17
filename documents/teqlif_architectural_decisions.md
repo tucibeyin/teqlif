@@ -4,7 +4,7 @@ Bu dosya, teqlif'teki büyük mimari kararları ve uygulama pattern'lerini tutar
 **Yeni bir ekranı refactor ederken bu dosyaya bak — her karar burada, neden sorusuyla birlikte.**
 
 **Pilot ekran:** `create_listing_screen.dart` (tüm pattern'lar burada uygulandı, referans al)  
-**Son güncelleme:** Aralık 2026 — §69 MinIO IDOR tamamlama, store-notifications DoS, try_amount, CSP onclick; §68 Reflected XSS, OTP brute-force, DM spam; §67 domain constants katmanı (VALID_CATEGORIES/CONDITIONS); §66 ClickHouse injection, MinIO IDOR, Redis flood, scan_iter; §65 SMART bitmask, nginx 429, certs.py dinamik eşik, healer.py eksik servisler, LiveKit WG webhook; §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
+**Son güncelleme:** Aralık 2026 — §70 Merkezi CrowdSec LAPI — nodeMonitor tabanlı çok-node güvenlik mimarisi (tasarım); §69 MinIO IDOR tamamlama, store-notifications DoS, try_amount, CSP onclick; §68 Reflected XSS, OTP brute-force, DM spam; §67 domain constants katmanı (VALID_CATEGORIES/CONDITIONS); §66 ClickHouse injection, MinIO IDOR, Redis flood, scan_iter; §65 SMART bitmask, nginx 429, certs.py dinamik eşik, healer.py eksik servisler, LiveKit WG webhook; §59 SQLAlchemy relationship loading kuralı: lazy="raise" zorunlu, selectinload ihtiyaç noktasında; §58 Çağrı ekranı kapanmama: checkActiveCall connecting state + disconnect timeout; §57 effective_tier domain katmanı + hediye komisyonu staleness fix; §56 Subscription tier tutarlılığı: sorumluluk ayrımı + Apple RENEWAL guard + 15 dk cron; §55 CallPolicy + canlı yayında gelen arama engelleme (54e7a54c); §54 Subscription on-read expiry check + Apple S2S cache invalidation (d8a3ec44); §53 Açık artırma teklif hız sınırı sliding window (63d64a40); Android TeqlifIncomingConnection extras→callData JVM fix (e90b64a6); §52 AntiBotDefender CG-NAT + LiveList double-init (1df60b6c–a45c5327); §51 Android ConnectionService + native FCM receiver (1c985668); §50 Subscription cross-screen sync + Apple S2S downgrade bug fix; §49 Nginx sitemap proxy & MinIO robots disallow; §48 Tier-aware plan mapping + upgrade panel + UI düzeltmeleri (496ee490–b37b6667); §47 Reserved Usernames; §13 node listesi güncellendi
 
 ---
 
@@ -51,6 +51,7 @@ Bu dosya, teqlif'teki büyük mimari kararları ve uygulama pattern'lerini tutar
 57. [effective_tier Domain Katmanına Taşındı; Hediye Komisyonu Staleness Giderildi](#57-effective_tier-domain-katmanına-taşındı-hediye-komisyonu-staleness-giderildi)
 58. [Çağrı Ekranı Kapanmama — checkActiveCall connecting State + disconnect Timeout](#58-çağrı-ekranı-kapanmama--checkactivecall-connecting-state--disconnect-timeout)
 59. [SQLAlchemy Relationship Loading Kuralı](#59-sqlalchemy-relationship-loading-kuralı)
+70. [Merkezi CrowdSec LAPI — nodeMonitor Tabanlı Çok-Node Güvenlik Mimarisi](#70-merkezi-crowdsec-lapi--nodemonitor-tabanli-çok-node-güvenlik-mimarisi)
 
 ---
 
@@ -4975,3 +4976,199 @@ Rozet sayısı 30s Timer, canlı yayın listesi 30s Timer ile yenileniyordu. Far
 | `mobile/lib/screens/messages_screen.dart` | DmWsEvent migration |
 | `mobile/lib/providers/live_stream_provider.dart` | UserStatusChangedEvent migration |
 | `mobile/lib/providers/story_provider.dart` | UserStatusChangedEvent migration |
+
+---
+
+## 70. Merkezi CrowdSec LAPI — nodeMonitor Tabanlı Çok-Node Güvenlik Mimarisi
+
+> **Durum:** Tasarım onaylandı — uygulama bekliyor
+
+### Bağlam
+
+**Mevcut sorun:**  
+node3 ve node4'te LiveKit TURN sunucusu çalışıyor (gelecekte daha fazla node eklenebilir). Her node bağımsız CrowdSec instance barındırıyor (kendi LAPI'si var). Bu mimari şu sorunlara yol açıyor:
+
+1. **Yalıtılmış kararlar** — node3'te tespit edilen bir saldırı IP'si node4'e anında iletilemiyor. CAPI (crowdsec.net community) üzerinden eventual consistency sağlanıyor ama bu yavaş ve tam değil.
+2. **Konfigürasyon tutarsızlığı** — parser/scenario değişikliği her LiveKit node'unda ayrı ayrı yapılması gerekiyor.
+3. **Görünürlük yok** — tüm cluster'ın güvenlik durumunu tek bir yerden izlemek mümkün değil.
+4. **Yatay büyüme zorluğu** — yeni bir LiveKit node eklendiğinde tam bir CrowdSec kurulumu (LAPI + agent + bouncer + config) gerekiyor.
+
+**Tespit edilen spesifik olay:**  
+Dış IP `66.132.224.90` node3'teki TURN portunu (5349) eski TLS versiyonlarıyla (`[302 301]`, `[301]`, `[]`) taramaya başladı. CrowdSec bu logları okuyamadığı için (LiveKit JSON parser yok) blok üretemedi.
+
+**Neden nodeMonitor?**
+- WireGuard üzerinden tüm cluster'a erişimi var (10.10.0.99)
+- CrowdSec kurulu ama **inactive** — boş sayfa, reconfigure ihtiyacı yok
+- **İnternet erişimi var** (IPv6 üzerinden — `api.crowdsec.net` test edildi, bağlantı başarılı)
+- Prometheus/Grafana barındırıyor — güvenlik metriklerini de buradan izlemek mantıklı
+- Dedicated infrastructure node: API trafiği taşımıyor, LAPI yükü minimal
+- Cluster birbirine WireGuard ile bağlı — ban kararları LAPI üzerinden tüm node'lara anında yayılır
+
+---
+
+### Hedef Mimari
+
+```
+                                        ┌──────────────┐
+                                        │  CAPI        │
+                                        │ crowdsec.net │
+                                        └──────┬───────┘
+                                               │ (IPv4/IPv6)
+                    ┌──────────────────────────▼──────────────────┐
+                    │             nodeMonitor  (Central LAPI)      │
+                    │          (10.10.0.99 / 94.16.105.135)        │
+                    │                                              │
+                    │  ┌──────────────────────────────────────┐   │
+                    │  │  CrowdSec Central LAPI               │   │
+                    │  │  Dinleme: 10.10.0.99:8080            │   │
+                    │  │  (WireGuard subnet only)             │   │
+                    │  └──────────────────────────────────────┘   │
+                    │  Prometheus + Grafana (mevcut)               │
+                    └──────────────────┬───────────────────────────┘
+                                       │ WireGuard 10.10.0.0/24
+         ┌─────────────────────────────┼─────────────────────────┐
+         │                             │                         │
+┌────────▼──────┐           ┌──────────▼──────┐       ┌─────────▼──────┐
+│    node3       │           │     node4        │       │  gelecek nodeX │
+│ (10.10.0.3)   │           │  (10.10.0.4)    │       │  (10.10.0.X)  │
+│               │           │                  │       │                │
+│ CS Agent      │           │  CS Agent        │       │  CS Agent      │
+│  + LiveKit    │           │   + LiveKit      │       │   + LiveKit    │
+│    parser     │           │     parser       │       │     parser     │
+│ CS Bouncer    │           │  CS Bouncer      │       │  CS Bouncer    │
+│  (nftables)   │           │   (nftables)     │       │   (nftables)   │
+└───────────────┘           └──────────────────┘       └────────────────┘
+      ↑ sinyal                    ↑ sinyal                    ↑ sinyal
+      └───────────── kararlar anında tüm node'lara ──────────┘
+```
+
+**Veri akışı:**
+1. Agent (node3/4/X) LiveKit TURN loglarını okur → `TLS handshake failed` / `Failed to close conn` olaylarını parser'dan geçirir
+2. Scenario eşiği aşılırsa agent merkezi LAPI'ya sinyal gönderir
+3. Merkezi LAPI `ban` kararı üretir → tüm node'lardaki bouncers'a dağıtır
+4. Her node'daki CS Bouncer nftables'a ban kuralı yazar
+5. Merkezi LAPI aynı sinyali CAPI'ye iletir → community'ye katkı
+
+---
+
+### Bileşenler
+
+#### A) nodeMonitor — Central LAPI
+
+| Bileşen | Detay |
+|---------|-------|
+| Dinleme adresi | `10.10.0.99:8080` (WireGuard IP) |
+| Dış erişim | `94.16.105.135` (IPv4) + `2a03:4000:50:80a:486f:efff:fe19:20d1` (IPv6) — internet var |
+| Erişim kısıtlaması | nftables: 8080 sadece `10.10.0.0/24` subnet'ten; internet'ten engelli |
+| CAPI bağlantısı | nodeMonitor üzerinden — IPv4/IPv6 test edildi, bağlantı başarılı |
+| Hub update | `cscli hub upgrade` — node3/node4 paketleri `🏠 local` durumda, güncelleme gerekli |
+
+#### B) LiveKit Node'ları (node3, node4, gelecek nodeX) — Agent + Bouncer
+
+| Bileşen | Mevcut | Hedef |
+|---------|--------|-------|
+| CrowdSec LAPI | `127.0.0.1:8080` (lokal) | ~~kaldırılır~~ — merkezi LAPI |
+| CS Agent | `localhost` LAPI'ya bağlı | `10.10.0.99:8080` LAPI'ya bağlı |
+| CS Bouncer | `localhost` LAPI'dan karar çeker | `10.10.0.99:8080` LAPI'dan karar çeker |
+| LiveKit parser | ❌ yok | ✅ `parsers/s01-parse/livekit-turn-logs.yaml` |
+| LiveKit scenario | ❌ yok | ✅ `scenarios/livekit-turn-scan.yaml` |
+| Acquisition | SSH + nginx logları | + LiveKit journald (`teqlif-livekit.service`) |
+
+#### C) Parser — `livekit-turn-logs.yaml`
+
+LiveKit pion/turn, hataları JSON formatında journald'a yazar:
+```json
+{"level":"error","logger":"livekit.pion.turn","msg":"Failed to close conn: ...write tcp 51.75.74.124:5349->66.132.224.90:36758: write: connection reset by peer"}
+```
+
+Parser, `type: livekit-turn` etiketli journald akışında `->IP:PORT:` formatındaki mesajlardan kaynak IP'yi çıkarır.
+
+**Sadece `Failed to close conn` loglarında IP var** — `TLS handshake failed` loglarında IP yer almıyor. Dolayısıyla her bağlantı girişimi için iki log satırı üretilse de biz yalnızca IP içeren `Failed to close conn` satırlarını kullanıyoruz.
+
+#### D) Scenario — `livekit-turn-scan.yaml`
+
+| Parametre | Değer | Gerekçe |
+|-----------|-------|---------|
+| type | `leaky` | Zaman bazlı burst tespiti |
+| capacity | `5` | 5 başarısız bağlantı eşiği |
+| leakspeed | `60s` | Her 60 saniyede 1 token sızdırır |
+| blackhole | `10m` | Eşiği tekrar geçene kadar bekleme (aynı IP log spam'i önler) |
+| labels.remediation | `true` | Bouncer bu olayı blokla |
+
+5 başarısız TLS bağlantısı / ~5 dakika = ban. Normal LiveKit kullanıcıları asla bu eşiği geçmez (TURN el sıkışması bir kez yapılır).
+
+---
+
+### Repo Yapısı
+
+```
+deploy/crowdsec/
+  nodemonitor/
+    install-lapi.sh          # nodeMonitor'de bir kez çalıştırılır
+  livekit/
+    acquis.d/
+      livekit-turn.yaml      # journald kaynak tanımı
+    parsers/
+      s01-parse/
+        livekit-turn-logs.yaml
+    scenarios/
+      livekit-turn-scan.yaml
+    install-agent.sh         # Her LiveKit node'da çalıştırılır
+```
+
+Her iki script de idempotent olmalı: tekrar çalıştırıldığında güvenli.
+
+---
+
+### Migration Adımları
+
+```
+1. nodeMonitor → install-lapi.sh
+   - crowdsec.service aktif et
+   - /etc/crowdsec/config.yaml: listen_uri = 10.10.0.99:8080 (WireGuard IP)
+   - nftables: 10.10.0.0/24'ten 8080'e izin ver; internet'ten engelle
+   - cscli hub upgrade (tüm paketleri güncelle)
+   - CAPI kaydı: cscli capi register
+
+2. node3 → install-agent.sh
+   - /etc/crowdsec/local_api_credentials.yaml → 10.10.0.99:8080
+   - nodeMonitor'de machine kaydı: cscli machines add node3
+   - Bouncer'ı merkezi LAPI'ya yönlendir: cscli bouncers add node3-fw
+   - Lokal LAPI'yı devre dışı bırak
+   - LiveKit parser/scenario/acquis kopyala
+   - crowdsec reload
+
+3. node4 → aynı adımlar (install-agent.sh)
+
+4. Doğrulama
+   - node3'te test ban: sudo cscli decisions add --ip 1.2.3.4 --duration 1m
+   - node4'te kontrol: sudo cscli decisions list → 1.2.3.4 görünmeli
+   - nodeMonitor'de de görünmeli: sudo cscli decisions list
+   - Temizle: sudo cscli decisions delete --ip 1.2.3.4
+
+5. Yeni LiveKit node ekleme (gelecekte)
+   - install-agent.sh <nodeX> — WireGuard peer eklendikten sonra 5 dakikada hazır
+```
+
+---
+
+### Güvenlik Notları
+
+- **LAPI portu internet'e açılmaz** — 8080 sadece WireGuard `10.10.0.0/24` subnet'ten erişilebilir; nftables kuralı bunu zorlar
+- **API key'ler per-node** — her agent ve bouncer kendine ait key'le kaydolur; bir node ele geçirilirse diğerleri etkilenmez
+- **CAPI nodeMonitor üzerinden** — tek noktadan; node3/node4 agent'ları artık CAPI'ye doğrudan bağlanmaz
+- **Hub paketleri** — mevcut kurulum `🏠 local` (güncellenmemiş); migration sırasında `cscli hub upgrade` çalıştırılarak tüm parser/scenario'lar güncel sürüme getirilir
+
+---
+
+### Etkilenen Dosyalar
+
+| Dosya | Değişiklik |
+|-------|-----------|
+| `deploy/crowdsec/nodemonitor/install-lapi.sh` | Yeni — nodeMonitor merkezi LAPI kurulum scripti |
+| `deploy/crowdsec/livekit/acquis.d/livekit-turn.yaml` | Yeni — LiveKit journald acquisition |
+| `deploy/crowdsec/livekit/parsers/s01-parse/livekit-turn-logs.yaml` | Yeni — JSON parser, kaynak IP çıkarma |
+| `deploy/crowdsec/livekit/scenarios/livekit-turn-scan.yaml` | Yeni — TURN port scan tespiti |
+| `deploy/crowdsec/livekit/install-agent.sh` | Yeni — LiveKit node agent kurulum scripti |
+| `/etc/crowdsec/config.yaml` (nodeMonitor) | listen_uri: 127.0.0.1 → 10.10.0.99:8080 |
+| `/etc/crowdsec/local_api_credentials.yaml` (node3, node4, gelecek nodeX) | LAPI URL: 10.10.0.99:8080 |
