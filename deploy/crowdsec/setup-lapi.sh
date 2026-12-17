@@ -27,11 +27,13 @@ fi
 echo "[LAPI] Hub güncelleniyor..."
 cscli hub upgrade 2>/dev/null || true
 
-echo "[LAPI] listen_uri ayarlanıyor: ${LAPI_WG_IP}:${LAPI_PORT}"
+echo "[LAPI] listen_uri ayarlanıyor: 0.0.0.0:${LAPI_PORT}"
+# 0.0.0.0: lokal agent (127.0.0.1) + uzak agentlar (${LAPI_WG_IP}) erişebilir
+# Güvenlik firewall ile sağlanır (sadece 10.10.0.0/24 ve loopback izinli)
 cat > /etc/crowdsec/config.yaml.local <<YAML
 api:
   server:
-    listen_uri: "${LAPI_WG_IP}:${LAPI_PORT}"
+    listen_uri: "0.0.0.0:${LAPI_PORT}"
 YAML
 
 echo "[LAPI] Firewall kuralı ekleniyor (10.10.0.0/24 → :${LAPI_PORT})..."
