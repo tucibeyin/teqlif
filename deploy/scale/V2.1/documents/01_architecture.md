@@ -178,6 +178,29 @@ Her node'da `teqlif-metrics-agent.service` olarak çalışır (`backend/scripts/
 
 **Not:** nodeMonitor'deki Prometheus Alertmanager (port 9093, 127.0.0.1'de çalışır) ayrı bir bileşendir — Prometheus kural tabanlı alertler için. Metrics Agent AlertManager ise servis/kaynak bazlı anlık bildirim içindir.
 
+### 3.5b Dağıtık Küme Ajanı — teqlif-agent (CRDT Gossip Mesh)
+
+Her node'da `teqlif-agent.service` olarak çalışır (`/opt/teqlif-agent/agent.py`). `teqlif-metrics-agent` ile paralel çalışır; farklı katmanı kapsar.
+
+**Mimari:**
+- **SQLite CRDT veritabanı** — Her node'da yerel SQLite (LWW semantic); network bölünmesine karşı dayanıklı
+- **HTTP Gossip Mesh** — Her node diğer node'larla HTTP üzerinden senkronize olur (60s cycle); Redis veya merkezi koordinatör gerektirmez
+- **Lider seçimi** — Her node'da öncelik (priority) puanı; en yüksek öncelikli erişilebilir node lider olur; lider Telegram alertleri gönderir
+
+**Veri kaynakları:**
+- ARQ worker'lar job tamamlandığında `HSET teqlif:agent:job_ok <job_name> <iso_ts>` yazar → watchdog modülü Redis'ten okuyarak SQLite'a yazar
+- `schedule.yaml` dosyasından beklenen job zamanlaması — watchdog_m aşılırsa uyarı üretir
+- Gossip ile tüm node'lar birbirinden taze durumu öğrenir
+
+**Modüller:**
+- `watchdog.py` — ARQ job sağlığı izleme + Telegram alert (lider node)
+- `healer.py` — systemd servisleri izler; `failed` durumunda 10 dk cooldown ile `systemctl restart`
+- `gossip.py` — HTTP ile diğer node'lara delta senkronizasyon
+
+**İzlenen servisler (healer):** teqlif.service, teqlif-worker*.service, livekit.service, teqlif-tracking.service, teqlif-agent.service, restic-rest-server.service, crowdsec.service, crowdsec-firewall-bouncer.service (node'da kurulu değilse LoadState=not-found — sessizce atlanır)
+
+**Config:** `deploy/scale/V2.1/teqlif-agent/configs/<node>.yaml` — her node için peer listesi, priority, watched_services
+
 ### 3.6 Backup Veri Akışı
 
 ```
@@ -481,7 +504,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 ```
 WireGuard mesh (10.10.0.0/24)
   │
-  ├── Prometheus :9090  ← scrape node-exporter :9100 (tüm node'lar: node1–6 + nodeMonitor)
+  ├── Prometheus :9090  ← scrape node-exporter :9100 (node1–6, nodeData, nodeMonitor, node101, 2gAI hub-and-spoke: nodeDE/nodeAMS/nodeEU/nodeUSA/node103) + uygulama metrikleri: postgres/redis/pgbouncer/fastapi/minio/livekit/clickhouse (27 job)
   │     └── Alertmanager 127.0.0.1:9093 (Telegram alerts)
   │
   ├── Loki :3100         ← Promtail push (tüm node'lardan)
@@ -509,7 +532,7 @@ WireGuard mesh (10.10.0.0/24)
   │   ├── grafana.ini                 ← Grafana config (WG bind, provisioning path)
   │   └── uptime-kuma.env             ← MariaDB credentials (600 perm)
   └── teqlif/config/
-      ├── prometheus.yml              ← Scrape targets (7 node)
+      ├── prometheus.yml              ← Scrape targets (27 job: node1–6+nodeData+nodeMonitor+node101+2gAI+uygulama metrikleri)
       ├── loki.yml                    ← Loki config (retention 30d)
       ├── alertmanager.yml            ← Telegram credentials
       └── alert_rules.yml             ← Prometheus alerting rules
