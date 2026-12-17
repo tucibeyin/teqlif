@@ -31,6 +31,23 @@ teqlif/
 └── README.md             ← ARC42 mimari dokümanı (genel bakış)
 ```
 
+### ⚑ Tek Kaynak Kuralı
+
+**Sistem mimarisine, yazılım/component/tool/OS/ağ/node config'lerine dair her şey `deploy/scale/V2.1/` altındadır.**
+Bu dizin cluster'ın yaşayan belgesidir — bir node'un nasıl kurulduğunu, hangi parametrelerle çalıştığını, hangi servislerin koştuğunu öğrenmek için buraya bak:
+- Mimari → `documents/01_architecture.md`
+- Cluster topolojisi → `cluster.yaml`
+- Job zamanlaması → `schedule.yaml`
+- Node bazlı systemd/nginx/WG/config şablonları → `nodeX/`
+- Deployment scriptleri → `scripts/`
+- Dağıtık ajan → `teqlif-agent/`
+
+**`secrets.env` sadece lokalde bulunur — git'e girmez, node'lara scp ile taşınmaz.**
+Node'lardaki canlı secret'lar `/project/teqlif/config/.env.production` vb. yollarda zaten yerleşiktir.
+Yeni bir secret eklenecekse: lokalde `secrets.env` → node'da ilgili `.env` dosyasına manuel eklenir.
+
+---
+
 **İnfrastrüktür işi** için: `deploy/scale/V2.1/documents/01_architecture.md` yeterli.
 **Backend/feature işi** için: `backend/app/` kodunu doğrudan oku.
 **Mobile işi** için: `mobile/lib/` kodunu doğrudan oku.
