@@ -1,0 +1,13 @@
+type: leaky
+name: teqlif/livekit-turn-scan
+description: "Detect port scanning / TLS probing of LiveKit TURN server (port 5349)"
+filter: "evt.Meta.log_type == 'livekit_turn_conn_error'"
+leakspeed: "60s"
+capacity: 5
+groupby: evt.Meta.source_ip
+blackhole: 10m
+reprocess: true
+labels:
+  service: livekit-turn
+  type: scan
+  remediation: true
