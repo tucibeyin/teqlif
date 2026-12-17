@@ -36,7 +36,7 @@ LAPI_URL="http://${LAPI_WG_IP}:${LAPI_PORT}"
 REPO_DIR="/var/www/teqlif.com"
 CS_DIR="${REPO_DIR}/deploy/crowdsec"
 
-AGENT_NODES=("node1" "node2" "node3" "node4" "node6" "nodeData" "node101")
+AGENT_NODES=("node1" "node2" "node3" "node4" "node5" "node6" "nodeData" "node101")
 LIVEKIT_NODES=("node3" "node4")
 
 # ── Credentials ───────────────────────────────────────────────────────────────
