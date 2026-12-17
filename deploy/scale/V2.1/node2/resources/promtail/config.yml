@@ -13,10 +13,9 @@ clients:
 
 scrape_configs:
   # Systemd journal — tüm backup + DB + agent servislerini kapsar
-  # (teqlif-pg-dump, teqlif-redis-backup, teqlif-clickhouse-backup,
-  #  teqlif-minio-backup, teqlif-offsite-sync, teqlif-financial-worm,
+  # (teqlif-pg-dump, teqlif-redis-backup, teqlif-minio-backup,
+  #  teqlif-offsite-sync, teqlif-financial-worm,
   #  teqlif-agent, teqlif-redis-replica, teqlif-redis-failover vb.)
-  # Not: teqlif-clickhouse-backup nodeData CH'ı yedekler (WG:9000), node2 lokali değil
   - job_name: journal
     journal:
       labels:

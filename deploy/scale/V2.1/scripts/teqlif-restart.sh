@@ -479,11 +479,6 @@ case "$NODE" in
     if ! systemctl is-enabled teqlif-financial-worm.timer >/dev/null 2>&1; then
         systemctl enable --now teqlif-financial-worm.timer
     fi
-    # CH backup timer node2'den nodeData'ya taşındı — node2'de aktifse devre dışı bırak
-    if systemctl is-enabled teqlif-clickhouse-backup.timer >/dev/null 2>&1; then
-        systemctl disable --now teqlif-clickhouse-backup.timer
-        log "teqlif-clickhouse-backup.timer devre dışı bırakıldı (nodeData'ya taşındı)"
-    fi
     log "node2 — backup node, uygulama servisi yok. git pull tamamlandı."
     ;;
 

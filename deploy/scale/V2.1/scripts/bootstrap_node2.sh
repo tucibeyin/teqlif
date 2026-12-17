@@ -287,7 +287,6 @@ setup_backup_services() {
         teqlif-pg-basebackup.timer \
         teqlif-pg-wal-cleanup.timer \
         teqlif-redis-backup.timer \
-        teqlif-clickhouse-backup.timer \
         teqlif-minio-backup.timer \
         teqlif-loki-backup.timer \
         teqlif-uptime-kuma-backup.timer \
