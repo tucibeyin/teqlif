@@ -80,6 +80,7 @@ import '../ui_library/components/badges/tier_crown_badge.dart';
 import '../widgets/tier_badge.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import '../services/iap_service.dart';
+import '../models/subscription_plan.dart';
 import 'wallet/teqlik_conversion_tab.dart';
 import '../providers/user_status_provider.dart';
 
@@ -6166,11 +6167,11 @@ class _ProTab extends ConsumerWidget {
         else
           // Aylık plan + tier4 değil → yıllık geçiş seçeneği göster
           Builder(builder: (ctx) {
-            final annualProductId = switch (userType) {
-              UserTier.tier3 => 'teqlif_premium_12m',
-              UserTier.tier2 => 'teqlif_pro_plus_12m',
-              _              => 'teqlif_pro_12m',
-            };
+            // kSubscriptionPlansByTier tek kaynak — hard-coded string yok.
+            final annualProductId = kSubscriptionPlansByTier[userType]
+                    ?.firstWhere((p) => p.isAnnual)
+                    .productId ??
+                'teqlif_pro_12m';
             final tierPart = switch (userType) {
               UserTier.tier3 => loc.tOr('tierLabelPremium',  'PREMIUM'),
               UserTier.tier2 => loc.tOr('tierLabelProPlus',  'PRO+'),

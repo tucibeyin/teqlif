@@ -10,7 +10,7 @@ import 'storage_service.dart';
 import 'store/store_payload_builder.dart';
 import 'wallet_service.dart';
 import 'package:http/http.dart' as http;
-import '../core/user_tier.dart';
+export '../models/subscription_plan.dart' show kProductTierMap;
 
 const _kDeviceIdKey = 'teqlif_iap_device_id';
 
@@ -45,17 +45,6 @@ const kSubscriptionIds = {
   'teqlif_premium_plus_1m', 'teqlif_premium_plus_12m',
 };
 
-/// IAP ürün ID → abonelik tier eşlemesi
-const kProductTierMap = <String, String>{
-  'teqlif_pro_1m':          UserTier.tier1,
-  'teqlif_pro_12m':         UserTier.tier1,
-  'teqlif_pro_plus_1m':     UserTier.tier2,
-  'teqlif_pro_plus_12m':    UserTier.tier2,
-  'teqlif_premium_1m':      UserTier.tier3,
-  'teqlif_premium_12m':     UserTier.tier3,
-  'teqlif_premium_plus_1m': UserTier.tier4,
-  'teqlif_premium_plus_12m':UserTier.tier4,
-};
 
 final _allIds = {...kConsumableIds, ...kSubscriptionIds};
 
