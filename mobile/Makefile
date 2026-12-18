@@ -60,6 +60,8 @@ run-releaseMode-in-prodEnv:
 android-release:
 	flutter build appbundle \
 		--release \
+		--target-platform android-arm64 \
+		--dart-define-from-file=dart_defines/release.json \
 		--obfuscate \
 		--split-debug-info=$(DEBUG_INFO_ANDROID)
 	dart run sentry_dart_plugin
