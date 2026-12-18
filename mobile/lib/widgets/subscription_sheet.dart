@@ -188,11 +188,11 @@ class _SubscriptionSheetState extends ConsumerState<SubscriptionSheet>
     final isUpgradeMode = widget.currentUserType != null && UserTier.hasSubscription(widget.currentUserType!);
     final isVip = UserTier.isTier4(widget.currentUserType ?? UserTier.standard);
     final currentPlans = _plansByTier[_selectedTier] ?? _plansByTier[UserTier.tier1]!;
-    // Mevcut plan kontrolü: aynı tier VE yıllık plana sahipse "mevcut" sayılır.
-    // Aylık + aynı tier durumunda yıllık seçenek gösterilmelidir.
+    // isCurrent: aynı tier VE YILLIK plan sahibi — yalnızca o durumda kilitlenir.
+    // Aylık plan sahibi aynı tier'a bakınca aylık kart "Sizin planınız" gösterir,
+    // yıllık kart seçilebilir kalır.
     final isCurrent = widget.currentUserType == _selectedTier &&
-        (widget.activePlanId == null ||
-            (widget.activePlanId?.endsWith('12m') ?? false));
+        (widget.activePlanId?.endsWith('12m') ?? false);
     final isLower = (_tierRank[widget.currentUserType ?? UserTier.standard] ?? 0) >
         (_tierRank[_selectedTier] ?? 0);
 
