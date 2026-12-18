@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../main.dart' show providerContainer;
 import '../core/network/api_client.dart';
 import 'storage_service.dart';
+import 'store/store_payload_builder.dart';
 import 'wallet_service.dart';
 import 'package:http/http.dart' as http;
 import '../core/user_tier.dart';
@@ -64,6 +65,7 @@ class IAPService {
   IAPService._();
 
   final InAppPurchase _iap = InAppPurchase.instance;
+  final _payloadBuilder = StorePayloadBuilder.forCurrentPlatform();
   StreamSubscription<List<PurchaseDetails>>? _subscription;
 
   final _purchaseController = StreamController<PurchaseDetails>.broadcast();
@@ -167,12 +169,8 @@ class IAPService {
       // Backend 401 döndürmesi CrowdSec'in http-generic-401-bf senaryosunu tetikler.
       if (token == null || StorageService.isTokenExpired(token)) return false;
 
-      final payload = purchase.verificationData.serverVerificationData;
-      final productId = purchase.productID;
-      final platform = defaultTargetPlatform == TargetPlatform.iOS ? 'apple' : 'google';
-
       final deviceId = await _getOrCreateDeviceId();
-      final matchedProduct = products.where((p) => p.id == productId).firstOrNull;
+      final matchedProduct = products.where((p) => p.id == purchase.productID).firstOrNull;
       final tryAmount = matchedProduct?.rawPrice ?? 0.0;
 
       final resp = await http.post(
@@ -182,9 +180,9 @@ class IAPService {
           'Content-Type': 'application/json',
         },
         body: jsonEncode({
-          'platform': platform,
-          'payload': payload,
-          'product_id': productId,
+          'platform': _payloadBuilder.platformId,
+          'payload': _payloadBuilder.build(purchase),
+          'product_id': purchase.productID,
           'device_id': deviceId,
           'try_amount': tryAmount,
         }),

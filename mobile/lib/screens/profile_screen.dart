@@ -5898,7 +5898,7 @@ class _ProTab extends ConsumerWidget {
     if (kIsWeb) return Uri.parse('https://teqlif.com/hesabim/abonelik');
     if (defaultTargetPlatform == TargetPlatform.android) {
       return Uri.parse(
-        'https://play.google.com/store/account/subscriptions?package=com.teqlif.app',
+        'https://play.google.com/store/account/subscriptions?package=com.teqlif.teqlif_mobile',
       );
     }
     return Uri.parse('itms-apps://apps.apple.com/account/subscriptions');

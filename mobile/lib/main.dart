@@ -6,6 +6,7 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/theme.dart';
+import 'config/supported_languages.dart';
 import 'core/logger_service.dart';
 import 'core/network/api_client.dart';
 import 'firebase_options.dart';
@@ -188,12 +189,7 @@ class _TeqlifAppState extends ConsumerState<TeqlifApp> {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        supportedLocales: const [
-          Locale('tr'),
-          Locale('en'),
-          Locale('ar'),
-          Locale('ru'),
-        ],
+        supportedLocales: kSupportedLanguages.map((l) => Locale(l.code)).toList(),
         navigatorKey: TeqlifApp.navigatorKey,
         navigatorObservers: [_routeObserver, _callRouteObserver],
         builder: (context, child) {

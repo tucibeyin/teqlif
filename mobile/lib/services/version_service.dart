@@ -12,7 +12,7 @@ class VersionService {
   VersionService(this._api);
 
   static String _iosStoreUrl = 'https://apps.apple.com/tr/app/teqlif/id6759490205';
-  static String _androidStoreUrl = 'https://play.google.com/store/apps/details?id=com.teqlif.app';
+  static String _androidStoreUrl = 'https://play.google.com/store/apps/details?id=com.teqlif.teqlif_mobile';
 
   static String get iosStoreUrl => _iosStoreUrl;
   static String get androidStoreUrl => _androidStoreUrl;
