@@ -459,6 +459,25 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
         _navigate(MainNavigationEvent.toNotificationsTab, null);
         break;
 
+      case 'rating_nudge':
+        final username = data['sender_username'] as String? ?? '';
+        if (username.isNotEmpty) {
+          _navigate(MainNavigationEvent.toProfile, username);
+        } else {
+          _navigate(MainNavigationEvent.toNotificationsTab, null);
+        }
+        break;
+
+      case 'listing_expiry_48h':
+      case 'listing_expiry_24h':
+        final lid = int.tryParse(data['listing_id']?.toString() ?? '');
+        if (lid != null) {
+          _navigate(MainNavigationEvent.toListing, lid);
+        } else {
+          _navigate(MainNavigationEvent.toNotificationsTab, null);
+        }
+        break;
+
       default:
         if (type.isNotEmpty) _navigate(MainNavigationEvent.toNotificationsTab, null);
         break;
