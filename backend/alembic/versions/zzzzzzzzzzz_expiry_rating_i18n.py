@@ -1,7 +1,7 @@
 # coding: utf-8
 """OTA i18n — İlan bitiş uyarısı ve satış sonrası puan hatırlatma bildirimleri
 
-Revision ID: zzzzzzzzzzz_listing_expiry_rating_notif_i18n
+Revision ID: zzzzzzzzzzz_expiry_rating_i18n
 Revises: zzzzzzzzzz_dm_request_notif_i18n
 Create Date: 2026-12-20
 
@@ -17,7 +17,7 @@ Changes:
 
 from alembic import op
 
-revision = "zzzzzzzzzzz_listing_expiry_rating_notif_i18n"
+revision = "zzzzzzzzzzz_expiry_rating_i18n"
 down_revision = "zzzzzzzzzz_dm_request_notif_i18n"
 branch_labels = None
 depends_on = None
