@@ -100,7 +100,7 @@ teqlif is a C2C e-commerce platform targeting the Turkish market. It combines Ti
 | **Notification Preferences** | Per-type follow/bid/message/stream toggles; quiet hours |
 | **Messaging** | DM; media message; message request flow; unread counter; DM archive (tiered storage) |
 | **Content Moderation** | Report (listing/user); NSFW auto-scan; shadowban |
-| **Subscription (IAP)** | iOS App Store + Google Play native in-app purchase; monthly/yearly PRO tier (`teqlif_pro_1m`/`12m`); `StorePayloadBuilder` platform abstraction; server-side verify (`GooglePlayVerifier`/`AppleVerifier`); Apple Server Notifications + Google Play RTDN |
+| **Subscription (IAP)** | iOS App Store + Google Play native in-app purchase; 4 tiers × monthly/annual (8 product IDs: `teqlif_pro_*`, `teqlif_pro_plus_*`, `teqlif_premium_*`, `teqlif_premium_plus_*`); `StorePayloadBuilder` platform abstraction; server-side verify (`GooglePlayVerifier`/`AppleVerifier`); Apple Server Notifications + Google Play RTDN |
 
 ### 1.3 Stakeholders
 
@@ -955,13 +955,16 @@ No delayed business logic is built with `asyncio.create_task + sleep`. Instead:
 
 ### 8.9 Subscription System (In-App Purchase)
 
-| Plan | Product ID | Platform |
-|---|---|---|
-| PRO Monthly | `teqlif_pro_1m` | iOS + Android |
-| PRO Annual | `teqlif_pro_12m` | iOS + Android |
-| PRO 2-Month | `teqlif_pro_2m` | iOS only |
-| PRO 6-Month | `teqlif_pro_biannual` | iOS only |
-| tier2/3/4 Monthly/Annual | `teqlif_{tier}_1m/12m` | iOS + Android |
+| Tier | Plan | Product ID | Platform |
+|---|---|---|---|
+| tier1 — PRO | Monthly | `teqlif_pro_1m` | iOS + Android |
+| tier1 — PRO | Annual | `teqlif_pro_12m` | iOS + Android |
+| tier2 — PRO Plus | Monthly | `teqlif_pro_plus_1m` | iOS + Android |
+| tier2 — PRO Plus | Annual | `teqlif_pro_plus_12m` | iOS + Android |
+| tier3 — Premium | Monthly | `teqlif_premium_1m` | iOS + Android |
+| tier3 — Premium | Annual | `teqlif_premium_12m` | iOS + Android |
+| tier4 — Premium Plus | Monthly | `teqlif_premium_plus_1m` | iOS + Android |
+| tier4 — Premium Plus | Annual | `teqlif_premium_plus_12m` | iOS + Android |
 
 **Architecture:**
 - **Mobile:** `IapService` (`in_app_purchase` Flutter pkg) → `StorePayloadBuilder.forCurrentPlatform()` → Android: `{purchase_token, product_id, package_name}` JSON; iOS: JWS `serverVerificationData`
