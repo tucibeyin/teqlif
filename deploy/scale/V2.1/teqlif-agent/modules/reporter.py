@@ -42,6 +42,8 @@ _DAILY_BATCH_JOBS: list[str] = [
     "hesitation_retarget_task",
     "cleanup_old_media_messages_task",
     "cleanup_hidden_messages_task",
+    "notify_listing_expiry_task",
+    "notify_post_sale_rating_task",
 ]
 
 _BACKUP_JOBS: list[tuple[str, str]] = [
@@ -194,6 +196,8 @@ _STAGING_DAILY_BATCH_JOBS: list[str] = [
     "compute_trending_categories_task",
     "deactivate_expired_listings_task",
     "delete_expired_inactive_listings_task",
+    "notify_listing_expiry_task",
+    "notify_post_sale_rating_task",
     "cleanup_old_impressions_task",
     "cleanup_old_media_messages_task",
     "cleanup_hidden_messages_task",

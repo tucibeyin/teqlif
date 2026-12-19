@@ -5936,6 +5936,8 @@ class WorkerSettings:
         cleanup_old_user_interactions_task,
         deactivate_expired_listings_task,
         delete_expired_inactive_listings_task,
+        notify_listing_expiry_task,
+        notify_post_sale_rating_task,
         compute_seller_badges_task,
         compute_trending_categories_task,
         send_budget_match_notifications_task,
