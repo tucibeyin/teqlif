@@ -10,8 +10,6 @@ notify_post_sale_rating_task  — Her gün 10:30 UTC
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from sqlalchemy import text
 
 from app.core.logger import capture_exception, get_logger
@@ -39,11 +37,7 @@ async def notify_post_sale_rating_task(ctx: dict) -> None:
                 text(
                     "SELECT p.buyer_id, l.user_id AS seller_id,"
                     "       buyer.username AS buyer_username,"
-                    "       seller.username AS seller_username,"
-                    "       buyer.fcm_token  AS buyer_fcm,"
-                    "       seller.fcm_token AS seller_fcm,"
-                    "       buyer.locale     AS buyer_locale,"
-                    "       seller.locale    AS seller_locale "
+                    "       seller.username AS seller_username "
                     "FROM purchases p "
                     "JOIN listings l ON l.id = p.listing_id "
                     "JOIN users buyer  ON buyer.id  = p.buyer_id "
@@ -59,11 +53,7 @@ async def notify_post_sale_rating_task(ctx: dict) -> None:
                     "SELECT p.buyer_id,"
                     "       COALESCE(l.user_id, s.host_id) AS seller_id,"
                     "       buyer.username  AS buyer_username,"
-                    "       COALESCE(sl.username, ss.username) AS seller_username,"
-                    "       buyer.fcm_token AS buyer_fcm,"
-                    "       COALESCE(sl.fcm_token, ss.fcm_token) AS seller_fcm,"
-                    "       buyer.locale    AS buyer_locale,"
-                    "       COALESCE(sl.locale, ss.locale) AS seller_locale "
+                    "       COALESCE(sl.username, ss.username) AS seller_username "
                     "FROM purchases p "
                     "JOIN auctions a ON a.id = p.auction_id "
                     "LEFT JOIN listings l ON l.id = a.listing_id "
@@ -82,11 +72,7 @@ async def notify_post_sale_rating_task(ctx: dict) -> None:
                 text(
                     "SELECT dso.buyer_id, dso.seller_id,"
                     "       buyer.username  AS buyer_username,"
-                    "       seller.username AS seller_username,"
-                    "       buyer.fcm_token AS buyer_fcm,"
-                    "       seller.fcm_token AS seller_fcm,"
-                    "       buyer.locale    AS buyer_locale,"
-                    "       seller.locale   AS seller_locale "
+                    "       seller.username AS seller_username "
                     "FROM direct_sale_orders dso "
                     "JOIN users buyer  ON buyer.id  = dso.buyer_id "
                     "JOIN users seller ON seller.id = dso.seller_id "
@@ -115,8 +101,7 @@ async def notify_post_sale_rating_task(ctx: dict) -> None:
             }
 
         redis = await get_redis()
-        from app.services.firebase_service import send_push
-        from app.utils.i18n import _get_t
+        from app.services.notification_service import push_notification
 
         for row in all_sales:
             buyer_id: int = row.buyer_id
@@ -128,20 +113,22 @@ async def notify_post_sale_rating_task(ctx: dict) -> None:
                 continue
 
             # Alıcı → satıcıyı değerlendirsin
-            if row.buyer_fcm and (buyer_id, seller_id) not in rated_pairs:
+            if (buyer_id, seller_id) not in rated_pairs:
                 rk = f"notif:rnudge:b:{buyer_id}:{seller_id}"
                 if not await redis.exists(rk):
-                    t = _get_t(row.buyer_locale or "tr")
                     try:
-                        await send_push(
-                            token=row.buyer_fcm,
-                            title=t.get("notifRatingNudgeTitle", "Değerlendirme zamanı!"),
-                            body=t.get(
-                                "notifRatingNudgeBuyerBody",
-                                "Alışveriş yaptığınız @{username} kullanıcısını değerlendirin. Nasıldı?",
-                            ).replace("{username}", seller_username),
-                            notif_type="rating_nudge",
-                            extra_data={"deeplink": f"teqlif://profil/{seller_username}"},
+                        await push_notification(
+                            user_id=buyer_id,
+                            notif={
+                                "type": "rating_nudge",
+                                "i18n": {
+                                    "title_key": "notifRatingNudgeTitle",
+                                    "body_key": "notifRatingNudgeBuyerBody",
+                                    "body_params": {"username": seller_username},
+                                },
+                                "sender_username": seller_username,
+                            },
+                            pref_key=None,
                         )
                         await redis.set(rk, "1", ex=_NUDGE_TTL_S)
                         sent += 1
@@ -151,20 +138,22 @@ async def notify_post_sale_rating_task(ctx: dict) -> None:
                         )
 
             # Satıcı → alıcıyı değerlendirsin
-            if row.seller_fcm and (seller_id, buyer_id) not in rated_pairs:
+            if (seller_id, buyer_id) not in rated_pairs:
                 rk = f"notif:rnudge:s:{seller_id}:{buyer_id}"
                 if not await redis.exists(rk):
-                    t = _get_t(row.seller_locale or "tr")
                     try:
-                        await send_push(
-                            token=row.seller_fcm,
-                            title=t.get("notifRatingNudgeTitle", "Değerlendirme zamanı!"),
-                            body=t.get(
-                                "notifRatingNudgeSellerBody",
-                                "Satış yaptığınız @{username} kullanıcısını değerlendirin. Nasıldı?",
-                            ).replace("{username}", buyer_username),
-                            notif_type="rating_nudge",
-                            extra_data={"deeplink": f"teqlif://profil/{buyer_username}"},
+                        await push_notification(
+                            user_id=seller_id,
+                            notif={
+                                "type": "rating_nudge",
+                                "i18n": {
+                                    "title_key": "notifRatingNudgeTitle",
+                                    "body_key": "notifRatingNudgeSellerBody",
+                                    "body_params": {"username": buyer_username},
+                                },
+                                "sender_username": buyer_username,
+                            },
+                            pref_key=None,
                         )
                         await redis.set(rk, "1", ex=_NUDGE_TTL_S)
                         sent += 1

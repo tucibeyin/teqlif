@@ -326,14 +326,11 @@ async def notify_listing_expiry_task(ctx: dict) -> None:
             rows = await db.execute(
                 text(
                     "SELECT l.id, l.user_id, l.title, "
-                    "       u.fcm_token, u.locale, "
                     "       COALESCE(l.expires_at, "
                     "           COALESCE(l.reactivated_at, l.created_at) + INTERVAL '30 days'"
                     "       ) AS effective_expires_at "
                     "FROM listings l "
-                    "JOIN users u ON u.id = l.user_id "
                     "WHERE l.status = 'active' "
-                    "  AND u.fcm_token IS NOT NULL "
                     "  AND COALESCE(l.expires_at, "
                     "          COALESCE(l.reactivated_at, l.created_at) + INTERVAL '30 days' "
                     "      ) BETWEEN NOW() AND NOW() + INTERVAL '48 hours'"
@@ -349,8 +346,7 @@ async def notify_listing_expiry_task(ctx: dict) -> None:
             return
 
         redis = await get_redis()
-        from app.services.firebase_service import send_push
-        from app.utils.i18n import _get_t
+        from app.services.notification_service import push_notification
 
         from datetime import timezone
         now = datetime.now(UTC)
@@ -366,28 +362,29 @@ async def notify_listing_expiry_task(ctx: dict) -> None:
                 window = "48h"
                 title_key = "notifListingExpiry48hTitle"
                 body_key = "notifListingExpiry48hBody"
-                title_fallback = "İlanınızın süresi bitiyor!"
-                body_fallback = '"{title}" ilanınızın süresi 2 gün içinde dolacak.'
             else:
                 window = "24h"
                 title_key = "notifListingExpiry24hTitle"
                 body_key = "notifListingExpiry24hBody"
-                title_fallback = "İlanınız yarın bitiyor!"
-                body_fallback = '"{title}" ilanınızın süresi 24 saat içinde dolacak.'
 
             redis_key = f"notif:expiry:{window}:{row.id}"
             if await redis.exists(redis_key):
                 continue
 
-            t = _get_t(row.locale or "tr")
             safe_title = (row.title or "")[:60]
             try:
-                await send_push(
-                    token=row.fcm_token,
-                    title=t.get(title_key, title_fallback),
-                    body=t.get(body_key, body_fallback).replace("{title}", safe_title),
-                    notif_type=f"listing_expiry_{window}",
-                    extra_data={"deeplink": f"teqlif://ilan/{row.id}"},
+                await push_notification(
+                    user_id=row.user_id,
+                    notif={
+                        "type": f"listing_expiry_{window}",
+                        "i18n": {
+                            "title_key": title_key,
+                            "body_key": body_key,
+                            "body_params": {"title": safe_title},
+                        },
+                        "listing_id": row.id,
+                    },
+                    pref_key=None,
                 )
                 await redis.set(redis_key, "1", ex=_EXPIRY_NOTIF_TTL_S)
                 sent += 1
