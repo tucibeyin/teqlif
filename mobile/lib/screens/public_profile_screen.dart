@@ -146,6 +146,19 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     final args = PublicProfileArgs(username: widget.username, userId: widget.userId);
     final stateAsync = ref.watch(publicProfileProvider(args));
 
+    if (widget.autoOpenRating) {
+      ref.listen(publicProfileProvider(args), (_, next) {
+        next.whenData((state) {
+          if (!_autoRatingOpened && state.user != null && !state.isOwnProfile) {
+            _autoRatingOpened = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _showRatingForm();
+            });
+          }
+        });
+      });
+    }
+
     return stateAsync.when(
       data: (state) {
         _user = state.user;
@@ -159,13 +172,6 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         _filter = state.filter;
         _followLoading = state.followLoading;
         _loading = false;
-
-        if (widget.autoOpenRating && !_autoRatingOpened && _user != null && !_isOwnProfile) {
-          _autoRatingOpened = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _showRatingForm();
-          });
-        }
 
         return Scaffold(
       appBar: AppBar(
