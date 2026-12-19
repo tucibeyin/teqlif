@@ -12,7 +12,7 @@
 | node4 | 10.10.0.4 | 135.125.175.223 | KVM VPS | OVH Frankfurt DE | LiveKit Streaming #2 |
 | node5 | 10.10.0.5 | 45.146.252.165 | KVM VPS | ZAP Münster DE | Staging + AI Secondary |
 | node6 | 10.10.0.6 | 5.249.165.10 | KVM VPS | ZAP Virginia US | AI Primary (Gemini) |
-| nodeMonitor | 10.10.0.99 | 94.16.105.135 | KVM VPS | Netcup Karlsruhe DE | Merkezi İzleme (Prometheus + Loki + Grafana + Uptime Kuma) |
+| nodeMonitor | 10.10.0.99 | 94.16.105.135 | KVM VPS | Netcup Karlsruhe DE | Merkezi İzleme (Prometheus + Loki + Alertmanager + Uptime Kuma; Grafana on-demand) |
 | node101 | 10.10.0.101 | 195.206.234.142 | KVM VPS | DELUXHOST Kerkrade NL | Offsite Felaket Kurtarma (Restic REST Server, 1 TB HDD) |
 | **nodeData** | **10.10.0.10** | **51.91.14.87** | **Bare metal** | **OVH Gravelines FR** | **ClickHouse (NVMe), teqlif-tracking ingestion, Lambda ARQ worker** |
 | streaming-N | 10.10.0.20+ | - | KVM VPS | herhangi | LiveKit Streaming #N (plug-and-play) |
@@ -495,7 +495,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 | Public IP | 94.16.105.135 | Netcup Karlsruhe DE |
 | WireGuard IP | 10.10.0.99 | - |
 | Metrics | Prometheus | 2.x |
-| Dashboard | Grafana | 11.x |
+| Dashboard | Grafana | 11.x (on-demand — disabled, ihtiyaç olduğunda başlatılır) |
 | Log agg. | Loki | 3.x |
 | Alerting | Alertmanager | 0.x |
 | Uptime | Uptime Kuma | latest |
@@ -512,7 +512,7 @@ WireGuard mesh (10.10.0.0/24)
   │
   ├── Loki :3100         ← Promtail push (tüm node'lardan)
   │
-  ├── Grafana :3000      ← Prometheus + Loki datasource
+  ├── Grafana :3000      ← Prometheus + Loki datasource  [on-demand: disabled, sudo systemctl start grafana-server]
   │     └── Provisioning: /var/www/teqlif.com/deploy/scale/V2.1/nodeMonitor/config/shared/grafana-provisioning/
   │
   └── Uptime Kuma :3001  ← HTTP/TCP probe (13 monitor)
@@ -574,6 +574,7 @@ WireGuard mesh (10.10.0.0/24)
 | **nodeData** | **crowdsec-cf-sync** | **Push** |
 
 **Grafana override.conf** (nodeMonitor'de, `/etc/systemd/system/grafana-server.service.d/override.conf`):
+> **Not:** `grafana-server.service` intentionally **disabled** — on-demand çalıştırılır. Başlatmak için: `sudo systemctl start grafana-server.service`
 - `User=tucibeyin`, `Group=tucibeyin`
 - `CONF_FILE=/project/shared/config/grafana.ini`
 - `cfg:default.paths.bundled_plugins=/usr/share/grafana/plugins-bundled` (Prometheus plugin için zorunlu)
