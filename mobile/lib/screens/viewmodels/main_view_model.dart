@@ -35,6 +35,7 @@ enum MainNavigationEvent {
   toMyRecordings,
   toWallet,
   toPurchaseDetail,
+  toRateUser,
 }
 
 class MainNavigationData {
@@ -462,7 +463,7 @@ class MainViewModel extends AutoDisposeAsyncNotifier<MainState> {
       case 'rating_nudge':
         final username = data['sender_username'] as String? ?? '';
         if (username.isNotEmpty) {
-          _navigate(MainNavigationEvent.toProfile, username);
+          _navigate(MainNavigationEvent.toRateUser, username);
         } else {
           _navigate(MainNavigationEvent.toNotificationsTab, null);
         }

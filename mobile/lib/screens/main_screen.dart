@@ -184,6 +184,13 @@ class _MainScreenState extends ConsumerState<MainScreen> with WidgetsBindingObse
     ));
   }
 
+  void _navigateToRateUser(String username) {
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PublicProfileScreen(username: username, autoOpenRating: true),
+    ));
+  }
+
   void _navigateToDirectChat(Map<String, dynamic> data) {
     if (!mounted) return;
     final senderId = int.tryParse(data['sender_id']?.toString() ?? '');
@@ -307,6 +314,9 @@ class _MainScreenState extends ConsumerState<MainScreen> with WidgetsBindingObse
               break;
             case MainNavigationEvent.toProfile:
               _navigateToProfile(navData.payload as String);
+              break;
+            case MainNavigationEvent.toRateUser:
+              _navigateToRateUser(navData.payload as String);
               break;
             case MainNavigationEvent.toDirectChat:
               _navigateToDirectChat(navData.payload as Map<String, dynamic>);

@@ -40,7 +40,8 @@ const _starColor = Color(0xFFF59E0B);
 class PublicProfileScreen extends ConsumerStatefulWidget {
   final String username;
   final int? userId;
-  const PublicProfileScreen({super.key, required this.username, this.userId});
+  final bool autoOpenRating;
+  const PublicProfileScreen({super.key, required this.username, this.userId, this.autoOpenRating = false});
 
   @override
   ConsumerState<PublicProfileScreen> createState() => _PublicProfileScreenState();
@@ -56,6 +57,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
   bool _followLoading = false;
   bool _isBlocked = false;
   Map<String, dynamic>? _ratingSummary;
+  bool _autoRatingOpened = false;
 
   ListingFilterState _filter = const ListingFilterState();
 
@@ -157,7 +159,14 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         _filter = state.filter;
         _followLoading = state.followLoading;
         _loading = false;
-        
+
+        if (widget.autoOpenRating && !_autoRatingOpened && _user != null && !_isOwnProfile) {
+          _autoRatingOpened = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _showRatingForm();
+          });
+        }
+
         return Scaffold(
       appBar: AppBar(
         centerTitle: true,
