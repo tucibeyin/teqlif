@@ -7380,5 +7380,13 @@
   "proShowAll": "عرض {count} آخرين",
   "proShowLess": "عرض أقل",
   "proLoadError": "فشل تحميل البيانات:",
-  "proLoadFailed": "فشل تحميل البيانات."
+  "proLoadFailed": "فشل تحميل البيانات.",
+
+  "notifRatingNudgeTitle": "حان وقت التقييم!",
+  "notifRatingNudgeBuyerBody": "قيّم @{username} الذي اشتريت منه. كيف كانت تجربتك؟",
+  "notifRatingNudgeSellerBody": "قيّم @{username} الذي بعت له. كيف كانت تجربتك؟",
+  "notifListingExpiry48hTitle": "مدة إعلانك على وشك الانتهاء!",
+  "notifListingExpiry48hBody": "ينتهي إعلانك \"{title}\" خلال يومين.",
+  "notifListingExpiry24hTitle": "إعلانك ينتهي غداً!",
+  "notifListingExpiry24hBody": "ينتهي إعلانك \"{title}\" خلال 24 ساعة."
 }

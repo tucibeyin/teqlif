@@ -7380,5 +7380,13 @@
   "proShowAll": "{count} tanesini daha gör",
   "proShowLess": "Daha az gör",
   "proLoadError": "Veri yüklenemedi:",
-  "proLoadFailed": "Veri yüklenemedi."
+  "proLoadFailed": "Veri yüklenemedi.",
+
+  "notifRatingNudgeTitle": "Değerlendirme zamanı!",
+  "notifRatingNudgeBuyerBody": "Alışveriş yaptığınız @{username} kullanıcısını değerlendirin. Nasıldı?",
+  "notifRatingNudgeSellerBody": "Satış yaptığınız @{username} kullanıcısını değerlendirin. Nasıldı?",
+  "notifListingExpiry48hTitle": "İlanınızın süresi bitiyor!",
+  "notifListingExpiry48hBody": "\"{title}\" ilanınızın süresi 2 gün içinde dolacak.",
+  "notifListingExpiry24hTitle": "İlanınız yarın bitiyor!",
+  "notifListingExpiry24hBody": "\"{title}\" ilanınızın süresi 24 saat içinde dolacak."
 }

@@ -248,6 +248,16 @@ batch:
     minute: 20
     watchdog_m: 1440
 
+  - name: notify_listing_expiry_task
+    hour: 9
+    minute: 30
+    watchdog_m: 1440
+
+  - name: notify_post_sale_rating_task
+    hour: 10
+    minute: 30
+    watchdog_m: 1440
+
   - name: hesitation_retarget_task
     hour: 8
     minute: 30

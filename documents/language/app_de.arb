@@ -7452,5 +7452,13 @@
   "proShowAll": "Weitere {count} anzeigen",
   "proShowLess": "Weniger anzeigen",
   "proLoadError": "Daten konnten nicht geladen werden:",
-  "proLoadFailed": "Daten konnten nicht geladen werden."
+  "proLoadFailed": "Daten konnten nicht geladen werden.",
+
+  "notifRatingNudgeTitle": "Zeit für eine Bewertung!",
+  "notifRatingNudgeBuyerBody": "Bewerten Sie @{username}, von dem Sie gekauft haben. Wie war es?",
+  "notifRatingNudgeSellerBody": "Bewerten Sie @{username}, an den Sie verkauft haben. Wie war es?",
+  "notifListingExpiry48hTitle": "Die Laufzeit Ihres Inserats läuft ab!",
+  "notifListingExpiry48hBody": "Ihr Inserat \"{title}\" läuft in 2 Tagen ab.",
+  "notifListingExpiry24hTitle": "Ihr Inserat läuft morgen ab!",
+  "notifListingExpiry24hBody": "Ihr Inserat \"{title}\" läuft in 24 Stunden ab."
 }

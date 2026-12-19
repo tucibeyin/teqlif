@@ -28,7 +28,12 @@ from app.services.edge_orchestrator import ServiceType, orchestrator
 from app.services.feed.foryou_worker import populate_foryou_feed_task
 from app.tasks.analytics_tasks import cleanup_hype_highlights_task, process_churn_and_airdrop
 from app.tasks.dm_archive_tasks import archive_old_dm_task
-from app.tasks.listing_tasks import deactivate_expired_listings_task, delete_expired_inactive_listings_task
+from app.tasks.listing_tasks import (
+    deactivate_expired_listings_task,
+    delete_expired_inactive_listings_task,
+    notify_listing_expiry_task,
+)
+from app.tasks.rating_tasks import notify_post_sale_rating_task
 from app.tasks.stream_concat_task import stream_concat_task
 from app.tasks.stream_recording_tasks import archive_recordings_task, expire_recordings_task, notify_new_recordings_task
 from app.tasks.video_tasks import capture_hype_highlight, process_listing_video_task, process_story_video_task
@@ -5772,6 +5777,8 @@ _SCHEDULE_FUNCTIONS = {
     "optimize_notification_timing_task": optimize_notification_timing_task,
     "deactivate_expired_listings_task": deactivate_expired_listings_task,
     "delete_expired_inactive_listings_task": delete_expired_inactive_listings_task,
+    "notify_listing_expiry_task": notify_listing_expiry_task,
+    "notify_post_sale_rating_task": notify_post_sale_rating_task,
     "cleanup_old_impressions_task": cleanup_old_impressions_task,
     "rebuild_faiss_index_task": rebuild_faiss_index_task,
     "nsfw_backfill_task": nsfw_backfill_task,

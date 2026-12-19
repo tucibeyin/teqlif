@@ -7452,5 +7452,13 @@
   "proShowAll": "Show {count} more",
   "proShowLess": "Show less",
   "proLoadError": "Failed to load data:",
-  "proLoadFailed": "Failed to load data."
+  "proLoadFailed": "Failed to load data.",
+
+  "notifRatingNudgeTitle": "Time to rate!",
+  "notifRatingNudgeBuyerBody": "Rate @{username} you bought from. How was it?",
+  "notifRatingNudgeSellerBody": "Rate @{username} you sold to. How was it?",
+  "notifListingExpiry48hTitle": "Your listing is expiring!",
+  "notifListingExpiry48hBody": "Your listing \"{title}\" expires in 2 days.",
+  "notifListingExpiry24hTitle": "Your listing expires tomorrow!",
+  "notifListingExpiry24hBody": "Your listing \"{title}\" expires in 24 hours."
 }

@@ -40,7 +40,7 @@
 
 ### 1.1 What is the System?
 
-teqlif is a C2C e-commerce platform targeting the Turkish market. It combines TikTok-style live streams, real-time auctions, one-on-one video calls, stories, direct sales, and a virtual currency (teqlik) in a single mobile application.
+teqlif is a C2C e-commerce platform targeting the Turkish market. It combines vertical-scroll live streams, real-time auctions, one-on-one video calls, stories, direct sales, and a virtual currency (teqlik) in a single mobile application.
 
 ### 1.2 Core Features
 
@@ -56,7 +56,7 @@ teqlif is a C2C e-commerce platform targeting the Turkish market. It combines Ti
 #### Live Streaming & Social
 | Feature | Description |
 |---|---|
-| **SwipeLive** | TikTok-style vertical scroll feed; ML ranking (Thompson Sampling + ALS + FAISS + BPR) |
+| **SwipeLive** | Vertical scroll feed; ML ranking (Thompson Sampling + ALS + FAISS + BPR) |
 | **Co-host** | Invite a second host to the broadcast; invite/accept/remove/leave flow |
 | **Moderation** | In-stream mute/remove/kick/promote-mod/demote-mod; moderator list |
 | **Hype Meter** | Live excitement indicator fed by heart events; whale alerts |
@@ -432,7 +432,7 @@ flowchart TB
 | | `listing_analytics_screen` | Performance analytics |
 | **Live Stream** | `host_stream_screen` | Broadcaster control panel |
 | | `live_list_screen` | Active streams list |
-| | `swipe_live_screen` | TikTok-style scroll |
+| | `swipe_live_screen` | Vertical scroll feed |
 | | `seller_report_screen` | Stream sales summary |
 | | `live_stream_analytics_screen` | Stream analytics |
 | | `live_stream_history_screen` | Past streams |
@@ -1078,7 +1078,7 @@ flowchart TB
 | Term | Description |
 |---|---|
 | **teqlik** | teqlif's native virtual currency. Users load TRY and buy teqlik; used for gifts to streamers, bids, AI, and ads. 100 teqlik signup bonus. |
-| **SwipeLive** | TikTok-style vertical scroll feed. PageView + AutomaticKeepAliveClientMixin keeps LiveKit connections alive without eviction. Ranked by ALS + Thompson Sampling. |
+| **SwipeLive** | Vertical scroll feed. PageView + AutomaticKeepAliveClientMixin keeps LiveKit connections alive without eviction. Ranked by ALS + Thompson Sampling. |
 | **WAL Streaming** | PostgreSQL Write-Ahead Log continuous transfer. node1 → node2 pg_receivewal. Provides RPO < 1 min. |
 | **LiveKit SFU** | Selective Forwarding Unit. node3 (live1) and node4 (live2) running v1.13.7. Flutter SDK v2.5.4. |
 | **CQRS** | Command Query Responsibility Segregation. Codebase has `use_cases/commands/` (write) and `use_cases/queries/` (read) separation. |
@@ -1107,7 +1107,7 @@ flowchart TB
 | **pHash** | Perceptual Hash. Perceptual fingerprint of a listing image; used for duplicate listing detection. |
 | **BPR** | Bayesian Personalized Ranking. Personalized ranking from implicit user feedback (view/like/purchase). |
 | **ALS** | Alternating Least Squares. Matrix factorization collaborative filtering; separate models for Feed and SwipeLive. |
-| **FAISS** | Facebook AI Similarity Search. Approximate nearest neighbor search in 384-dimensional embeddings (IVFFlat). |
+| **FAISS** | Fast Approximate nearest neighbor Search library (Meta). Used for 384-dimensional embeddings (IVFFlat). |
 | **EdgeOrchestrator** | Multi-ML-node orchestration service. Coordinates distribution of ML workloads from node1 API to node5/6. |
 | **AlertManager** | Background service running in node1 lifespan. 60-second cycle audits cluster metrics; sends Telegram on threshold breach; "recovered" on resolution. |
 | **teqlif-agent** | CRDT gossip mesh agent running on every node. SQLite + HTTP gossip; modules: watchdog (ARQ job health), healer (auto-restart failed services), janitor (TTL/pipeline), gossip (delta sync). Leader node sends Telegram alerts. |

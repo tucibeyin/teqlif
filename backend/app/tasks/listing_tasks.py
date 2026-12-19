@@ -1,13 +1,18 @@
 """
 İlan Yaşam Döngüsü Görevleri
 
-deactivate_expired_listings_task  — Her gün 04:00
+deactivate_expired_listings_task  — Her gün 08:10 UTC
   - 30 günden eski aktif ilanları pasife alır
   - İlan sahibine push bildirimi gönderir
 
-delete_expired_inactive_listings_task — Her gün 04:30
+delete_expired_inactive_listings_task — Her gün 08:20 UTC
   - 60+ gün önce pasife alınmış ilanları siler (is_deleted=True)
   - İlan sahibine push bildirimi gönderir
+
+notify_listing_expiry_task — Her gün 09:30 UTC
+  - Süresi 24-48 saat içinde dolacak aktif ilanlar için uyarı push gönderir
+  - İki pencere: >24h → 48h uyarısı, ≤24h → 24h uyarısı
+  - Redis TTL ile aynı ilan için tek bildirim garantisi
 """
 
 from __future__ import annotations
@@ -15,7 +20,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import or_, select, text, update
 
 from app.core.logger import capture_exception, get_logger
 from app.database import AsyncSessionLocal
@@ -299,3 +304,106 @@ async def _notify_deleted(
         await asyncio.gather(*[_notify(uid) for uid in batch])
 
     logger.info("[ListingTasks] %d kullanıcıya silme bildirimi gönderildi.", len(user_ids))
+
+
+# ── İlan bitiş uyarısı ───────────────────────────────────────────────────────
+
+_EXPIRY_NOTIF_TTL_S = 50 * 3600  # 50 saat — günlük çalışmada çift gönderimi önler
+
+
+async def notify_listing_expiry_task(ctx: dict) -> None:
+    """
+    ARQ cron görevi — her gün 09:30 UTC'de çalışır.
+    Süresi 48 saat içinde dolacak aktif ilanlar için uyarı push gönderir.
+    - Effective expiry = expires_at (varsa) veya COALESCE(reactivated_at, created_at) + 30 gün
+    - 24-48h arası: 48h uyarısı  |  0-24h arası: 24h uyarısı
+    - Redis anahtarıyla aynı ilan için aynı pencerede tekrar gönderim önlenir.
+    """
+    sent = 0
+
+    try:
+        async with AsyncSessionLocal() as db:
+            rows = await db.execute(
+                text(
+                    "SELECT l.id, l.user_id, l.title, "
+                    "       u.fcm_token, u.locale, "
+                    "       COALESCE(l.expires_at, "
+                    "           COALESCE(l.reactivated_at, l.created_at) + INTERVAL '30 days'"
+                    "       ) AS effective_expires_at "
+                    "FROM listings l "
+                    "JOIN users u ON u.id = l.user_id "
+                    "WHERE l.status = 'active' "
+                    "  AND u.fcm_token IS NOT NULL "
+                    "  AND COALESCE(l.expires_at, "
+                    "          COALESCE(l.reactivated_at, l.created_at) + INTERVAL '30 days' "
+                    "      ) BETWEEN NOW() AND NOW() + INTERVAL '48 hours'"
+                )
+            )
+            listings = rows.fetchall()
+
+        if not listings:
+            logger.info("[ListingTasks] Bitiş uyarısı gönderilecek ilan bulunamadı.")
+            from app.worker import _agent_ok
+
+            await _agent_ok(ctx, "notify_listing_expiry_task")
+            return
+
+        redis = await get_redis()
+        from app.services.firebase_service import send_push
+        from app.utils.i18n import _get_t
+
+        from datetime import timezone
+        now = datetime.now(UTC)
+
+        for row in listings:
+            expires_at = row.effective_expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+            hours_left = (expires_at - now).total_seconds() / 3600
+
+            if hours_left > 24:
+                window = "48h"
+                title_key = "notifListingExpiry48hTitle"
+                body_key = "notifListingExpiry48hBody"
+                title_fallback = "İlanınızın süresi bitiyor!"
+                body_fallback = '"{title}" ilanınızın süresi 2 gün içinde dolacak.'
+            else:
+                window = "24h"
+                title_key = "notifListingExpiry24hTitle"
+                body_key = "notifListingExpiry24hBody"
+                title_fallback = "İlanınız yarın bitiyor!"
+                body_fallback = '"{title}" ilanınızın süresi 24 saat içinde dolacak.'
+
+            redis_key = f"notif:expiry:{window}:{row.id}"
+            if await redis.exists(redis_key):
+                continue
+
+            t = _get_t(row.locale or "tr")
+            safe_title = (row.title or "")[:60]
+            try:
+                await send_push(
+                    token=row.fcm_token,
+                    title=t.get(title_key, title_fallback),
+                    body=t.get(body_key, body_fallback).replace("{title}", safe_title),
+                    notif_type=f"listing_expiry_{window}",
+                    extra_data={"deeplink": f"teqlif://ilan/{row.id}"},
+                )
+                await redis.set(redis_key, "1", ex=_EXPIRY_NOTIF_TTL_S)
+                sent += 1
+            except Exception as exc:
+                logger.warning(
+                    "[ListingTasks] Bitiş uyarısı gönderilemedi | listing=%s | %s", row.id, exc
+                )
+
+        logger.info("[ListingTasks] notify_listing_expiry: %d bildirim gönderildi", sent)
+        from app.worker import _agent_ok
+
+        await _agent_ok(ctx, "notify_listing_expiry_task")
+
+    except Exception as exc:
+        logger.error(
+            "[ListingTasks] notify_listing_expiry_task başarısız | %s", exc, exc_info=True
+        )
+        capture_exception(exc)
+        raise

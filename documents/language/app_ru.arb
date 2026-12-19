@@ -7380,5 +7380,13 @@
   "proShowAll": "Показать ещё {count}",
   "proShowLess": "Скрыть",
   "proLoadError": "Не удалось загрузить данные:",
-  "proLoadFailed": "Не удалось загрузить данные."
+  "proLoadFailed": "Не удалось загрузить данные.",
+
+  "notifRatingNudgeTitle": "Пора оставить отзыв!",
+  "notifRatingNudgeBuyerBody": "Оцените @{username}, у которого вы купили. Как всё прошло?",
+  "notifRatingNudgeSellerBody": "Оцените @{username}, которому вы продали. Как всё прошло?",
+  "notifListingExpiry48hTitle": "Срок действия объявления скоро истечёт!",
+  "notifListingExpiry48hBody": "Объявление \"{title}\" истекает через 2 дня.",
+  "notifListingExpiry24hTitle": "Объявление истекает завтра!",
+  "notifListingExpiry24hBody": "Объявление \"{title}\" истекает через 24 часа."
 }
