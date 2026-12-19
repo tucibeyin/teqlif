@@ -937,20 +937,23 @@ No delayed business logic is built with `asyncio.create_task + sleep`. Instead:
 
 | Time (UTC) | Job |
 |---|---|
-| 00:00/12:00 | Rebuild FAISS index |
 | 00:00/06:00/12:00/18:00 | Calculate user interest scores |
 | 01:50 | PG buffer → ClickHouse sync |
 | 03:00 | PostgreSQL dump (to node2) |
-| 03:20 | Seller badge scores |
-| 03:20 | User budget ceilings (ClickHouse) |
-| 03:20 | Trust scores |
+| 03:20 | Seller badge scores · User budget ceilings · Trust scores |
 | 03:55/15:55 | Populate ForYou feed (2× daily) |
-| 04:00 | Process churn & airdrop |
-| 04:15 | Deactivate expired listings |
+| 08:00 | Process churn & airdrop |
+| 08:10 | Deactivate expired listings (push to owner) |
+| 08:20 | Delete expired inactive listings (push to owner) |
+| 08:30 | Hesitation retargeting |
+| 09:00/13:00 | TCMB exchange rate refresh |
+| 09:30 | **Listing expiry warning** — push 48 h and 24 h before expiry; Redis dedup |
+| 10:30 | **Post-sale rating nudge** — buyer↔seller push after purchase; Redis TTL 30 d |
+| 11:00 | Subscription expiry warnings |
 | Every 5 min | Flush Redis interaction queue → PG + ClickHouse |
 | Every 10 min | Sync ad campaign statuses |
-| Every 15 min | Check search alerts |
-| Hourly | Clean expired stories |
+| Every 15 min | Check search alerts · PRO expiry check |
+| Hourly | Clean expired stories · Rebuild FAISS index |
 | Weekly | Train ALS/BPR/Item2Vec/KMeans models |
 
 ### 8.9 Subscription System (In-App Purchase)

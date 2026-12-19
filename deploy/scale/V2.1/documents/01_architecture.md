@@ -1255,10 +1255,7 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 | **03:50** | `compute_user_condition_preferences_task` | PG + Redis | Hafif |
 | **03:55** | `populate_foryou_feed_task` | Redis only | Hafif — **2× günlük** |
 | **04:00** | `compute_trending_listings_task` | CH + PG | Orta |
-| **04:00** | `process_churn_and_airdrop` | CH + PG + FCM | Orta |
 | **04:10** | `optimize_notification_timing_task` | CH + Redis | Orta |
-| **04:15** | `deactivate_expired_listings_task` | PG | Hafif |
-| **04:20** | `delete_expired_inactive_listings_task` | PG + MinIO | Orta |
 | **04:30** | `cleanup_old_impressions_task` | PG | Hafif |
 | **04:30** | `rebuild_faiss_index_task` | PG + bellek | **Ağır** (~20 dk) |
 
@@ -1269,9 +1266,21 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 | **05:00** | `nsfw_backfill_task` | PG + AI-proxy | Ağır |
 | **05:00** | `backfill_phash_task` | PG + MinIO | Ağır |
 | **05:00** | `backfill_listing_embeddings_task` | PG + MinIO + GPU | **Çok Ağır** |
-| **05:00** | `hesitation_retarget_task` | CH + PG | Orta |
 | **05:10** | `cleanup_old_media_messages_task` | PG | Hafif |
 | **05:10** | `cleanup_hidden_messages_task` | PG | Hafif |
+
+#### Promosyonel Push ve İlan Bildirimleri Penceresi (08:00–10:30)
+
+> K6 kararı: 07:00 TR öncesi push gönderimi fırtınası oluşturuyordu. Tüm promosyonel bildirimler bu pencereye taşındı.
+
+| Saat | İş | Kaynak | Ağırlık |
+|------|-----|--------|---------|
+| **08:00** | `process_churn_and_airdrop` | CH + PG + FCM | Orta |
+| **08:10** | `deactivate_expired_listings_task` | PG + push_notification | Hafif |
+| **08:20** | `delete_expired_inactive_listings_task` | PG + MinIO + push_notification | Orta |
+| **08:30** | `hesitation_retarget_task` | CH + PG | Orta |
+| **09:30** | `notify_listing_expiry_task` | PG + push_notification | Hafif — 48h ve 24h uyarısı; Redis TTL dedup |
+| **10:30** | `notify_post_sale_rating_task` | PG + push_notification | Hafif — alıcı↔satıcı; Redis TTL 30 gün |
 
 ### 12.4 node1 — ARQ Haftalık Batch İşler (UTC)
 
@@ -1351,16 +1360,12 @@ SAAT    NODE     İŞ / OLAY                          KAYNAK
 03:50   node1    compute_user_condition_preferences  PG + Redis
 03:55   node1    populate_foryou_feed (1. tur)       Redis only
 04:00   node1    compute_trending_listings           CH read (nodeData NVMe)
-04:00   node1    process_churn_and_airdrop           CH read (nodeData) + PG + FCM
 04:10   node1    optimize_notification_timing        CH (nodeData) + Redis
-04:15   node1    deactivate_expired_listings         PG
-04:20   node1    delete_expired_inactive_listings    PG + MinIO
 04:30   node1    cleanup_old_impressions             PG
 04:30   node1    rebuild_faiss_index                 PG + bellek (ağır)
 05:00   node1    nsfw_backfill                       PG + AI-proxy (ağır)
 05:00   node1    backfill_phash                      PG + MinIO (ağır)
 05:00   node1    backfill_listing_embeddings         PG + MinIO + GPU (çok ağır)
-05:00   node1    hesitation_retarget                 CH + PG
 05:00   node1    [Pzt] cleanup_old_analytics         CH (büyük silme)
 05:00   node1    [Sal] cleanup_old_user_interactions PG
 05:00   node1    [Per] cleanup_old_stream_viewers    PG
@@ -1388,7 +1393,14 @@ SAAT    NODE     İŞ / OLAY                          KAYNAK
 06:00   node1    [Paz] train_feed_als                PG + CH + bellek (çok ağır)
 06:30   node1    [Paz] train_listing_quality_model   PG + CH + bellek
 06:30   node1    [Paz] compute_influence_scores      PG (PageRank)
-── 07:00–08:00 TÜM İŞLER TAMAM (Pazar ~08:00) ──────────────────────
+── Promosyonel push penceresi — K6 (08:00-10:30 UTC = 11:00-13:30 TR) ──────
+08:00   node1    process_churn_and_airdrop           CH + PG + FCM
+08:10   node1    deactivate_expired_listings         PG + push_notification
+08:20   node1    delete_expired_inactive_listings    PG + MinIO + push_notification
+08:30   node1    hesitation_retarget                 CH + PG
+09:30   node1    notify_listing_expiry               PG → push_notification (48h/24h uyarısı)
+10:30   node1    notify_post_sale_rating             PG → push_notification (alıcı↔satıcı)
+── 07:00–08:00 TÜM BATCH İŞLER TAMAM (Pazar ~08:00) ──────────────────────
 08:00+ = 11:00+ TR   Kullanıcılar gelir — sistem taze, tüm cache'ler dolu
 ────────────────────────────────────────────────────────────────────
 15:55   node1    populate_foryou_feed (2. tur)       Redis only — prime time hazırlığı
