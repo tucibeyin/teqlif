@@ -18,7 +18,7 @@ notify_listing_expiry_task — Her gün 09:30 UTC
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy import or_, select, text, update
 
@@ -348,7 +348,6 @@ async def notify_listing_expiry_task(ctx: dict) -> None:
         redis = await get_redis()
         from app.services.notification_service import push_notification
 
-        from datetime import timezone
         now = datetime.now(UTC)
 
         for row in listings:

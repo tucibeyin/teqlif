@@ -95,7 +95,16 @@ async def notify_post_sale_rating_task(ctx: dict) -> None:
                 await _agent_ok(ctx, "notify_post_sale_rating_task")
                 return
 
-            rated = await db.execute(text("SELECT rater_id, rated_id FROM ratings"))
+            sale_user_ids = list(
+                {row.buyer_id for row in all_sales} | {row.seller_id for row in all_sales}
+            )
+            rated = await db.execute(
+                text(
+                    "SELECT rater_id, rated_id FROM ratings "
+                    "WHERE rater_id = ANY(:ids) OR rated_id = ANY(:ids)"
+                ),
+                {"ids": sale_user_ids},
+            )
             rated_pairs: set[tuple[int, int]] = {
                 (r.rater_id, r.rated_id) for r in rated.fetchall()
             }
