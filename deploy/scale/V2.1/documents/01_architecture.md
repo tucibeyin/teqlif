@@ -122,9 +122,9 @@ Mobil/Web İstemci (Staging — node5)
 | FastAPI | LiveKit | LiveKit SDK | Room token üretimi |
 | ARQ Worker | Redis core | aioredis | Job queue |
 | ARQ Worker | PostgreSQL | asyncpg | analytics_events buffer yazma (aktif saatlerde) |
-| ARQ Worker (node1) | ClickHouse (nodeData) | clickhouse-driver | Gece batch sync (01:50 UTC, `sync_pg_to_clickhouse_task`) |
-| ARQ Worker (nodeData) | ClickHouse (nodeData) | clickhouse-driver | Lambda pre-compute 00:05–00:50 UTC → Redis `lambda:*` |
-| teqlif-tracking (nodeData) | ClickHouse (nodeData) | clickhouse-driver | Tracking event buffer flush (her 30s) |
+| ARQ Worker (node1) | ClickHouse (nodeData) | clickhouse-connect (HTTP/8123) | Gece batch sync (01:50 UTC, `sync_pg_to_clickhouse_task`) |
+| ARQ Worker (nodeData) | ClickHouse (nodeData) | clickhouse-connect (HTTP/8123) | Lambda pre-compute 00:05–00:50 UTC → Redis `lambda:*` |
+| teqlif-tracking (nodeData) | ClickHouse (nodeData) | clickhouse-connect (HTTP/8123) | Tracking event buffer flush (her 30s) |
 | Mobile client | teqlif-tracking (nodeData) | HTTPS | Direct event ingestion (tracking.teqlif.com) |
 | LiveKit (node3/4) | Redis core (node1) | TCP 6379 | Node koordinasyonu |
 | AI Proxy (node5/6) | Groq/Gemini API | HTTPS | LLM çağrıları |
@@ -268,7 +268,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - 3 ARQ worker (`teqlif-worker`, `teqlif-worker-critical`, `teqlif-worker-video`) `BindsTo=teqlif.service` içermez; yalnızca `After=teqlif.service`. FastAPI yeniden başlatıldığında aktif job'lar kesilmez.
 
 **node-exporter (ADR §64):**
-- `/etc/systemd/system/node-exporter.service.d/override.conf` — `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'i ekler.
+- `/etc/systemd/system/node_exporter.service.d/override.conf` — `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'i ekler.
 - `teqlif-smart-collect.timer` (her 15 dk) → `common/scripts/smart_collect.sh` (root, sudo) → `/var/lib/node_exporter/textfile_collector/smartmon.prom` → node-exporter → Prometheus. İzlenen: NVMe SMART passed, available_spare, percentage_used, media_errors, temperature.
 
 **Uygulama Güvenliği (ADR §66/§67/§68/§69):**
@@ -319,7 +319,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - Mount: `noatime,nodiratime`
 
 **node-exporter (ADR §64):**
-- `/etc/systemd/system/node-exporter.service.d/override.conf` — `--collector.systemd --collector.systemd.unit-include="stalwart-mail\\.service"` + `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'leri.
+- `/etc/systemd/system/node_exporter.service.d/override.conf` — `--collector.systemd --collector.systemd.unit-include="stalwart-mail\\.service"` + `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'leri.
 - `teqlif-smart-collect.timer` (her 15 dk) → `common/scripts/smart_collect.sh` → `/var/lib/node_exporter/textfile_collector/smartmon.prom`. İzlenen: HDD SMART passed, reallocated_sector_ct, current_pending_sector, offline_uncorrectable, temperature.
 
 ---
@@ -543,10 +543,10 @@ WireGuard mesh (10.10.0.0/24)
 
 **node-exporter (tüm node'larda):**
 - Binary: `/usr/local/bin/node_exporter` v1.8.2
-- Servis: `deploy/scale/V2.1/common/systemd/node-exporter.service`
+- Servis: `deploy/scale/V2.1/common/systemd/node_exporter.service`
 - Dinlediği adres: WireGuard IP:9100 (dinamik tespit: `ip -4 addr show wg0`)
 - UFW: `allow proto tcp from 10.10.0.0/24 to any port 9100`
-- **node1/node2 override** (`/etc/systemd/system/node-exporter.service.d/override.conf`): `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` — SMART metriklerini `teqlif-smart-collect.timer`'dan okur (ADR §64).
+- **node1/node2 override** (`/etc/systemd/system/node_exporter.service.d/override.conf`): `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` — SMART metriklerini `teqlif-smart-collect.timer`'dan okur (ADR §64).
 
 **Alertmanager inhibit_rules (ADR §64):**
 - `source_matchers: [alertname="NodeDown"]` → `target_matchers: [severity="warning"]` — yalnızca node tamamen down olduğunda warning'leri susturur. Önceki `severity="critical"` kaynaklı kural kriz sırasında DiskSpaceLow, HighMemory gibi root-cause warning'leri gizliyordu.
@@ -614,7 +614,7 @@ WireGuard mesh (10.10.0.0/24)
 | httpx | Async HTTP client |
 | boto3 / aiobotocore | MinIO S3 client |
 | livekit-server-sdk | LiveKit room token |
-| clickhouse-driver | ClickHouse client |
+| clickhouse-connect | ClickHouse client (HTTP/8123, async) |
 | sentry-sdk | Hata izleme |
 | alembic | DB migration |
 
@@ -681,19 +681,28 @@ WireGuard mesh (10.10.0.0/24)
 ```
 Kullanıcı Cihazı
   │
-  ├─[API]──→ Cloudflare ──→ node1:443
-  │                              │
-  │                         [nginx]
-  │                              │
-  │                         [FastAPI]──→ PG/Redis/MinIO (lokal)
-  │                              │
-  │                              └──→ AI Proxy (node6/5, WG)
+  ├─[API]──────→ Cloudflare ──→ node1:443
+  │                                  │
+  │                             [nginx]
+  │                                  │
+  │                             [FastAPI]──→ PG/Redis/MinIO (lokal)
+  │                                  │
+  │                                  └──→ AI Proxy (node6/5, WG)
   │
-  ├─[Media]─→ node1:443 (uploads.teqlif.com, DNS only)
+  ├─[Media]────→ node1:443 (uploads.teqlif.com, DNS only)
   │
-  └─[Stream]─→ node3:443 (live1.teqlif.com) / node4:443 (live2.teqlif.com)
-                    │
-                    └──→ Redis node1:6379 (WG mesh, koordinasyon)
+  ├─[Stream]───→ node3:443 (live1.teqlif.com) / node4:443 (live2.teqlif.com)
+  │                    │
+  │                    └──→ Redis node1:6379 (WG mesh, koordinasyon)
+  │
+  └─[Tracking]─→ nodeData:443 (tracking.teqlif.com, DNS only)
+                      │
+                 [teqlif-tracking]──→ ClickHouse buffer (lokal, flush her 30s)
+                                            ↑
+                              node1 ARQ 01:50: PG analytics_events → CH (batch)
+                                            ↓
+                              nodeData ARQ 00:05–00:50: CH pre-compute → Redis node1 lambda:*
+                              node1   ARQ 02:30–02:45: CH pre-compute → Redis node1 cache:*
 ```
 
 ---
@@ -1062,36 +1071,36 @@ PTR   135.125.223.43      →  mail.teqlif.com     (OVH panelinden)
 
 ## 11. Redis Cache Mimarisi ve Analytics
 
-### 11.1 Aktif Kullanıcı Saatlerinde node2 İzolasyonu
+### 11.1 Aktif Kullanıcı Saatlerinde nodeData CH İzolasyonu
 
-node2 HDD disk ve backup rolü nedeniyle aktif kullanıcı isteklerinden izole edilmiştir. Temel strateji: **aktif saatlerde CH okuma/yazma sıfır**, tüm veri node1 Redis cache'inden servis edilir.
+nodeData CH aktif saatlerde sorgulanmaz. Temel strateji: **aktif saatlerde CH okuma/yazma sıfır**, tüm veri node1 Redis cache'inden servis edilir.
 
 ```
 Aktif saatler (yaklaşık 07:00–01:00 UTC)
   │
   ├─ Analytics endpoint isteği
-  │       → Redis cache hit (TTL dolmamış)  ✅ node2'ye hiç gidilmez
+  │       → Redis cache hit (TTL dolmamış)  ✅ nodeData'ya hiç gidilmez
   │       → Redis cache miss (soğuk başlangıç veya ilk istek)
-  │              → CH sorgusu (node2)  ⚠️ yalnızca nadir durum
+  │              → CH sorgusu (nodeData)  ⚠️ yalnızca nadir durum
   │
   ├─ Feed event (impression / click / skip / swipe)
-  │       → PG analytics_events (node1 NVMe)  ✅ node2'ye hiç gidilmez
+  │       → PG analytics_events (node1 NVMe)  ✅ nodeData'ya hiç gidilmez
   │
   └─ user_interactions (flush)
-          → PG user_interactions (node1 NVMe)  ✅ node2'ye hiç gidilmez
+          → PG user_interactions (node1 NVMe)  ✅ nodeData'ya hiç gidilmez
 
 Gece penceresi (01:00–07:00 UTC)
-  ── Analytics pre-compute (node2 HDD boş, çakışma yok) ──────────────────
-  ├─ 01:50  sync_pg_to_clickhouse_task   ← PG buffer → CH + 48h cleanup
-  ├─ 02:30  compute_analytics_cache_task ← CH → Redis (market_trends, demand_radar)
-  ├─ 02:45  precompute_premium_user_analytics_task ← CH → Redis (pro_insights)
+  ── Analytics pre-compute (nodeData CH, node2 HDD backup ile çakışmaz) ──
+  ├─ 01:50  sync_pg_to_clickhouse_task   ← PG buffer → nodeData CH + 48h cleanup
+  ├─ 02:30  compute_analytics_cache_task ← nodeData CH → Redis (market_trends, demand_radar)
+  ├─ 02:45  precompute_premium_user_analytics_task ← nodeData CH → Redis (pro_insights)
   ── Backup penceresi — HDD seri yazma (03:00–04:45) ─────────────────────
   ├─ 03:00  PG backup     (pg_dump → node2 HDD)
-  ├─ 03:20  CH backup     (node2 lokal HDD)
+  ├─ 03:20  CH backup     (nodeData lokal → rsync → node2 HDD)
   ├─ 03:40  Redis backup  (node2 HDD, hızlı ~5dk)
   ├─ 03:45  Mail backup   (node2 HDD)
   ├─ 04:00  MinIO backup  (node2 HDD, ~45dk)
-  ── ARQ batch (node1 NVMe, node2'ye az dokunur) ─────────────────────────
+  ── ARQ batch (node1 NVMe, nodeData CH'a sınırlı erişim) ────────────────
   ├─ 03:00  Hafif cleanup batch'leri (node1 PG only)
   ├─ 03:40  CH bağımlı işler (user_interests, trending_categories)
   ├─ 04:00  CPU ağır işler (FAISS rebuild, churn, trending_listings)
@@ -1122,7 +1131,7 @@ Tam zamanlama çizelgesi: bkz. §12.
 | ForYou feed | Redis key per user | **24 saat** (86400s) | ML pipeline | 03:55 + 15:55 UTC yeniden hesap |
 | Embedding | `cache:embedding:{hash}` | **7 gün** (604800s) | ML pipeline | — |
 
-#### Gece Pre-Compute (node2 CH aktif olduğu pencere)
+#### Gece Pre-Compute (nodeData CH aktif olduğu pencere)
 
 | Task | Saat (UTC) | Yazdığı cache | TTL |
 |------|-----------|---------------|-----|
