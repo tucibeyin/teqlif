@@ -7,11 +7,6 @@ route:
   group_interval: 5m
   repeat_interval: 4h
   receiver: telegram
-  routes:
-    - match:
-        service: 2gai
-      receiver: telegram_2gai_bot
-      continue: false
 
 receivers:
   - name: telegram
@@ -26,27 +21,3 @@ receivers:
           {{ .Annotations.description }}
           {{ end }}
         parse_mode: Markdown
-
-  - name: telegram_2gai_bot
-    telegram_configs:
-      - bot_token: __2GAI_MONITOR_BOT_TOKEN__
-        chat_id: __2GAI_MONITOR_CHAT_ID__
-        message: |
-          {{ if eq .Status "firing" }}🚨 *2gAI Platform Hata Bildirimi*{{ else }}✅ *2gAI Hata Çözüldü*{{ end }}
-          {{ range .Alerts }}
-          • *Servis:* `{{ .Labels.service }}` ({{ .Labels.node }})
-          • *Özet:* {{ .Annotations.summary }}
-          • *Detay:* {{ .Annotations.description }}
-          • *Zaman:* {{ .StartsAt.Format "15:04:05 02-01-2006" }}
-          {{ end }}
-        parse_mode: Markdown
-
-inhibit_rules:
-  # Yalnızca node tamamen down olduğunda warning'leri sustur.
-  # severity="critical" kaynak olursa: HTTP5xx, PgBouncer, Redis gibi critical'lar
-  # tetiklendiğinde DiskSpaceLow, HighMemory gibi root-cause warning'leri gizler.
-  - source_matchers:
-      - alertname="NodeDown"
-    target_matchers:
-      - severity="warning"
-    equal: ['node']
