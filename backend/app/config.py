@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     clickhouse_host: str = "localhost"
     clickhouse_port: int = 8123
     clickhouse_db: str = "teqlif_prod_analytics"
-    clickhouse_user: str = "default"
+    clickhouse_user: str = "teqlif"
     clickhouse_password: str = ""
 
     # APNS VoIP Push Ayarları
