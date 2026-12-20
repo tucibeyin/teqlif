@@ -80,8 +80,11 @@ main() {
         "Diğer node'larda nodeData peer ekle (planning §7.4 — wg_mesh_apply.sh)" \
         "ClickHouse başlat: systemctl start clickhouse-server" \
         "CH v26 kullanıcıları SQL ile oluştur (planning §7.6 Adım 2):" \
-        "  clickhouse-client -h 127.0.0.1 --password '<nodedata_ch_default_password>'" \
+        "  clickhouse-client -h 127.0.0.1 --user default --password '<nodedata_ch_default_password>'" \
         "  CREATE DATABASE teqlif_prod_analytics; CREATE USER teqlif ..." \
+        "~/.clickhouse-client/config.xml oluştur (default yerine teqlif user kullanmak için):" \
+        "  mkdir -p ~/.clickhouse-client && cat > ~/.clickhouse-client/config.xml" \
+        "  <config><user>teqlif</user><password>PASS</password><host>127.0.0.1</host></config>" \
         "Veri migration: node2'den CH dump al → nodeData'ya restore (planning §Faz 2)" \
         "certbot --nginx -d tracking.teqlif.com (LE cert)" \
         "node2'de nodeData SSH pubkey'i ekle (rsync backup için):" \
