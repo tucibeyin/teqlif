@@ -34,7 +34,7 @@ LAPI_WG_IP="10.10.0.99"
 LAPI_PORT="8080"
 LAPI_URL="http://${LAPI_WG_IP}:${LAPI_PORT}"
 REPO_DIR="/var/www/teqlif.com"
-CS_DIR="${REPO_DIR}/deploy/crowdsec"
+CS_DIR="${REPO_DIR}/deploy/scale/V2.1/scripts"
 
 AGENT_NODES=("node1" "node2" "node3" "node4" "node5" "node6" "nodeData" "node101")
 LIVEKIT_NODES=("node3" "node4")
@@ -113,7 +113,7 @@ echo '[OK] Kayıt: ${node}'"
 
     rsh_tty "${LAPI_HOST}" "
 set -euo pipefail
-sudo bash ${CS_DIR}/setup-lapi.sh
+sudo bash ${CS_DIR}/crowdsec_setup_lapi.sh
 ${register_cmds}
 echo '[DONE] LAPI + kayıtlar tamamlandı'
 "
@@ -138,7 +138,7 @@ configure_agents() {
                BOUNCER_KEY=${bkey} \
                IS_LIVEKIT_NODE=${is_lk} \
                REPO_DIR=${REPO_DIR} \
-             bash ${CS_DIR}/setup-agent.sh"
+             bash ${CS_DIR}/crowdsec_setup_agent.sh"
         log_ok "${node}"
     done
 }

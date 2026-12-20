@@ -71,7 +71,7 @@ chmod 600 /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local
 # ── 6. LiveKit TURN parser/scenario (sadece node3/node4) ─────────────────────
 if [ "${IS_LIVEKIT_NODE}" = "1" ]; then
     echo "[AGENT:${MACHINE_LOGIN}] LiveKit TURN parser kuruluyor..."
-    CS_SRC="${REPO_DIR}/deploy/crowdsec/livekit"
+    CS_SRC="${REPO_DIR}/deploy/scale/V2.1/${MACHINE_LOGIN}/resources/crowdsec"
     mkdir -p /etc/crowdsec/acquis.d \
              /etc/crowdsec/parsers/s01-parse \
              /etc/crowdsec/scenarios

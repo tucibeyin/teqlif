@@ -1,0 +1,15 @@
+onsuccess: next_stage
+filter: "evt.Line.Labels.type == 'livekit-turn'"
+name: teqlif/livekit-turn-logs
+description: "Parse LiveKit TURN server TLS error logs and extract remote IP"
+pattern_syntax:
+  LIVEKIT_TURN_CLOSE: 'Failed to close conn:.*->%{IP:remote_ip}:%{NUMBER}'
+nodes:
+  - grok:
+      name: "LIVEKIT_TURN_CLOSE"
+      apply_on: message
+      statics:
+        - meta: log_type
+          value: livekit_turn_conn_error
+        - meta: source_ip
+          expression: evt.Parsed.remote_ip
