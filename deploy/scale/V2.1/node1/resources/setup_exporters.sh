@@ -138,9 +138,9 @@ mkdir -p /var/lib/node_exporter/textfile_collector
 chmod 755 "${SCRIPT_DIR}/../../../common/scripts/smart_collect.sh"
 
 # node_exporter drop-in: textfile_collector flag ekle
-mkdir -p /etc/systemd/system/node-exporter.service.d
-cp "${SCRIPT_DIR}/../systemd/node-exporter-override.conf" \
-   /etc/systemd/system/node-exporter.service.d/override.conf
+mkdir -p /etc/systemd/system/node_exporter.service.d
+cp "${SCRIPT_DIR}/../systemd/node_exporter-override.conf" \
+   /etc/systemd/system/node_exporter.service.d/override.conf
 
 # SMART collect timer
 cp "${SCRIPT_DIR}/../systemd/teqlif-smart-collect.service" /etc/systemd/system/
@@ -148,7 +148,7 @@ cp "${SCRIPT_DIR}/../systemd/teqlif-smart-collect.timer"   /etc/systemd/system/
 
 systemctl daemon-reload
 systemctl enable --now teqlif-smart-collect.timer
-systemctl restart node-exporter
+systemctl restart node_exporter
 echo "[OK] SMART textfile_collector kurulumu tamamlandı"
 
 echo ""

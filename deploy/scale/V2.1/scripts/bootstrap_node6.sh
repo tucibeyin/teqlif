@@ -85,7 +85,7 @@ install_node_exporter() {
     curl -fsSL "https://github.com/prometheus/node_exporter/releases/download/v${VER}/node_exporter-${VER}.linux-amd64.tar.gz" \
         | tar xz -C /tmp/
     mv "/tmp/node_exporter-${VER}.linux-amd64/node_exporter" /usr/local/bin/
-    cat > /etc/systemd/system/node-exporter.service <<EOF
+    cat > /etc/systemd/system/node_exporter.service <<EOF
 [Unit]
 Description=Prometheus Node Exporter
 [Service]
@@ -97,7 +97,7 @@ Restart=always
 WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
-    systemctl enable --now node-exporter
+    systemctl enable --now node_exporter
     log_ok "node_exporter aktif (10.10.0.6:9100)"
 }
 

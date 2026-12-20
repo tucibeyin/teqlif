@@ -79,7 +79,7 @@ setup_monitoring_services() {
     local node_dir="${1}"
     log_step "Monitoring systemd servisleri"
     local systemd_dir="${node_dir}/systemd"
-    for svc in teqlif-prometheus teqlif-loki teqlif-alertmanager uptime-kuma node-exporter teqlif-agent; do
+    for svc in teqlif-prometheus teqlif-loki teqlif-alertmanager uptime-kuma node_exporter teqlif-agent; do
         if [ -f "${systemd_dir}/${svc}.service" ]; then
             cp "${systemd_dir}/${svc}.service" /etc/systemd/system/
         fi

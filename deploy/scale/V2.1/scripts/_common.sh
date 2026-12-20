@@ -618,7 +618,7 @@ install_node_exporter() {
 
     if ! /usr/local/bin/node_exporter --version 2>&1 | grep -q "${VER}"; then
         # Çalışıyorsa önce durdur (mv üzerinde Text file busy önlemi)
-        systemctl stop node-exporter 2>/dev/null || true
+        systemctl stop node_exporter 2>/dev/null || true
         curl -fsSL "https://github.com/prometheus/node_exporter/releases/download/v${VER}/node_exporter-${VER}.linux-amd64.tar.gz" \
             | tar xz -C /tmp/
         mv "/tmp/node_exporter-${VER}.linux-amd64/node_exporter" /usr/local/bin/
@@ -626,7 +626,7 @@ install_node_exporter() {
     fi
 
     # Service dosyasını her çalıştırmada yaz — listen_addr değişmiş olabilir
-    cat > /etc/systemd/system/node-exporter.service <<EOF
+    cat > /etc/systemd/system/node_exporter.service <<EOF
 [Unit]
 Description=Prometheus Node Exporter
 [Service]
@@ -638,7 +638,7 @@ Restart=always
 WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
-    systemctl enable --now node-exporter
+    systemctl enable --now node_exporter
     log_ok "node_exporter aktif (${listen_addr}:9100)"
 }
 

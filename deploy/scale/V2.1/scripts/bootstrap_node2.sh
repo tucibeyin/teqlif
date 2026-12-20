@@ -110,9 +110,9 @@ DROPIN
     chmod 755 "${node_dir}/resources/scripts/nodemonitor_dms_check.sh"
 
     # node_exporter drop-in override — systemd collector (stalwart-mail.service izleme)
-    mkdir -p /etc/systemd/system/node-exporter.service.d
-    cp "${REPO_DIR}/deploy/scale/V2.1/node2/systemd/node-exporter-override.conf" \
-        /etc/systemd/system/node-exporter.service.d/override.conf
+    mkdir -p /etc/systemd/system/node_exporter.service.d
+    cp "${REPO_DIR}/deploy/scale/V2.1/node2/systemd/node_exporter-override.conf" \
+        /etc/systemd/system/node_exporter.service.d/override.conf
 
     # DMS systemd dosyaları (node2/systemd/ — teqlif-restart.sh sync_services ile güncellenir)
     cp "${node_dir}/systemd/teqlif-dms.service" /etc/systemd/system/
@@ -121,7 +121,7 @@ DROPIN
     systemctl daemon-reload
     systemctl enable --now prometheus-redis-exporter
     systemctl enable --now teqlif-dms.timer
-    systemctl restart node-exporter
+    systemctl restart node_exporter
     log_ok "Redis replica exporter + DMS timer + node_exporter systemd collector aktif"
 }
 

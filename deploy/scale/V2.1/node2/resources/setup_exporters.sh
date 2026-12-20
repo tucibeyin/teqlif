@@ -86,9 +86,9 @@ mkdir -p /var/lib/node_exporter/textfile_collector
 chmod 755 "${REPO_ROOT}/deploy/scale/V2.1/common/scripts/smart_collect.sh"
 
 # node_exporter drop-in: textfile_collector ekle (stalwart-mail collector korunur)
-mkdir -p /etc/systemd/system/node-exporter.service.d
-cp "${NODE_DIR}/systemd/node-exporter-override.conf" \
-   /etc/systemd/system/node-exporter.service.d/override.conf
+mkdir -p /etc/systemd/system/node_exporter.service.d
+cp "${NODE_DIR}/systemd/node_exporter-override.conf" \
+   /etc/systemd/system/node_exporter.service.d/override.conf
 
 # SMART collect timer
 cp "${NODE_DIR}/systemd/teqlif-smart-collect.service" /etc/systemd/system/
@@ -96,7 +96,7 @@ cp "${NODE_DIR}/systemd/teqlif-smart-collect.timer"   /etc/systemd/system/
 
 systemctl daemon-reload
 systemctl enable --now teqlif-smart-collect.timer
-systemctl restart node-exporter
+systemctl restart node_exporter
 echo "[OK] SMART textfile_collector kurulumu tamamlandı"
 
 echo ""
