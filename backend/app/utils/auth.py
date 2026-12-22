@@ -5,7 +5,8 @@ from decimal import Decimal
 
 from fastapi import Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+from authlib.jose import jwt
+from authlib.jose.errors import JoseError
 from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,10 +68,10 @@ def verify_password(plain: str, hashed: str) -> bool:
 def create_access_token(user_id: int, token_version: int = 0) -> str:
     expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
     return jwt.encode(
-        {"sub": str(user_id), "tv": token_version, "exp": expire},
+        {"alg": settings.algorithm},
+        {"sub": str(user_id), "tv": token_version, "exp": int(expire.timestamp())},
         settings.secret_key,
-        algorithm=settings.algorithm,
-    )
+    ).decode("utf-8")
 
 
 def create_refresh_token() -> str:
@@ -80,18 +81,20 @@ def create_refresh_token() -> str:
 
 def decode_token(token: str) -> int | None:
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        return int(payload["sub"])
-    except (JWTError, KeyError, ValueError):
+        claims = jwt.decode(token, settings.secret_key)
+        claims.validate()
+        return int(claims["sub"])
+    except (JoseError, KeyError, ValueError):
         return None
 
 
 def _decode_token_version(token: str) -> int:
     """JWT'den tv (token_version) claim'ini okur. Eksikse 0 döner (geriye uyumluluk)."""
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        return int(payload.get("tv", 0))
-    except (JWTError, KeyError, ValueError):
+        claims = jwt.decode(token, settings.secret_key)
+        claims.validate()
+        return int(claims.get("tv", 0))
+    except (JoseError, KeyError, ValueError):
         return 0
 
 

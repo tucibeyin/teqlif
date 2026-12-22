@@ -26,7 +26,7 @@ from typing import Any, Optional
 import psutil
 import redis as redis_lib
 import requests
-from jose import jwt
+from authlib.jose import jwt
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -178,6 +178,7 @@ class AlertManager:
 
 def _livekit_jwt(api_key: str, api_secret: str) -> str:
     return jwt.encode(
+        {"alg": "HS256"},
         {
             "iss": api_key,
             "sub": api_key,
@@ -186,8 +187,7 @@ def _livekit_jwt(api_key: str, api_secret: str) -> str:
             "video": {"roomList": True, "roomAdmin": True},
         },
         api_secret,
-        algorithm="HS256",
-    )
+    ).decode("utf-8")
 
 
 def svc_livekit(cfg: dict) -> dict:

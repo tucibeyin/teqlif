@@ -4,7 +4,8 @@ import secrets
 import time
 from datetime import UTC, datetime, timedelta
 
-from jose import JWTError, jwt
+from authlib.jose import jwt
+from authlib.jose.errors import JoseError
 
 from app.config import settings
 from app.utils.redis_client import get_redis
@@ -26,16 +27,16 @@ class TokenManager:
 
         payload = {
             "sub": str(user_id),
-            "exp": expire,
-            "iat": now,
+            "exp": int(expire.timestamp()),
+            "iat": int(now.timestamp()),
             "type": "access",
-            "jti": secrets.token_urlsafe(16),  # Unique token ID
+            "jti": secrets.token_urlsafe(16),
         }
 
         if additional_claims:
             payload.update(additional_claims)
 
-        return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
+        return jwt.encode({"alg": settings.algorithm}, payload, settings.secret_key).decode("utf-8")
 
     @staticmethod
     def create_refresh_token(user_id: int) -> str:
@@ -43,17 +44,18 @@ class TokenManager:
         now = datetime.now(UTC)
         expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
 
-        payload = {"sub": str(user_id), "exp": expire, "iat": now, "type": "refresh", "jti": secrets.token_urlsafe(16)}
+        payload = {"sub": str(user_id), "exp": int(expire.timestamp()), "iat": int(now.timestamp()), "type": "refresh", "jti": secrets.token_urlsafe(16)}
 
-        return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
+        return jwt.encode({"alg": settings.algorithm}, payload, settings.secret_key).decode("utf-8")
 
     @staticmethod
     def decode_token(token: str) -> dict | None:
         """Decode and validate token"""
         try:
-            payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-            return payload
-        except JWTError:
+            claims = jwt.decode(token, settings.secret_key)
+            claims.validate()
+            return dict(claims)
+        except JoseError:
             return None
 
     @staticmethod
@@ -151,13 +153,13 @@ class PasswordResetManager:
 
         payload = {
             "sub": str(user_id),
-            "exp": expire,
-            "iat": now,
+            "exp": int(expire.timestamp()),
+            "iat": int(now.timestamp()),
             "type": "password_reset",
             "jti": secrets.token_urlsafe(16),
         }
 
-        return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
+        return jwt.encode({"alg": settings.algorithm}, payload, settings.secret_key).decode("utf-8")
 
     @staticmethod
     async def check_reset_attempts(user_id: int) -> tuple:
