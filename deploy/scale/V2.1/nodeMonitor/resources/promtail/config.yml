@@ -30,4 +30,4 @@ scrape_configs:
         labels:
           job: grafana
           node: nodeMonitor
-          __path__: /opt/monitor/shared/grafana/data/logs/grafana.log
+          __path__: /opt/monitor/shared/grafana/data/logs/grafana.log*
