@@ -5194,3 +5194,17 @@ Her script idempotent olmalı: tekrar çalıştırıldığında güvenli.
 | `deploy/crowdsec/common/install-agent.sh` | Yeni — Generic node agent kurulum scripti |
 | `/etc/crowdsec/config.yaml` (nodeMonitor) | listen_uri: 127.0.0.1 → 10.10.0.99:8080 |
 | `/etc/crowdsec/local_api_credentials.yaml` (tüm agent node'lar) | LAPI URL: 10.10.0.99:8080 |
+
+---
+
+## 71. sync_nginx yalnızca değiştirdiği dosyaları geri alır
+
+**Tarih:** 2026-12-23
+
+**Sorun:** `teqlif-restart.sh` içindeki `sync_nginx`, `nginx -t` başarısız olduğunda `conf.d` altındaki bütün teqlif dosyalarını geri almaya çalışıyordu. O çalıştırmada hiç dokunulmamış dosyalar siliniyor veya eski bir `.bak` sürümüne dönüyordu. Hata başka bir dosyadan (aynı node'daki başka bir projenin conf'u) kaynaklandığında da teqlif config'i bozuluyordu.
+
+**Karar:** Yalnızca o çalıştırmada değiştirilen dosyalar geri alınır: güncellenen dosya `.bak`'tan döner, yeni eklenen dosya silinir. Diğer dosyalara karışılmaz.
+
+**Test:** Sahte `nginx`/`systemctl` ile izole dizinde (bash 3.2 ve node5 bash 5.2); gerçek nginx üzerinde hata senaryosu denenmedi.
+
+**Etkilenen dosya:** `deploy/scale/V2.1/scripts/teqlif-restart.sh`

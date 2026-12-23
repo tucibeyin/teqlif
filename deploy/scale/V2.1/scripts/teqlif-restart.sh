@@ -261,19 +261,28 @@ EOF
 }
 
 # ── sync_nginx: nginx conf.d dosyaları değiştiyse /etc/nginx/conf.d/ güncelle ─
-# nginx -t başarısız olursa backup'tan geri döner, restart iptal edilir.
+# nginx -t başarısız olursa YALNIZCA bu çalıştırmada değiştirilen dosyalar geri alınır
+# (güncellenen .bak'tan döner, yeni eklenen silinir), restart iptal edilir.
+# Dokunulmayan dosyalara karışılmaz: hata başka bir dosyadan (ör. aynı node'daki
+# başka bir projenin conf'u) kaynaklanabilir.
 sync_nginx() {
   local node_dir="$1"
   local conf_dir="$node_dir/resources/nginx/conf.d"
   [ -d "$conf_dir" ] || return 0
   local reloaded=""
+  local updated=() added=()
   for conf in "$conf_dir"/*.conf; do
     [ -f "$conf" ] || continue
     local fname dst
     fname=$(basename "$conf")
     dst="/etc/nginx/conf.d/$fname"
     if ! diff -q "$conf" "$dst" > /dev/null 2>&1; then
-      [ -f "$dst" ] && cp "$dst" "${dst}.bak"
+      if [ -f "$dst" ]; then
+        cp "$dst" "${dst}.bak"
+        updated+=("$dst")
+      else
+        added+=("$dst")
+      fi
       cp "$conf" "$dst"
       log "Nginx config güncellendi: $fname"
       reloaded="yes"
@@ -288,12 +297,12 @@ sync_nginx() {
       log "nginx reload tamamlandı"
     else
       warn "nginx -t başarısız — backup'tan geri yükleniyor..."
-      for conf in "$conf_dir"/*.conf; do
-        [ -f "$conf" ] || continue
-        local fname dst
-        fname=$(basename "$conf")
-        dst="/etc/nginx/conf.d/$fname"
-        [ -f "${dst}.bak" ] && cp "${dst}.bak" "$dst" || rm -f "$dst"
+      local f
+      for f in ${updated[@]+"${updated[@]}"}; do
+        cp "${f}.bak" "$f"
+      done
+      for f in ${added[@]+"${added[@]}"}; do
+        rm -f "$f"
       done
       nginx -t 2>/dev/null && systemctl reload nginx
       err "Nginx config hatası — restart iptal edildi"
