@@ -376,8 +376,7 @@ async def serve_ilan(listing_id: int, request: Request):
     og_title       = row.title if row else "teqlif"
     og_description = (row.description[:150] if row and row.description else None) or "teqlif'te bu ilanı incele"
     og_image       = (row.thumbnail_url or row.image_url if row else None) or _OG_DEFAULT_IMAGE
-    return templates.TemplateResponse("ilan.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "ilan.html", {
         "og_title": og_title,
         "og_description": og_description,
         "og_image": og_image,
@@ -396,8 +395,7 @@ async def serve_profil(username: str, request: Request):
     og_title       = row.full_name if row else username
     og_description = (row.bio if row and row.bio else None) or f"@{username} — teqlif'te incele"
     og_image       = (row.profile_image_url if row else None) or _OG_DEFAULT_IMAGE
-    return templates.TemplateResponse("profil.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "profil.html", {
         "og_title": og_title,
         "og_description": og_description,
         "og_image": og_image,
@@ -418,8 +416,7 @@ async def serve_yayin(stream_id: int, request: Request):
     og_title       = row.title if row else "Canlı Yayın — teqlif"
     og_description = (f"{row.full_name} canlı yayında" if row else None) or "teqlif'te canlı yayınları izle"
     og_image       = (row.thumbnail_url if row else None) or _OG_DEFAULT_IMAGE
-    return templates.TemplateResponse("yayin.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "yayin.html", {
         "og_title": og_title,
         "og_description": og_description,
         "og_image": og_image,
@@ -438,8 +435,7 @@ async def serve_direct_sale(sale_id: int, request: Request):
     og_title       = row.title if row else "Direkt Satış — teqlif"
     og_description = "teqlif'te bu ürünü incele"
     og_image       = (row.product_image_url if row else None) or _OG_DEFAULT_IMAGE
-    return templates.TemplateResponse("direct-sale.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "direct-sale.html", {
         "og_title": og_title,
         "og_description": og_description,
         "og_image": og_image,
