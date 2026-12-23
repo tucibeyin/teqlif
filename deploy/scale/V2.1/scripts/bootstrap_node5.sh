@@ -316,11 +316,12 @@ http {
     gzip_min_length 1024;
     gzip_types text/plain text/css application/json application/javascript text/xml;
 
-    include /etc/nginx/conf.d/*.conf;
+    include /etc/nginx/conf.d/*/*.conf;
 }
 EOF
 
-    cat > /etc/nginx/conf.d/teqlif-staging.conf <<'EOF'
+    mkdir -p /etc/nginx/conf.d/teqlif /etc/nginx/conf.d/shared
+    cat > /etc/nginx/conf.d/teqlif/staging.conf <<'EOF'
 # staging.teqlif.com + api-staging.teqlif.com — Cloudflare Proxied
 server {
     listen 443 ssl;

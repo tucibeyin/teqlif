@@ -223,7 +223,14 @@ setup_nginx() {
     local node_dir="${1}"
     log_step "nginx config"
     cp "${node_dir}/resources/nginx/nginx.conf" /etc/nginx/nginx.conf
-    cp "${node_dir}/resources/nginx/conf.d/"*.conf /etc/nginx/conf.d/
+    # ADR-16: her proje conf.d/<project>/ altında; shared/ genel kurallar
+    local conf_root="${node_dir}/resources/nginx/conf.d"
+    for src_dir in "${conf_root}"/*/; do
+        [ -d "${src_dir}" ] || continue
+        local project; project=$(basename "${src_dir}")
+        mkdir -p "/etc/nginx/conf.d/${project}"
+        cp "${src_dir}"*.conf "/etc/nginx/conf.d/${project}/" 2>/dev/null || true
+    done
     mkdir -p /etc/ssl/teqlif
     touch /etc/ssl/teqlif/cf-origin.crt /etc/ssl/teqlif/cf-origin.key
     chmod 600 /etc/ssl/teqlif/cf-origin.key

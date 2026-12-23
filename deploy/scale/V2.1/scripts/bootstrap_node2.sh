@@ -195,9 +195,15 @@ setup_dr_app() {
     local node_dir="${1}"
     log_step "DR uygulama sunucusu (nginx DR config + teqlif-dr.service)"
 
-    # nginx conf güncelle
+    # nginx conf güncelle — ADR-16: conf.d/<project>/ subdirectory yapısı
     cp "${node_dir}/resources/nginx/nginx.conf" /etc/nginx/nginx.conf
-    cp "${node_dir}/resources/nginx/conf.d/"*.conf /etc/nginx/conf.d/
+    local conf_root="${node_dir}/resources/nginx/conf.d"
+    for src_dir in "${conf_root}"/*/; do
+        [ -d "${src_dir}" ] || continue
+        local project; project=$(basename "${src_dir}")
+        mkdir -p "/etc/nginx/conf.d/${project}"
+        cp "${src_dir}"*.conf "/etc/nginx/conf.d/${project}/" 2>/dev/null || true
+    done
 
     # CF cert dizinini hazırla (apply_secrets doldurur)
     mkdir -p /etc/ssl/teqlif

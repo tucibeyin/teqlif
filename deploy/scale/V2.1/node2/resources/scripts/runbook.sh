@@ -297,8 +297,15 @@ if $prereq_ok; then
     REPO_NODE2="${REPO_DIR}/deploy/scale/V2.1/node2"
 
     # nginx config güncelle ve başlat
-    cp "${REPO_NODE2}/resources/nginx/nginx.conf"       /etc/nginx/nginx.conf
-    cp "${REPO_NODE2}/resources/nginx/conf.d/"*.conf    /etc/nginx/conf.d/
+    cp "${REPO_NODE2}/resources/nginx/nginx.conf" /etc/nginx/nginx.conf
+    # ADR-16: conf.d/<project>/ subdirectory yapısı
+    local _conf_root="${REPO_NODE2}/resources/nginx/conf.d"
+    for _src_dir in "${_conf_root}"/*/; do
+        [ -d "${_src_dir}" ] || continue
+        local _project; _project=$(basename "${_src_dir}")
+        mkdir -p "/etc/nginx/conf.d/${_project}"
+        cp "${_src_dir}"*.conf "/etc/nginx/conf.d/${_project}/" 2>/dev/null || true
+    done
     if nginx -t 2>&1; then
         systemctl enable --now nginx
         log_ok "nginx başlatıldı"

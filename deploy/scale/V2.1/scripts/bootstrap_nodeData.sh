@@ -352,10 +352,20 @@ setup_nodedata_services() {
 install_nginx_nodedata() {
     log_step "nginx (tracking TLS termination)"
     apt-get install -y -qq nginx
-    # Repo'dan nginx conf kopyala
-    if [ -f "${NODE_DIR}/resources/nginx/conf.d/teqlif-tracking.conf" ]; then
-        cp "${NODE_DIR}/resources/nginx/conf.d/teqlif-tracking.conf" \
-            /etc/nginx/conf.d/teqlif-tracking.conf
+    # ADR-16: conf.d/<project>/ subdirectory yapısı
+    local conf_root="${NODE_DIR}/resources/nginx/conf.d"
+    for src_dir in "${conf_root}"/*/; do
+        [ -d "${src_dir}" ] || continue
+        local project; project=$(basename "${src_dir}")
+        mkdir -p "/etc/nginx/conf.d/${project}"
+        cp "${src_dir}"*.conf "/etc/nginx/conf.d/${project}/" 2>/dev/null || true
+    done
+    # nginx.conf varsa kopyala, yoksa include satırını güncelle
+    if [ -f "${NODE_DIR}/resources/nginx/nginx.conf" ]; then
+        cp "${NODE_DIR}/resources/nginx/nginx.conf" /etc/nginx/nginx.conf
+    else
+        sed -i 's|include /etc/nginx/conf\.d/\*\.conf;|include /etc/nginx/conf.d/*/*.conf;|' \
+            /etc/nginx/nginx.conf
     fi
     systemctl enable --now nginx
     log_ok "nginx aktif — certbot çalıştırıldıktan sonra SSL aktif olur"
