@@ -71,3 +71,4 @@ mobile/*.g.dart
 # Backend AI/ML cache (yerel model dosyaları — git'e girmez)
 backend/.model_cache/
 backend/faiss/
+faiss/

@@ -311,16 +311,22 @@ if $prereq_ok; then
     cp "${REPO_NODE2}/resources/nginx/cloudflare-real-ip.conf"     /etc/nginx/cloudflare-real-ip.conf
     cp "${REPO_NODE2}/resources/nginx/cloudflare-origin-pull.conf" /etc/nginx/cloudflare-origin-pull.conf
     # ADR-16: conf.d/<project>/ subdirectory yapısı
-    local _conf_root="${REPO_NODE2}/resources/nginx/conf.d"
+    # Not: dr.conf.disabled normal modda yüklenmez; DR aktivasyonunda aşağıda .conf'a çevrilir
+    _conf_root="${REPO_NODE2}/resources/nginx/conf.d"
     for _src_dir in "${_conf_root}"/*/; do
         [ -d "${_src_dir}" ] || continue
-        local _project; _project=$(basename "${_src_dir}")
+        _project=$(basename "${_src_dir}")
         mkdir -p "/etc/nginx/conf.d/${_project}"
         cp "${_src_dir}"*.conf "/etc/nginx/conf.d/${_project}/" 2>/dev/null || true
     done
+    # DR aktivasyonu: dr.conf.disabled → dr.conf (Stalwart durduruldu, :443 artık boş)
+    cp "${REPO_NODE2}/resources/nginx/conf.d/teqlif/dr.conf.disabled" \
+       /etc/nginx/conf.d/teqlif/dr.conf
     if nginx -t 2>&1; then
-        systemctl enable --now nginx
-        log_ok "nginx başlatıldı"
+        # enable --now değil: nginx zaten active olabilir ama :443'ü bağlamamış.
+        # restart zorunlu — master process'in yeni socket alması için.
+        systemctl enable nginx && systemctl restart nginx
+        log_ok "nginx başlatıldı (restart — port 443 bağlandı)"
     else
         log_err "nginx config hatası — 'nginx -t' çıktısını kontrol et"
         prereq_ok=false
