@@ -298,8 +298,9 @@ if $prereq_ok; then
 
     # nginx config güncelle ve başlat
     cp "${REPO_NODE2}/resources/nginx/nginx.conf" /etc/nginx/nginx.conf
-    # Cloudflare IP restore + mTLS — node2'de DNS-only domain olabilir; real-ip için gerekli
+    # ADR-17: Cloudflare IP restore + mTLS (dr.conf'ta cloudflare-origin-pull.conf include'u var)
     cp "${REPO_NODE2}/resources/nginx/cloudflare-real-ip.conf"     /etc/nginx/cloudflare-real-ip.conf
+    cp "${REPO_NODE2}/resources/nginx/cloudflare-origin-pull.conf" /etc/nginx/cloudflare-origin-pull.conf
     # ADR-16: conf.d/<project>/ subdirectory yapısı
     local _conf_root="${REPO_NODE2}/resources/nginx/conf.d"
     for _src_dir in "${_conf_root}"/*/; do
