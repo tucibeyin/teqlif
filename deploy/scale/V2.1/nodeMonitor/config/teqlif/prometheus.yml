@@ -133,7 +133,7 @@ scrape_configs:
     static_configs:
       - targets: ['10.10.0.1:9182']
         labels: { node: node1, env: prod }
-      - targets: ['10.10.0.5:8000']
+      - targets: ['10.10.0.5:9182']
         labels: { node: node5, env: staging }
 
   # ── BIZ-04-B: Eksik servis scrape hedefleri ───────────────────────────
