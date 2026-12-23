@@ -761,16 +761,25 @@ node1 ve node2 çok projeli bare metal. Her proje kendi sandbox'ında çalışı
 | systemd | Paylaşımlı + isimlendirme | `teqlif-*` | `other-*` |
 | WireGuard | Paylaşımlı (altyapı) | — | — |
 
-**nginx izolasyon detayı (ADR-16):**
+**nginx izolasyon detayı (ADR-16 + ADR-17):**
 ```
 /etc/nginx/conf.d/
-  shared/            ← 00-blocklist.conf, global güvenlik başlıkları — bootstrap kurar, hiçbir proje dokunmaz
+  00-shared/         ← 00-blocklist.conf, 00-default-reject.conf — bootstrap kurar; sync_nginx() DOKUNMAZ
   teqlif/            ← teqlif-restart sync_nginx() tarafından yönetilir
   other-project/     ← diğer projenin kendi restart scripti tarafından yönetilir
 ```
 nginx.conf: `include /etc/nginx/conf.d/*/*.conf;` — bootstrap'ta tek seferlik eklenir.
 Repo: `deploy/scale/V2.1/nodeX/resources/nginx/conf.d/<proje>/` → `/etc/nginx/conf.d/<proje>/`
 `sync_nginx()` yalnızca kendi projesinin subdirectory'sine dokunur; rollback da izole.
+
+**nginx güvenlik taban çizgisi (ADR-17):**
+- **IP Spoofing önlemi:** `real_ip_header CF-Connecting-IP` + `include cloudflare-real-ip.conf` → `$remote_addr` gerçek istemci IP olur. `$http_cf_connecting_ip` doğrudan kullanımı **yasak** — CF başlığı kullanıcı tarafından sahte yazılabilir.
+- **Global geo değişkeni:** `geo $global_blocked_ip` — `$teqlif_blocked_ip` değil; namespace çakışmasını önler; her proje aynı değişkeni okur.
+- **Default-reject:** `00-shared/00-default-reject.conf` → bilinmeyen Host başlığına port 80: `444`, port 443: `ssl_reject_handshake on` — phishing/taklit sitesi olarak kullanımı engeller.
+- **Cloudflare mTLS:** CF Proxied her server bloğunda `include /etc/nginx/cloudflare-origin-pull.conf;` — WAF bypass önler; DNS-only domainlerde gereksiz (zaten gerçek IP gelir).
+- **Upstream keepalive:** `proxy_http_version 1.1; proxy_set_header Connection "";` — WS dışı proxy location'larda zorunlu; server seviyesinde `Connection $connection_upgrade` bırakmak keepalive'ı kırar.
+- **nginx add_header mirası:** `location` bloğunda herhangi bir `add_header` varsa parent server'daki tüm `add_header` silinir. `/static/` bloğu tüm güvenlik başlıklarını tekrarlar.
+- **Yok edilen başlık:** `X-XSS-Protection` — modern tarayıcılarda desteği kaldırıldı, XSS Auditor bazı bypass vektörlerine açıktı.
 
 ### 7.1 Config Katmanları
 

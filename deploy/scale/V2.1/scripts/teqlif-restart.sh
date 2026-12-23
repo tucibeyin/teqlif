@@ -278,8 +278,26 @@ sync_nginx() {
     [ -d "$src_dir" ] || continue
     local project
     project=$(basename "$src_dir")
+
+    # 00-shared* global config — bootstrap kurar, teqlif-restart dokunmaz.
+    # Birden fazla proje aynı node'da çalışırken her proje kendi 00-shared'ini
+    # güncellemeye çalışmasın; tek kaynak bootstrap scriptidir.
+    [[ "$project" == 00-* ]] && continue
+
     local dst_dir="/etc/nginx/conf.d/$project"
     mkdir -p "$dst_dir"
+
+    # Repo'da olmayan ama live'da olan .conf dosyalarını temizle (deleted-file cleanup)
+    for live_conf in "$dst_dir"/*.conf; do
+      [ -f "$live_conf" ] || continue
+      local live_fname
+      live_fname=$(basename "$live_conf")
+      if [ ! -f "$src_dir/$live_fname" ]; then
+        rm -f "$live_conf"
+        log "Nginx config silindi (repo'da yok): $project/$live_fname"
+        reloaded="yes"
+      fi
+    done
 
     for conf in "$src_dir"*.conf; do
       [ -f "$conf" ] || continue
@@ -306,11 +324,17 @@ sync_nginx() {
     elif nginx -t 2>/dev/null; then
       systemctl reload nginx
       log "nginx reload tamamlandı"
+      # Başarılı reload sonrası .bak dosyalarını temizle
+      local f
+      for f in ${all_updated[@]+"${all_updated[@]}"}; do
+        rm -f "${f}.bak"
+      done
     else
       warn "nginx -t başarısız — backup'tan geri yükleniyor..."
       local f
       for f in ${all_updated[@]+"${all_updated[@]}"}; do
         cp "${f}.bak" "$f"
+        rm -f "${f}.bak"
       done
       for f in ${all_added[@]+"${all_added[@]}"}; do
         rm -f "$f"

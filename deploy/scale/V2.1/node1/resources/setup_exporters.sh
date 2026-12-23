@@ -97,14 +97,16 @@ DROPIN
 echo "[OK] pgbouncer exporter env + drop-in yazıldı"
 
 # ── 6. nginx metrics proxy (FastAPI /metrics → 10.10.0.1:9182) ────────────
-NGINX_CONF_SRC="${SCRIPT_DIR}/nginx/teqlif-metrics-proxy.conf"
-NGINX_CONF_DST="/etc/nginx/conf.d/teqlif-metrics-proxy.conf"
+# ADR-16: conf.d/teqlif/ subdirectory'sine taşındı
+NGINX_CONF_SRC="${SCRIPT_DIR}/nginx/conf.d/teqlif/metrics-proxy.conf"
+NGINX_CONF_DST="/etc/nginx/conf.d/teqlif/metrics-proxy.conf"
 if [ ! -f "${NGINX_CONF_DST}" ]; then
+  mkdir -p "$(dirname "${NGINX_CONF_DST}")"
   cp "${NGINX_CONF_SRC}" "${NGINX_CONF_DST}"
   nginx -t && systemctl reload nginx
-  echo "[OK] nginx teqlif-metrics-proxy.conf kuruldu, nginx yeniden yüklendi"
+  echo "[OK] nginx metrics-proxy.conf kuruldu (conf.d/teqlif/), nginx yeniden yüklendi"
 else
-  echo "[SKIP] nginx teqlif-metrics-proxy.conf zaten mevcut"
+  echo "[SKIP] nginx metrics-proxy.conf zaten mevcut"
 fi
 
 # ── 7. systemd reload ve servisleri başlat ─────────────────────────────────
