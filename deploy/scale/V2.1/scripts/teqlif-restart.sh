@@ -260,37 +260,48 @@ EOF
   fi
 }
 
-# ── sync_nginx: nginx conf.d dosyaları değiştiyse /etc/nginx/conf.d/ güncelle ─
-# nginx -t başarısız olursa YALNIZCA bu çalıştırmada değiştirilen dosyalar geri alınır
-# (güncellenen .bak'tan döner, yeni eklenen silinir), restart iptal edilir.
-# Dokunulmayan dosyalara karışılmaz: hata başka bir dosyadan (ör. aynı node'daki
-# başka bir projenin conf'u) kaynaklanabilir.
+# ── sync_nginx: nginx conf.d/<proje>/ subdirectory'lerini /etc/nginx/conf.d/<proje>/ ile senkronize et ─
+# ADR-16: Her proje kendi conf.d/<proje>/ subdirectory'sini yönetir.
+# shared/ global config içindir (blocklist, güvenlik başlıkları); bootstrap kurar.
+# Bu fonksiyon yalnızca repo'daki conf.d/ altındaki subdirectory'lere dokunur —
+# diğer projelerin conf.d/<başka-proje>/ dizinlerine hiç karışmaz.
+# nginx -t başarısız olursa YALNIZCA bu çalıştırmada değiştirilen dosyalar geri alınır.
 sync_nginx() {
   local node_dir="$1"
-  local conf_dir="$node_dir/resources/nginx/conf.d"
-  [ -d "$conf_dir" ] || return 0
+  local conf_root="$node_dir/resources/nginx/conf.d"
+  [ -d "$conf_root" ] || return 0
+
   local reloaded=""
-  local updated=() added=()
-  for conf in "$conf_dir"/*.conf; do
-    [ -f "$conf" ] || continue
-    local fname dst
-    fname=$(basename "$conf")
-    dst="/etc/nginx/conf.d/$fname"
-    if ! diff -q "$conf" "$dst" > /dev/null 2>&1; then
-      if [ -f "$dst" ]; then
-        cp "$dst" "${dst}.bak"
-        updated+=("$dst")
-      else
-        added+=("$dst")
+  local all_updated=() all_added=()
+
+  for src_dir in "$conf_root"/*/; do
+    [ -d "$src_dir" ] || continue
+    local project
+    project=$(basename "$src_dir")
+    local dst_dir="/etc/nginx/conf.d/$project"
+    mkdir -p "$dst_dir"
+
+    for conf in "$src_dir"*.conf; do
+      [ -f "$conf" ] || continue
+      local fname dst
+      fname=$(basename "$conf")
+      dst="$dst_dir/$fname"
+      if ! diff -q "$conf" "$dst" > /dev/null 2>&1; then
+        if [ -f "$dst" ]; then
+          cp "$dst" "${dst}.bak"
+          all_updated+=("$dst")
+        else
+          all_added+=("$dst")
+        fi
+        cp "$conf" "$dst"
+        log "Nginx config güncellendi: $project/$fname"
+        reloaded="yes"
       fi
-      cp "$conf" "$dst"
-      log "Nginx config güncellendi: $fname"
-      reloaded="yes"
-    fi
+    done
   done
+
   if [ -n "$reloaded" ]; then
     if ! systemctl is-active nginx > /dev/null 2>&1; then
-      # nginx durdurulmuş (DR-hazırlık modu) — config kaydedildi, test runbook'a bırakıldı
       log "Nginx config güncellendi (nginx şu an durmuş — test ve reload atlandı)"
     elif nginx -t 2>/dev/null; then
       systemctl reload nginx
@@ -298,10 +309,10 @@ sync_nginx() {
     else
       warn "nginx -t başarısız — backup'tan geri yükleniyor..."
       local f
-      for f in ${updated[@]+"${updated[@]}"}; do
+      for f in ${all_updated[@]+"${all_updated[@]}"}; do
         cp "${f}.bak" "$f"
       done
-      for f in ${added[@]+"${added[@]}"}; do
+      for f in ${all_added[@]+"${all_added[@]}"}; do
         rm -f "$f"
       done
       nginx -t 2>/dev/null && systemctl reload nginx

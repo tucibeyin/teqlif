@@ -740,11 +740,23 @@ node1 ve node2 çok projeli bare metal. Her proje kendi sandbox'ında çalışı
 | MinIO | Ayrı instance / port | 9000, `/project/teqlif/data/minio/` | 9010+, `/project/other/data/minio/` |
 | PostgreSQL | Ayrı DB + kullanıcı | DB: `teqlif`, user: `teqlif` | DB: `other`, user: `other` |
 | ClickHouse | Ayrı DB + kullanıcı | `teqlif_analytics` | `other_analytics` |
+| **nginx** | **/etc/nginx/conf.d/<proje>/ subdirectory** | `/etc/nginx/conf.d/teqlif/` | `/etc/nginx/conf.d/other/` |
 | Prometheus | Paylaşımlı + `project` label | `external_labels: {project: teqlif}` | `{project: other}` |
 | Loki | Paylaşımlı + tenant ID | `tenant_id: teqlif` (promtail) | `tenant_id: other` |
 | Grafana | Organization per project | Org: teqlif | Org: other |
 | systemd | Paylaşımlı + isimlendirme | `teqlif-*` | `other-*` |
 | WireGuard | Paylaşımlı (altyapı) | — | — |
+
+**nginx izolasyon detayı (ADR-16):**
+```
+/etc/nginx/conf.d/
+  shared/            ← 00-blocklist.conf, global güvenlik başlıkları — bootstrap kurar, hiçbir proje dokunmaz
+  teqlif/            ← teqlif-restart sync_nginx() tarafından yönetilir
+  other-project/     ← diğer projenin kendi restart scripti tarafından yönetilir
+```
+nginx.conf: `include /etc/nginx/conf.d/*/*.conf;` — bootstrap'ta tek seferlik eklenir.
+Repo: `deploy/scale/V2.1/nodeX/resources/nginx/conf.d/<proje>/` → `/etc/nginx/conf.d/<proje>/`
+`sync_nginx()` yalnızca kendi projesinin subdirectory'sine dokunur; rollback da izole.
 
 ### 7.1 Config Katmanları
 

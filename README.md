@@ -1011,6 +1011,7 @@ Detailed ADR document: `deploy/scale/V2.1/documents/teqlif_architectural_decisio
 | ADR-13 | **Multi-project isolation model** | Single-tenant node | Bare metal multi-project use; zero collision |
 | ADR-14 | **`sudo teqlif-restart` (single command)** | Direct restart with service name | Standard across all nodes; ordering guarantee; worker reconnection |
 | ADR-15 | **Declarative `watched_services` (teqlif-agent SSOT)** | Filesystem scan of `/etc/systemd/system/` | Prevents false positives from masked/DR-standby services and blind spots from missing units; `configs/<node>.yaml` is single source of truth |
+| ADR-16 | **nginx per-project subdirectory isolation** | Flat `conf.d/*.conf` | Extends ADR-13: each project owns `/etc/nginx/conf.d/<project>/`; `shared/` for global configs; `sync_nginx()` touches only its own subdirectory; rollback isolated per project |
 | ADR §63 | **ARQ workers use `After=` (not `BindsTo`)** | `BindsTo=teqlif.service` | Active jobs are not killed when FastAPI restarts |
 | ADR §64 | **node-exporter textfile + SMART, Alertmanager inhibit_rules** | — | NVMe/HDD SMART metrics in Prometheus; NodeDown correctly suppresses only warning-level alerts |
 | ADR §65 | **nginx 429, LiveKit webhook over WG, `/refresh` excluded from rate limit** | 503 default, Cloudflare webhook | No Http5xx false positives; no CGNAT session drops |
