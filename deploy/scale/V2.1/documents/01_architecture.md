@@ -842,7 +842,7 @@ Script otomatik:
 | Node | İzin verilen portlar |
 |------|---------------------|
 | node1 | 22/tcp, 51820/udp, 80/tcp, 443/tcp, WG-only: 5432/6432/6379/9000/8000/9100 |
-| node2 | 22/tcp, 51820/udp, 25/tcp, 443/tcp+udp, 465/tcp, 587/tcp, 993/tcp, WG-only: 9100 |
+| node2 | 22/tcp, 51820/udp, 25/tcp, 80/tcp (nginx webmail), 443/tcp (Stalwart ACME), 465/tcp, 993/tcp, WG-only: 9100, 9200/tcp (rehydrate) |
 | node3/4 | 22/tcp, 51820/udp, 443/tcp+udp, WG-only: 7880/7881/9100, 50000-60000/udp |
 | node5 | 22/tcp, 80/tcp, 443/tcp (nginx), 443/udp (WireGuard), WG-only: 8001/9100 |
 | node6 | 22/tcp, 51820/udp, WG-only: 8001/9100 |
@@ -1021,7 +1021,7 @@ sudo teqlif-restart
 | Yazılım | Stalwart Mail Server (Rust, tek binary) |
 | Node | node2 (135.125.223.43) |
 | FQDN | mail.teqlif.com |
-| Protokoller | SMTP (25), Submission (587/465), IMAP (993) |
+| Protokoller | SMTP (25), Submission (465 TLS implicit) [587/STARTTLS kapalı], IMAP (993) |
 | Yönetim | `stalwart-cli` — CLI, web UI isteğe bağlı |
 | Admin HTTP | `10.10.0.2:8080` (WireGuard only) |
 | TLS | Let's Encrypt ACME (**tls-alpn-01, port 443**) |
