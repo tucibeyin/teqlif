@@ -34,13 +34,15 @@ chmod -R 755 "${WEBMAIL_ROOT}"
 chmod -R 700 "${WEBMAIL_ROOT}/data"
 echo "[OK] Snappymail ${WEBMAIL_VERSION} kuruldu"
 
-# ── 3. nginx config ───────────────────────────────────────────────────────────
-install -m 644 "${REPO_DIR}/deploy/scale/V2.1/node2/resources/webmail/nginx-webmail.conf" \
-    /etc/nginx/sites-available/webmail
-ln -sf /etc/nginx/sites-available/webmail /etc/nginx/sites-enabled/webmail
+# ── 3. nginx config (ADR-16: conf.d/teqlif/ subdirectory) ────────────────────
+# bootstrap_node2.sh ile tam kurulumda bu adım otomatik yapılır.
+# Bağımsız yeniden kurulum için:
+mkdir -p /etc/nginx/conf.d/teqlif
+install -m 644 "${REPO_DIR}/deploy/scale/V2.1/node2/resources/nginx/conf.d/teqlif/webmail.conf" \
+    /etc/nginx/conf.d/teqlif/webmail.conf
 nginx -t
 systemctl reload nginx
-echo "[OK] nginx webmail config aktif"
+echo "[OK] nginx webmail config aktif (conf.d/teqlif/webmail.conf)"
 
 # ── 4. UFW: port 80 ───────────────────────────────────────────────────────────
 ufw allow 80/tcp comment "nginx-webmail" >/dev/null
