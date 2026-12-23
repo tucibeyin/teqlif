@@ -62,17 +62,17 @@ _DEFAULT_POLICIES = [
     },
     {
         "name":        "calls_90d",
-        "description": "90 günden eski arama kayıtları",
+        "description": "90 günden eski tamamlanmış arama kayıtları",
         "config": {
-            "table": "calls", "expires_col": "created_at", "max_age_days": 90,
+            "table": "calls", "expires_col": "ended_at",
+            "max_age_days": 90, "condition": "ended_at IS NOT NULL",
         },
     },
     {
         "name":        "search_alerts_90d",
-        "description": "90 gündür eşleşmemiş arama alarmları",
+        "description": "90 günden eski arama alarmları",
         "config": {
-            "table": "search_alerts", "expires_col": "last_match_at",
-            "max_age_days": 90, "condition": "last_match_at IS NOT NULL",
+            "table": "search_alerts", "expires_col": "created_at", "max_age_days": 90,
         },
     },
     {
@@ -87,7 +87,7 @@ _DEFAULT_POLICIES = [
         "name":        "exchange_rates_365d",
         "description": "1 yıldan eski döviz kuru kayıtları",
         "config": {
-            "table": "exchange_rates", "expires_col": "fetched_at", "max_age_days": 365,
+            "table": "exchange_rates", "expires_col": "date", "max_age_days": 365,
         },
     },
     {
