@@ -66,6 +66,11 @@ scrape_configs:
 
   # ── 2gAI Hub-and-Spoke düğümleri (EU Project Hosting, EU Lab & US Lab) ──────────
 
+  - job_name: 'node102'
+    static_configs:
+      - targets: ['10.10.0.102:9100']
+        labels: { node: node102, role: storage-media }
+
   - job_name: 'node103'
     static_configs:
       - targets: ['10.10.0.103:9100']
@@ -90,6 +95,21 @@ scrape_configs:
     static_configs:
       - targets: ['10.10.0.23:9100']
         labels: { node: nodeUSA, role: lab }
+
+  - job_name: 'nodeD'
+    static_configs:
+      - targets: ['10.10.0.104:9100']
+        labels: { node: nodeD, role: compute }
+
+  - job_name: 'nodeT'
+    static_configs:
+      - targets: ['10.10.0.105:9100']
+        labels: { node: nodeT, role: compute }
+
+  - job_name: 'nodeM'
+    static_configs:
+      - targets: ['10.10.0.110:9100']
+        labels: { node: nodeM, role: miner }
 
   # ── SRE-116: Uygulama katmanı metrikleri ──────────────────────────────
 

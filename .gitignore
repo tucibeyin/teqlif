@@ -67,3 +67,7 @@ mobile/*.g.dart
 
 # Claude Code
 .claude/
+
+# Backend AI/ML cache (yerel model dosyaları — git'e girmez)
+backend/.model_cache/
+backend/faiss/

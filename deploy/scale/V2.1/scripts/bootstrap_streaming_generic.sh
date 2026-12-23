@@ -156,7 +156,7 @@ install_nginx() {
     systemctl start nginx
     # nginx config: manuel adım — bootstrap sonrası:
     #   certbot certonly --nginx -d <live-domain>.teqlif.com
-    #   cp nginx.conf + conf.d/livekit.conf → /etc/nginx/
+    #   cp nginx.conf + conf.d/00-shared/ + conf.d/teqlif/livekit.conf → /etc/nginx/ (ADR-16)
     #   systemctl reload nginx
     log_ok "nginx kuruldu (config manuel adım — bootstrap tamamlandı bölümüne bak)"
 }
