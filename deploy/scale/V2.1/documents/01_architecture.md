@@ -508,7 +508,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 ```
 WireGuard mesh (10.10.0.0/24)
   │
-  ├── Prometheus :9090  ← scrape node-exporter :9100 (node1–6, nodeData, nodeMonitor, node101, 2gAI hub-and-spoke: nodeDE/nodeAMS/nodeEU/nodeUSA/node103) + uygulama metrikleri: postgres/redis/pgbouncer/fastapi/minio/livekit/clickhouse (27 job)
+  ├── Prometheus :9090  ← scrape node-exporter :9100 (node1–6, nodeData, nodeMonitor, node101, 2gAI hub-and-spoke: nodeDE/nodeAMS/nodeEU/nodeUSA/node102/node103/nodeD/nodeT/nodeM) + uygulama metrikleri: postgres/redis/pgbouncer/fastapi/minio/livekit/clickhouse (31 job)
   │     └── Alertmanager 127.0.0.1:9093 (Telegram alerts)
   │
   ├── Loki :3100         ← Promtail push (tüm node'lardan)
@@ -536,7 +536,7 @@ WireGuard mesh (10.10.0.0/24)
   │   ├── grafana.ini                 ← Grafana config (WG bind, provisioning path)
   │   └── uptime-kuma.env             ← MariaDB credentials (600 perm)
   └── teqlif/config/
-      ├── prometheus.yml              ← Scrape targets (27 job: node1–6+nodeData+nodeMonitor+node101+2gAI+uygulama metrikleri)
+      ├── prometheus.yml              ← Scrape targets (31 job: node1–6+nodeData+nodeMonitor+node101+2gAI hub-and-spoke+uygulama metrikleri)
       ├── loki.yml                    ← Loki config (retention 30d)
       ├── alertmanager.yml            ← Telegram credentials
       └── alert_rules.yml             ← Prometheus alerting rules
@@ -1024,7 +1024,8 @@ sudo teqlif-restart
 | Protokoller | SMTP (25), Submission (587/465), IMAP (993) |
 | Yönetim | `stalwart-cli` — CLI, web UI isteğe bağlı |
 | Admin HTTP | `10.10.0.2:8080` (WireGuard only) |
-| TLS | Let's Encrypt ACME (tls-alpn-01, port 443) |
+| TLS | Let's Encrypt ACME (**tls-alpn-01, port 443**) |
+| Webmail | SnappyMail (PHP, `webmail.teqlif.com`, CF Flexible → nginx port 80) |
 | Depolama | RocksDB (index/meta) + filesystem (blobs) |
 | Backup | `teqlif-mail-backup.timer` — 02:30 UTC, 7 gün |
 
@@ -1036,20 +1037,34 @@ sudo teqlif-restart
      ▼
 node2: stalwart-mail
   ├── SMTP  :25   → gelen mail
-  ├── Sub   :587  → istemci gönderme (STARTTLS)
-  ├── Sub   :465  → istemci gönderme (TLS)
-  ├── IMAP  :993  → istemci okuma (TLS)
+  ├── Sub   :465  → istemci gönderme (TLS implicit)  [587/STARTTLS kapalı]
+  ├── IMAP  :993  → istemci okuma (TLS implicit)
+  ├── HTTPS :443  → ACME TLS-ALPN-01 challenge + web admin fallback
   └── Admin :8080 → sadece 10.10.0.2 (WireGuard)
 
+⚠️  Port 443 Çakışması (Bilinen Açık):
+  Stalwart 0.0.0.0:443'ü ACME TLS-ALPN-01 için tutar.
+  nginx normal modda 443'ü bağlayamaz; dr.conf/00-default-reject port 443 dinleyemez.
+  DR Workaround: runbook.sh stalwart-mail'i durdurur → nginx 443'ü alır.
+  Kalıcı Çözüm (TODO): DNS-01 ACME geçişi:
+    1. secrets.env'e CF_DNS_API_TOKEN ekle
+    2. config.toml: challenge = "dns-01" + provider.cloudflare.secret
+    3. bind = ["127.0.0.1:8443"] (443'ten çık)
+    4. nginx mail.conf: proxy mail.teqlif.com HTTPS → 127.0.0.1:8443
+
+Webmail: SnappyMail (PHP-FPM, /var/www/webmail)
+  nginx conf.d/teqlif/webmail.conf → listen 80 (Cloudflare Flexible)
+  setup: deploy/scale/V2.1/node2/resources/webmail/setup.sh
+
 Depolama:
-  /project/teqlif/data/mail/db/     ← RocksDB (index + meta)
-  /project/teqlif/data/mail/blobs/  ← Mail gövdeleri
+  /project/mail/data/db/     ← RocksDB (index + meta)
+  /project/mail/data/blobs/  ← Mail gövdeleri
 
 Config:
-  /project/teqlif/config/stalwart/config.toml
-  /project/teqlif/config/stalwart/dkim/       ← DKIM özel anahtarları
-  /project/teqlif/config/stalwart/acme/       ← Let's Encrypt cache
-  /project/teqlif/config/.env.mail            ← Secrets (repoya girmez)
+  /project/mail/config/config.toml
+  /project/mail/config/dkim/       ← DKIM özel anahtarları
+  /project/mail/config/acme/       ← Let's Encrypt cache
+  /project/mail/config/.env.mail   ← Secrets (repoya girmez)
 ```
 
 ### 10.3 Güvenlik Katmanları
