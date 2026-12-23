@@ -609,7 +609,7 @@ WireGuard mesh (10.10.0.0/24)
 | aioredis | Redis async client |
 | ARQ | Async task queue |
 | Pydantic v2 | Data validation |
-| python-jose | JWT |
+| authlib>=1.3.0 | JWT (joserfc migration planned — authlib.jose deprecated) |
 | passlib + bcrypt | Şifre hash |
 | httpx | Async HTTP client |
 | boto3 / aiobotocore | MinIO S3 client |
@@ -618,7 +618,21 @@ WireGuard mesh (10.10.0.0/24)
 | sentry-sdk | Hata izleme |
 | alembic | DB migration |
 
-### 5.2 3. Taraf Servis Bağımlılıkları
+### 5.2 CI/CD Pipeline (GitHub Actions)
+
+| Workflow | Tetikleyici | İçerik |
+|----------|-------------|--------|
+| `backend-ci` | push/PR → `main` (backend/ değişince) | ruff lint + ruff format check + pytest |
+| `flutter-ci` | push/PR → `main` (mobile/ değişince) | flutter analyze + flutter test |
+| `migration-check` | push/PR → `main` | `alembic heads` — tek migration head doğrulama |
+| `security-scan` | push → `main` + haftalık (Pazartesi 03:00 UTC) | pip-audit (CVE) + trivy fs scan + gitleaks secret scan |
+
+**security-scan notları:**
+- pip-audit: `--ignore-vuln PYSEC-2026-4298 PYSEC-2026-1325` (python-jose/ecdsa upstream fix yok; kütüphane artık kaldırıldı — bu ignore'lar kaldırılabilir)
+- trivy: `severity: CRITICAL,HIGH`, `ignore-unfixed: true`, `scan-ref: backend/`
+- gitleaks: `gitleaks/gitleaks-action@v2`
+
+### 5.3 3. Taraf Servis Bağımlılıkları
 
 | Servis | Bağımlı node'lar | Kritiklik |
 |--------|-----------------|-----------|

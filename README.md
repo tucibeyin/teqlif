@@ -988,6 +988,19 @@ recording → encoding → encoded → transferring → available → expired �
 - **Flutter:** `my_recordings_screen` → `recording_detail_screen` → 24h countdown timer
 - **Tiered DM Archive:** Messages older than 1 year → MinIO `teqlif-dm` bucket → `dm-archive/{thread_id}/{year}.json.gz`; `has_archive` flag triggers "Load old messages" button in Flutter UI
 
+### 8.11 CI/CD Pipeline (GitHub Actions)
+
+| Workflow | Tetikleyici | Adımlar |
+|----------|-------------|---------|
+| `backend-ci` | push/PR → `main` (`backend/**` değişince) | ruff lint + ruff format check + pytest |
+| `flutter-ci` | push/PR → `main` (`mobile/**` değişince) | flutter analyze + flutter test |
+| `migration-check` | push/PR → `main` | `alembic heads` — tek migration head doğrulama |
+| `security-scan` | push → `main` + haftalık (Pazartesi 03:00 UTC) | pip-audit (CVE) + trivy fs scan + gitleaks secret scan |
+
+**Güvenlik taraması:**
+- pip-audit: `--ignore-vuln PYSEC-2026-4298 PYSEC-2026-1325` (python-jose kaldırıldı; bu ignore'lar artık gereksiz)
+- trivy: `severity: CRITICAL,HIGH`, `ignore-unfixed: true`, `scan-ref: backend/`
+
 ---
 
 ## 9. Architecture Decisions (ADR)
