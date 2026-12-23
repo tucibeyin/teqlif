@@ -98,8 +98,9 @@ ufw_node5() {
     ufw allow 55000:60000/udp
     # AI Proxy sadece WG mesh'ten
     ufw allow in on wg0 from 10.10.0.0/24 to any port 8001 proto tcp
-    # Prometheus scrape: FastAPI staging /metrics sadece WG mesh'ten (nodeMonitor → SRE-116)
-    ufw allow in on wg0 from 10.10.0.0/24 to any port 8000 proto tcp
+    # Prometheus scrape: FastAPI staging /metrics — nginx metrics-proxy-staging.conf (10.10.0.5:9182)
+    # uvicorn artık 127.0.0.1:8000, WG'ye doğrudan açık değil (PROD parity)
+    ufw allow in on wg0 to 10.10.0.5 port 9182 proto tcp
     ufw_enable
 }
 

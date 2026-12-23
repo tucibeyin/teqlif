@@ -387,10 +387,11 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - THP = `never`
 
 **Staging nginx blokları:**
-- `staging.teqlif.com` → FastAPI staging :8000 (Cloudflare Proxy)
-- `api-staging.teqlif.com` → FastAPI staging :8000 (Cloudflare Proxy)
+- `staging.teqlif.com` → FastAPI staging 127.0.0.1:8000 (Cloudflare Proxy)
+- `api-staging.teqlif.com` → FastAPI staging 127.0.0.1:8000 (Cloudflare Proxy)
 - `staging.uploads.teqlif.com` → MinIO staging :9100 (DNS Only, Let's Encrypt)
 - `live-staging.teqlif.com` → LiveKit staging :7890 (DNS Only, Let's Encrypt)
+- `10.10.0.5:9182` → metrics-proxy-staging.conf: nginx proxy `/metrics` (WG-only, Prometheus scrape)
 
 **WireGuard:** ListenPort = **443** (Zap-Hosting DDoS filtresi UDP 51820'i engelliyor; UDP 443/QUIC geçiyor)
 
@@ -404,7 +405,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 3478/udp         TURN UDP staging (LiveKit built-in)
 55000:60000/udp  TURN relay staging
 8001/tcp         AI Proxy  (WG only: 10.10.0.0/24)
-8000/tcp         FastAPI staging metrics (WG only: 10.10.0.0/24)
+9182/tcp         FastAPI staging metrics nginx proxy (WG only: 10.10.0.0/24)
 ```
 
 ---
@@ -844,7 +845,7 @@ Script otomatik:
 | node1 | 22/tcp, 51820/udp, 80/tcp, 443/tcp, WG-only: 5432/6432/6379/9000/8000/9100 |
 | node2 | 22/tcp, 51820/udp, 25/tcp, 80/tcp (nginx webmail), 443/tcp (Stalwart ACME), 465/tcp, 993/tcp, WG-only: 9100, 9200/tcp (rehydrate) |
 | node3/4 | 22/tcp, 51820/udp, 443/tcp+udp, WG-only: 7880/7881/9100, 50000-60000/udp |
-| node5 | 22/tcp, 80/tcp, 443/tcp (nginx), 443/udp (WireGuard), WG-only: 8001/9100 |
+| node5 | 22/tcp, 80/tcp, 443/tcp (nginx), 443/udp (WireGuard), WG-only: 8001/9100/9182 (metrics) |
 | node6 | 22/tcp, 51820/udp, WG-only: 8001/9100 |
 | nodeMonitor | 22/tcp, 51820/udp — monitoring portları sadece WG-only (3000/3001/3100/9090) |
 | nodeData | 22/tcp, 51820/udp, 80/tcp, 443/tcp (nginx → tracking.teqlif.com), WG-only: 8123/9000/9100/9363 |
