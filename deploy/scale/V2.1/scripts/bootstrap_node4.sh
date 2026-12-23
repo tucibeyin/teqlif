@@ -132,8 +132,14 @@ setup_nginx() {
     local node_dir="$1"
     log_step "nginx config (live1.teqlif.com)"
     cp "${node_dir}/resources/nginx/nginx.conf" /etc/nginx/nginx.conf
-    mkdir -p /etc/nginx/conf.d
-    cp "${node_dir}/resources/nginx/conf.d/livekit.conf" /etc/nginx/conf.d/livekit.conf
+    # ADR-16: conf.d/<proje>/ subdirectory yapısı; 00-shared/ global kurallar
+    local conf_root="${node_dir}/resources/nginx/conf.d"
+    for src_dir in "${conf_root}"/*/; do
+        [ -d "${src_dir}" ] || continue
+        local project; project=$(basename "${src_dir}")
+        mkdir -p "/etc/nginx/conf.d/${project}"
+        cp "${src_dir}"*.conf "/etc/nginx/conf.d/${project}/" 2>/dev/null || true
+    done
     mkdir -p /var/www/html
     systemctl enable nginx
     log_ok "nginx config yazıldı (LE cert sonrası: systemctl start nginx)"

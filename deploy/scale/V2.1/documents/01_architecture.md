@@ -258,11 +258,12 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - `net.core.somaxconn=65535`
 - CPU governor = `performance` (`cpu-performance-governor.service` — önceki deployment'ta `powersave` olarak bulundu, düzeltildi)
 
-**nginx Güvenlik (ADR §63/§64):**
-- **Cloudflare Authenticated Origin Pulls** — `ssl_verify_client on` + `/etc/ssl/teqlif/cloudflare-origin-pull-ca.crt`: Cloudflare CA ile imzalanmamış isteklere 400 döner. `teqlif.com` + `api.teqlif.com` server bloklarına `include /etc/nginx/cloudflare-origin-pull.conf;` eklendi. `uploads.teqlif.com` (MinIO presigned URL) istisna.
+**nginx Güvenlik (ADR-17 + ADR §65):**
+- **Cloudflare Authenticated Origin Pulls (mTLS)** — `include /etc/nginx/cloudflare-origin-pull.conf;`: CF Proxied tüm server bloklarında zorunlu (node1: `teqlif.com`, `api.teqlif.com`; node5: `staging.teqlif.com`, `api-staging.teqlif.com`, `tracking-staging.teqlif.com`). CA: `/etc/ssl/teqlif/cloudflare-origin-pull-ca.crt`. DNS-only domain'ler (`uploads.teqlif.com`, `live1/2.teqlif.com`, `tracking.teqlif.com`) istisna — CF proxy geçmez. (ADR-17)
+- **IP Restore** — `include /etc/nginx/cloudflare-real-ip.conf;` (IPv4+IPv6 Cloudflare aralıkları) + `real_ip_header CF-Connecting-IP;` → `$remote_addr` gerçek istemci IP olur. `$http_cf_connecting_ip` doğrudan kullanımı **yasak** (ADR-17).
 - **Auth rate limit** — `limit_req zone=auth_limit burst=3 nodelay` (`5r/m`): `/api/auth/(register|verify|login|resend-code|forgot-password|reset-password|change-password|email-change|phone-verify)` uç noktaları brute-force koruması altında. `/refresh` **dahil değil** — JWT yenileme CGNAT'ta tüm aktif oturumların aynı anda çağırdığı endpoint, 5r/m'de meşru kullanıcı oturumları düşer (ADR §65). Genel API (`/api/`) için `api_limit` (50r/s) ayrı.
 - **429 rate limit yanıt kodu** — `limit_req_status 429;` + `limit_conn_status 429;` http{} bloğunda tanımlı. Varsayılan 503 `Http5xxRateHigh` Prometheus alert'ini yanlış patlatıyordu (ADR §65).
-- **proxy_set_header mirası** — nginx kuralı: `location` bloğunda `proxy_set_header` varsa parent `server` bloğundaki tüm `proxy_set_header` silinir. `api.teqlif.com` bloğunda her `location` kendi `Host/X-Real-IP/X-Forwarded-For/X-Forwarded-Proto` satırlarını tekrarlar (ADR §64).
+- **proxy_set_header mirası** — nginx kuralı: `location` bloğunda herhangi bir `proxy_set_header` varsa parent `server` bloğundaki tüm `proxy_set_header` silinir. Her `location` kendi `Host/X-Real-IP/X-Forwarded-For/X-Forwarded-Proto` satırlarını tekrarlar. Aynı kural `add_header` için de geçerli: `/static/` bloğu tüm güvenlik başlıklarını tekrarlar (ADR-17).
 
 **ARQ Worker'lar (ADR §63):**
 - 3 ARQ worker (`teqlif-worker`, `teqlif-worker-critical`, `teqlif-worker-video`) `BindsTo=teqlif.service` içermez; yalnızca `After=teqlif.service`. FastAPI yeniden başlatıldığında aktif job'lar kesilmez.
@@ -851,8 +852,8 @@ Script otomatik:
 ### 8.2 Güvenlik Katmanları
 
 1. **Cloudflare WAF** — DDoS, bot koruması, IP reputation (API trafiği)
-   - **Authenticated Origin Pulls (ADR §63)** — `ssl_verify_client on`: node1 nginx, Cloudflare CA ile imzalanmamış TLS client sertifikasına 400 döner. Direkt IP erişimi Cloudflare WAF'ı bypass edemez. `teqlif.com` + `api.teqlif.com`; `uploads.teqlif.com` (MinIO presigned URL) istisna.
-2. **nginx rate limiting** — `api_limit` (50r/s) genel API; `auth_limit` (5r/m, burst=3) login/register/forgot-password/OTP uç noktaları (ADR §64/§65 — `/refresh` dahil değil: CGNAT oturum düşürme riski); 429 yanıt kodu (ADR §65)
+   - **Authenticated Origin Pulls (ADR-17)** — `include /etc/nginx/cloudflare-origin-pull.conf;`: node1 (prod) + node5 (staging) CF Proxied tüm server bloklarında. Cloudflare CA ile imzalanmamış TLS client sertifikasına 400 döner. Direkt IP erişimi Cloudflare WAF'ı bypass edemez. DNS-only domain'ler (`uploads.teqlif.com`, LiveKit) istisna.
+2. **nginx rate limiting** — `api_limit` (50r/s) genel API; `auth_limit` (5r/m, burst=3) login/register/forgot-password/OTP uç noktaları (ADR §65 — `/refresh` dahil değil: CGNAT oturum düşürme riski); 429 yanıt kodu (ADR §65)
 3. **UFW** — port bazlı erişim kontrolü
 4. **WireGuard** — iç servis trafiği şifreli
 5. **SSH** — sadece key-based, root girişi kapalı, şifre sadece yerel ağdan

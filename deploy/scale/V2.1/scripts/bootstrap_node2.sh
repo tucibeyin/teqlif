@@ -197,6 +197,8 @@ setup_dr_app() {
 
     # nginx conf güncelle — ADR-16: conf.d/<project>/ subdirectory yapısı
     cp "${node_dir}/resources/nginx/nginx.conf" /etc/nginx/nginx.conf
+    # ADR-17: Cloudflare IP restore (DR'da CF proxy aktifse $remote_addr doğru IP olsun)
+    cp "${node_dir}/resources/nginx/cloudflare-real-ip.conf" /etc/nginx/cloudflare-real-ip.conf
     local conf_root="${node_dir}/resources/nginx/conf.d"
     for src_dir in "${conf_root}"/*/; do
         [ -d "${src_dir}" ] || continue

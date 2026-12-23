@@ -225,3 +225,5 @@ Tüm önemli mimari kararlar README.md §9'da ADR olarak kayıt altındadır. Ye
 | §65 | nginx: `limit_req_status 429`, LiveKit webhook WG üzerinden, PRO expiry 15dk |
 | §66-69 | Güvenlik: CH parametrik sorgu, MinIO IDOR, Redis cache flood, XSS/OTP |
 | §70 | ClickHouse backup nodeData'ya taşındı (node2'den kaldırıldı) |
+| ADR-16 | nginx per-project subdirectory izolasyonu: `conf.d/<proje>/`; `00-shared/` global; `sync_nginx()` sadece kendi subdir'ine dokunur |
+| ADR-17 | nginx güvenlik taban çizgisi: `$remote_addr` (IP spoofing önlemi), `$global_blocked_ip`, `00-default-reject.conf`, CF mTLS, `Connection ""` keepalive, `/static/` başlık tekrarı |

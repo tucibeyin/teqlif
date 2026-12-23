@@ -223,7 +223,10 @@ setup_nginx() {
     local node_dir="${1}"
     log_step "nginx config"
     cp "${node_dir}/resources/nginx/nginx.conf" /etc/nginx/nginx.conf
-    # ADR-16: her proje conf.d/<project>/ altında; shared/ genel kurallar
+    # ADR-17: Cloudflare IP restore + mTLS dosyaları /etc/nginx/ kök dizinine
+    cp "${node_dir}/resources/nginx/cloudflare-real-ip.conf"     /etc/nginx/cloudflare-real-ip.conf
+    cp "${node_dir}/resources/nginx/cloudflare-origin-pull.conf" /etc/nginx/cloudflare-origin-pull.conf
+    # ADR-16: conf.d/<proje>/ subdirectory yapısı; 00-shared/ global kurallar
     local conf_root="${node_dir}/resources/nginx/conf.d"
     for src_dir in "${conf_root}"/*/; do
         [ -d "${src_dir}" ] || continue
