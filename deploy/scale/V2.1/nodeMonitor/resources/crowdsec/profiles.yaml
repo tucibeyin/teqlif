@@ -1,0 +1,34 @@
+# CrowdSec LAPI Karar Profilleri
+# LAPI: nodeMonitor (10.10.0.99:8080)
+# Dağıtım: /etc/crowdsec/profiles.yaml
+
+# ── SSH Brute Force: kalıcı ban ──────────────────────────────────────────────
+# crowdsecurity/ssh-bf      → 20 dk içinde 10 başarısız giriş
+# crowdsecurity/ssh-slow-bf → 2 saat içinde 20 başarısız giriş
+# Senaryo eşiği aşıldığında zaten gerçek saldırı kanıtı var; kalıcı ban uygundur.
+name: ssh_bf_permanent
+filters:
+  - Alert.Remediation == true && Alert.GetScope() == "Ip" && (Alert.GetScenario() contains "ssh-bf" || Alert.GetScenario() contains "ssh-slow-bf")
+decisions:
+  - type: ban
+    duration: 876000h
+on_success: break
+---
+# ── Varsayılan IP kararı: eskalasyon formülü ─────────────────────────────────
+# İlk ihlal: 4s, ikinci: 8s, … (aktif karar sayısına göre)
+name: default_ip_remediation
+filters:
+  - Alert.Remediation == true && Alert.GetScope() == "Ip"
+decisions:
+  - type: ban
+duration_expr: Sprintf('%dh', (GetDecisionsCount(Alert.GetValue()) + 1) * 4)
+on_success: break
+---
+# ── Varsayılan Range kararı ───────────────────────────────────────────────────
+name: default_range_remediation
+filters:
+  - Alert.Remediation == true && Alert.GetScope() == "Range"
+decisions:
+  - type: ban
+duration_expr: Sprintf('%dh', (GetDecisionsCount(Alert.GetValue()) + 1) * 4)
+on_success: break

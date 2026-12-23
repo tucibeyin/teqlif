@@ -108,6 +108,15 @@ agent_sync() {
     log "CrowdSec sshd parser güncellendi (sshd-session desteği eklendi)"
   fi
 
+  # CrowdSec profiles.yaml: LAPI profil politikaları (nodeMonitor'de geçerli)
+  local profiles_src="$REPO/deploy/scale/V2.1/${NODE}/resources/crowdsec/profiles.yaml"
+  local profiles_dst="/etc/crowdsec/profiles.yaml"
+  if [ -f "$profiles_src" ] && [ -f "$profiles_dst" ] && ! diff -q "$profiles_src" "$profiles_dst" >/dev/null 2>&1; then
+    cp "$profiles_src" "$profiles_dst"
+    systemctl reload crowdsec 2>/dev/null || systemctl restart crowdsec 2>/dev/null || true
+    log "CrowdSec profiles.yaml güncellendi (${NODE})"
+  fi
+
   # schedule.yaml her zaman sync et — code değişikliğinden bağımsız
   local sched_src="$REPO/deploy/scale/V2.1/schedule.yaml"
   if ! diff -q "$sched_src" "$agent_dst/schedule.yaml" >/dev/null 2>&1; then
