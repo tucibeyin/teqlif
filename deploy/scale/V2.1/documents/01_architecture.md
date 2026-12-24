@@ -497,7 +497,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 | Public IP | 94.16.105.135 | Netcup Karlsruhe DE |
 | WireGuard IP | 10.10.0.99 | - |
 | Metrics | Prometheus | 2.x |
-| Dashboard | Grafana | 11.x (on-demand — disabled, ihtiyaç olduğunda başlatılır) |
+| Dashboard | Grafana | 11.x (bilinçli disabled — şu an ihtiyaç yok; silinmedi, zamanı gelince `sudo systemctl enable --now grafana-server` ile aktif edilir) |
 | Log agg. | Loki | 3.x |
 | Alerting | Alertmanager | 0.x |
 | Uptime | Uptime Kuma | latest |
@@ -514,7 +514,7 @@ WireGuard mesh (10.10.0.0/24)
   │
   ├── Loki :3100         ← Promtail push (tüm node'lardan)
   │
-  ├── Grafana :3000      ← Prometheus + Loki datasource  [on-demand: disabled, sudo systemctl start grafana-server]
+  ├── Grafana :3000      ← Prometheus + Loki datasource  [bilinçli disabled — şu an ihtiyaç yok, silinmedi; aktif etmek için: sudo systemctl enable --now grafana-server]
   │     └── Provisioning: /var/www/teqlif.com/deploy/scale/V2.1/nodeMonitor/config/shared/grafana-provisioning/
   │
   └── Uptime Kuma :3001  ← HTTP/TCP probe (13 monitor)
