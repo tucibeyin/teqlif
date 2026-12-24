@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -34,6 +35,8 @@ BOUNCER_CFG   = '/etc/crowdsec/bouncers/crowdsec-cloudflare-bouncer.yaml'
 CF_API        = 'https://api.cloudflare.com/client/v4'
 IP_LIST_NAME  = 'crowdsec_block'
 CSCLI         = '/usr/bin/cscli'
+CACHE_PATH    = '/var/cache/crowdsec-cf-sync/state.json'
+CACHE_TTL     = 1800  # 30 dakikada bir tam CF okuma
 
 
 
@@ -96,6 +99,27 @@ def _list_items(account_id, list_id, token):
         if not cursor:
             break
     return items
+
+
+def _load_cache():
+    """Cache varsa ve CACHE_TTL içindeyse {ip: id} döndürür, yoksa None."""
+    try:
+        with open(CACHE_PATH) as f:
+            data = json.load(f)
+        if time.time() - data.get('ts', 0) < CACHE_TTL:
+            return data.get('items', {})
+    except Exception:
+        pass
+    return None
+
+
+def _save_cache(items):
+    try:
+        os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
+        with open(CACHE_PATH, 'w') as f:
+            json.dump({'ts': time.time(), 'items': items}, f)
+    except Exception as exc:
+        print(f'Cache yazılamadı (devam): {exc}', file=sys.stderr)
 
 
 def _is_valid_ip_or_cidr(value):
@@ -162,22 +186,39 @@ def main():
     list_id = _list_id(account_id, token)
 
     want = _ban_ips()
-    have = _list_items(account_id, list_id, token)
+
+    # Cache'den oku; stale veya yoksa tam CF okuma yap
+    have = _load_cache()
+    if have is None:
+        have = _list_items(account_id, list_id, token)
+        _save_cache(have)
 
     to_add = want - have.keys()
     to_rem = have.keys() - want
+
+    # DELETE için item ID gerekir; cache'de ID'si bilinmeyen IP varsa tam okuma
+    if to_rem and any(not have.get(ip) for ip in to_rem):
+        have = _list_items(account_id, list_id, token)
+        _save_cache(have)
+        to_rem = have.keys() - want
 
     if to_add:
         _api('POST',
              f'/accounts/{account_id}/rules/lists/{list_id}/items',
              [{'ip': ip} for ip in sorted(to_add)],
              token=token)
+        for ip in to_add:
+            have[ip] = ''  # ID bilinmiyor; bir sonraki tam okumada güncellenir
+        _save_cache(have)
 
     if to_rem:
         _api('DELETE',
              f'/accounts/{account_id}/rules/lists/{list_id}/items',
              {'items': [{'id': have[ip]} for ip in sorted(to_rem)]},
              token=token)
+        for ip in to_rem:
+            have.pop(ip, None)
+        _save_cache(have)
 
     print(f'+{len(to_add)} -{len(to_rem)} total={len(want)}')
 
