@@ -15,6 +15,7 @@ KillSignal=SIGTERM
 TimeoutStopSec=15
 Restart=on-failure
 RestartSec=10s
+MemoryMax=512M
 StandardOutput=append:/var/log/teqlif-agent/agent.log
 StandardError=append:/var/log/teqlif-agent/agent.log
 NoNewPrivileges=true
