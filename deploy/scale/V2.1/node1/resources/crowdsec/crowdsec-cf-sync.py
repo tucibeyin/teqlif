@@ -37,6 +37,8 @@ IP_LIST_NAME  = 'crowdsec_block'
 CSCLI         = '/usr/bin/cscli'
 CACHE_PATH    = '/var/cache/crowdsec-cf-sync/state.json'
 CACHE_TTL     = 1800  # 30 dakikada bir tam CF okuma
+RL_PATH       = '/var/cache/crowdsec-cf-sync/rate_limited_until'
+RL_BACKOFF    = 1800  # 429 alındığında 30 dk CF'ye istek atma
 
 
 
@@ -100,6 +102,35 @@ def _list_items(account_id, list_id, token):
         if not cursor:
             break
     return items
+
+
+def _rate_limited():
+    """Backoff süresi dolmadıysa True döndürür (CF'ye istek atma)."""
+    try:
+        until = float(open(RL_PATH).read().strip())
+        if time.time() < until:
+            remaining = int(until - time.time())
+            print(f'CF rate limit backoff: {remaining}s kaldı', file=sys.stderr)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _set_rate_limited():
+    try:
+        os.makedirs(os.path.dirname(RL_PATH), exist_ok=True)
+        with open(RL_PATH, 'w') as f:
+            f.write(str(time.time() + RL_BACKOFF))
+    except Exception:
+        pass
+
+
+def _clear_rate_limit():
+    try:
+        os.remove(RL_PATH)
+    except Exception:
+        pass
 
 
 def _load_cache():
@@ -183,6 +214,9 @@ def _heartbeat(url):
 
 
 def main():
+    if _rate_limited():
+        sys.exit(0)
+
     account_id, token = _creds()
     want = _ban_ips()
 
@@ -220,6 +254,7 @@ def main():
             have.pop(ip, None)
         _save_cache(list_id, have)
 
+    _clear_rate_limit()
     print(f'+{len(to_add)} -{len(to_rem)} total={len(want)}')
 
     # Ban kalktıktan sonra ilk başarılı sync'te WAF kuralını otomatik aktif et
@@ -237,7 +272,8 @@ if __name__ == '__main__':
     try:
         main()
     except RateLimitError as exc:
-        # 429: geçici CF limiti — servis çalışıyor, heartbeat yine gönder
+        # 429: RL_BACKOFF süresince CF'ye istek atma; servis çalışıyor heartbeat gönder
+        _set_rate_limited()
         print(f'SKIP: {exc}', file=sys.stderr)
         url = os.environ.get('HEARTBEAT_URL', '')
         if url:
