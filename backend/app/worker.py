@@ -5250,7 +5250,11 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
       Döngü sonunda artık PRO olmayan kullanıcıların key'leri Redis SCAN ile bulunur
       ve silinir — hafıza kirliliği önlenir.
     """
+    import decimal as _decimal
     import json as _json
+
+    def _json_dumps_safe(obj: object) -> str:
+        return _json.dumps(obj, default=lambda o: float(o) if isinstance(o, _decimal.Decimal) else str(o))
 
     from sqlalchemy import select as _select
     from sqlalchemy import text as _sql_text
@@ -5294,7 +5298,7 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
                 async with AsyncSessionLocal() as db:
                     t = _get_t(locale)
                     data = await SubInsightsUseCase(db=db, uid=uid, t=t, sd=None, ed=None).execute()
-                await redis.setex(f"cache:sub_insights:{uid}:{locale}::", TTL, _json.dumps(data))
+                await redis.setex(f"cache:sub_insights:{uid}:{locale}::", TTL, _json_dumps_safe(data))
                 insights_ok += 1
             except Exception as e:
                 logger.warning("[AnalyticsCache] pro_insights uid=%d başarısız: %s", uid, e)
@@ -5303,7 +5307,7 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
             try:
                 async with AsyncSessionLocal() as db:
                     metrics = await SubMetricsUseCase(db=db, uid=uid).execute()
-                await redis.setex(f"cache:sub_metrics:{uid}", TTL, _json.dumps(metrics))
+                await redis.setex(f"cache:sub_metrics:{uid}", TTL, _json_dumps_safe(metrics))
                 metrics_ok += 1
             except Exception as e:
                 logger.warning("[AnalyticsCache] pro_metrics uid=%d başarısız: %s", uid, e)
@@ -5379,7 +5383,7 @@ async def precompute_premium_user_analytics_task(ctx: dict) -> None:
                     else:
                         bst_data = {"slots": [], "recommendation": t_bst.get("proNotEnoughStreamData", "")}
 
-                    await redis.setex(f"cache:best_stream_time:{uid}:{loc}", TTL, _json.dumps(bst_data))
+                    await redis.setex(f"cache:best_stream_time:{uid}:{loc}", TTL, _json_dumps_safe(bst_data))
                     bst_ok += 1
                 except Exception as e:
                     logger.warning("[AnalyticsCache] best_stream_time uid=%d locale=%s başarısız: %s", uid, loc, e)

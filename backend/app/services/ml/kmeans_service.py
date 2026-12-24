@@ -173,7 +173,6 @@ async def _train_kmeans_impl(db_session) -> int:
         )
         return 0
 
-    [r[0] for r in data]
     categories = [r[2] or "" for r in data]
     subcategories = [r[3] or "" for r in data]
 

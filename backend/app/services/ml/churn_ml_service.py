@@ -157,7 +157,7 @@ async def train_churn_model() -> bool:
         logger.info("[ChurnML] Yetersiz örnek: %d (min=%d)", len(X), _MIN_SAMPLES)
         return False
 
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, _train_sync, X, y)
     return True
 
@@ -172,7 +172,11 @@ def _train_sync(X: list[list[float]], y: list[int]) -> None:
     X_arr = np.array(X, dtype=np.float32)
     y_arr = np.array(y, dtype=np.int32)
 
-    X_tr, X_val, y_tr, y_val = train_test_split(X_arr, y_arr, test_size=0.15, random_state=42, stratify=y_arr)
+    n_classes = len(set(y_arr.tolist()))
+    X_tr, X_val, y_tr, y_val = train_test_split(
+        X_arr, y_arr, test_size=0.15, random_state=42,
+        stratify=y_arr if n_classes >= 2 else None,
+    )
 
     scaler = StandardScaler()
     X_tr = scaler.fit_transform(X_tr)
