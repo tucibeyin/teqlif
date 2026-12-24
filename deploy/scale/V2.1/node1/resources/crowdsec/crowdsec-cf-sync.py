@@ -38,7 +38,7 @@ CSCLI         = '/usr/bin/cscli'
 CACHE_PATH    = '/var/cache/crowdsec-cf-sync/state.json'
 CACHE_TTL     = 1800  # 30 dakikada bir tam CF okuma
 RL_PATH       = '/var/cache/crowdsec-cf-sync/rate_limited_until'
-RL_BACKOFF    = 1800  # 429 alındığında 30 dk CF'ye istek atma
+RL_BACKOFF    = 5400  # 429 alındığında 90 dk CF'ye istek atma
 
 
 
