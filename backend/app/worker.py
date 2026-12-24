@@ -5924,6 +5924,8 @@ class WorkerSettings:
         cleanup_old_notifications_task,
         cleanup_old_analytics_task,
         cleanup_old_stream_likes_task,
+        cleanup_old_stream_chat_messages_task,
+        cleanup_old_stream_viewers_task,
         cleanup_hidden_messages_task,
         cleanup_old_media_messages_task,
         compute_user_interests_task,
