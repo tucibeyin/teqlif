@@ -11,15 +11,10 @@
 # saniyede tekrar log üretmez; yalnızca durum DEĞİŞTİĞİNDE log yazılır.
 #
 # DRY_RUN=1: wg set ve wg-quick save komutları çalıştırılmaz, yalnızca loglanır.
-# Değişken override: STATE_DIR, REDIS_VIP_IP, NODE2_WG_IP (ortam değişkeni).
+# Değişken override: STATE_DIR, REDIS_VIP_IP, NODE2_WG_IP, FAILBACK_THRESHOLD.
 #
-# Failback (manuel — admin müdahalesi gerekir):
-#   VIP_CACHE=/var/lib/teqlif-redis-vip
-#   source "$VIP_CACHE/wg_peers.cache"
-#   sudo wg set wg0 peer "$NODE1_PUBKEY" allowed-ips 10.10.0.1/32
-#   sudo wg set wg0 peer "$NODE2_PUBKEY" allowed-ips 10.10.0.2/32
-#   sudo wg-quick save wg0
-#   rm -f "$VIP_CACHE/vip_active" "$VIP_CACHE/fail_count"
+# Failback: otomatik — node1 FAILBACK_THRESHOLD (varsayılan 3) ardışık TCP
+# check'i geçerse (~30sn stabilite) routing otomatik geri yüklenir.
 set -euo pipefail
 
 # ── Değişken override desteği (varsayılanlar korunur) ─────────────────────────
@@ -29,9 +24,11 @@ NODE2_WG_IP="${NODE2_WG_IP:-10.10.0.2}"
 DRY_RUN="${DRY_RUN:-0}"
 REDIS_PORT="${REDIS_PORT:-6379}"
 FAIL_THRESHOLD="${FAIL_THRESHOLD:-3}"
+FAILBACK_THRESHOLD="${FAILBACK_THRESHOLD:-3}"
 
 VIP_ACTIVE_FLAG="${STATE_DIR}/vip_active"
 FAIL_FILE="${STATE_DIR}/fail_count"
+FAILBACK_FILE="${STATE_DIR}/failback_count"
 CACHE_FILE="${STATE_DIR}/wg_peers.cache"
 LAST_STATE_FILE="${STATE_DIR}/last_state"
 
@@ -91,16 +88,35 @@ check_tcp() {
     timeout 1 bash -c "exec 3<>/dev/tcp/$1/$REDIS_PORT" 2>/dev/null
 }
 
-# ── VIP aktif durumu: node2 TCP erişimini doğrula ────────────────────────────
+# ── VIP aktif durumu: önce node1 kurtarıldı mı kontrol et ───────────────────
+# node1 FAILBACK_THRESHOLD ardışık TCP check geçerse (~30sn) routing geri
+# yüklenir. Bu sayede flap önlenir ama admin müdahalesi gerekmez.
 if [ -f "$VIP_ACTIVE_FLAG" ]; then
+    if check_tcp "$REDIS_VIP_IP"; then
+        fb=$(cat "$FAILBACK_FILE" 2>/dev/null || echo "0")
+        fb=$((fb + 1))
+        echo "$fb" > "$FAILBACK_FILE"
+        if [ "$fb" -ge "$FAILBACK_THRESHOLD" ]; then
+            run sudo wg set wg0 peer "$NODE1_PUBKEY" allowed-ips "${REDIS_VIP_IP}/32"
+            run sudo wg set wg0 peer "$NODE2_PUBKEY" allowed-ips "${NODE2_WG_IP}/32"
+            run sudo wg-quick save wg0
+            rm -f "$VIP_ACTIVE_FLAG" "$FAIL_FILE" "$FAILBACK_FILE"
+            set_state "failback" "FAILBACK: node1 Redis ${FAILBACK_THRESHOLD}x ardışık check başarılı — routing geri yüklendi" info
+            exit 0
+        fi
+        set_state "vip_node1_recovering" "VIP aktif, node1 kurtarılıyor (${fb}/${FAILBACK_THRESHOLD})" info
+        exit 0
+    else
+        echo "0" > "$FAILBACK_FILE"
+    fi
     if check_tcp "$NODE2_WG_IP"; then
-        exit 0  # node2 hâlâ yanıt veriyor — VIP gerekli
+        exit 0  # node2 hâlâ yanıt veriyor, node1 henüz hazır değil — VIP devam
     fi
     # node2 de erişilemez — routing'i geri yükle (en azından tutarlılık)
     run sudo wg set wg0 peer "$NODE1_PUBKEY" allowed-ips "${REDIS_VIP_IP}/32"
     run sudo wg set wg0 peer "$NODE2_PUBKEY" allowed-ips "${NODE2_WG_IP}/32"
     run sudo wg-quick save wg0 2>/dev/null || true
-    rm -f "$VIP_ACTIVE_FLAG" "$FAIL_FILE"
+    rm -f "$VIP_ACTIVE_FLAG" "$FAIL_FILE" "$FAILBACK_FILE"
     set_state "restore_both_down" "node2 de erişilemez — routing geri yüklendi (her iki node da DOWN)" warn
     exit 0
 fi
