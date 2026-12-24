@@ -72,9 +72,10 @@ def _api(method, path, body=None, *, token):
     try:
         return json.loads(urllib.request.urlopen(req, timeout=15).read())
     except urllib.error.HTTPError as exc:
+        body = exc.read().decode()[:400]
         if exc.code == 429:
-            raise RateLimitError('CF API rate limit (10040) — 300s sonra tekrar denenir') from exc
-        raise RuntimeError(f'CF API {exc.code}: {exc.read().decode()[:300]}') from exc
+            raise RateLimitError(f'CF API 429 rate limit — {body}') from exc
+        raise RuntimeError(f'CF API {exc.code}: {body}') from exc
 
 
 def _list_id(account_id, token):
@@ -102,22 +103,22 @@ def _list_items(account_id, list_id, token):
 
 
 def _load_cache():
-    """Cache varsa ve CACHE_TTL içindeyse {ip: id} döndürür, yoksa None."""
+    """Cache varsa ve CACHE_TTL içindeyse (list_id, {ip: id}) döndürür, yoksa (None, None)."""
     try:
         with open(CACHE_PATH) as f:
             data = json.load(f)
         if time.time() - data.get('ts', 0) < CACHE_TTL:
-            return data.get('items', {})
+            return data.get('list_id'), data.get('items', {})
     except Exception:
         pass
-    return None
+    return None, None
 
 
-def _save_cache(items):
+def _save_cache(list_id, items):
     try:
         os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
         with open(CACHE_PATH, 'w') as f:
-            json.dump({'ts': time.time(), 'items': items}, f)
+            json.dump({'ts': time.time(), 'list_id': list_id, 'items': items}, f)
     except Exception as exc:
         print(f'Cache yazılamadı (devam): {exc}', file=sys.stderr)
 
@@ -183,15 +184,14 @@ def _heartbeat(url):
 
 def main():
     account_id, token = _creds()
-    list_id = _list_id(account_id, token)
-
     want = _ban_ips()
 
-    # Cache'den oku; stale veya yoksa tam CF okuma yap
-    have = _load_cache()
-    if have is None:
+    # Cache'den oku; list_id + items cache'lenmiş — fresh iken sıfır CF çağrısı
+    list_id, have = _load_cache()
+    if list_id is None:
+        list_id = _list_id(account_id, token)
         have = _list_items(account_id, list_id, token)
-        _save_cache(have)
+        _save_cache(list_id, have)
 
     to_add = want - have.keys()
     to_rem = have.keys() - want
@@ -199,7 +199,7 @@ def main():
     # DELETE için item ID gerekir; cache'de ID'si bilinmeyen IP varsa tam okuma
     if to_rem and any(not have.get(ip) for ip in to_rem):
         have = _list_items(account_id, list_id, token)
-        _save_cache(have)
+        _save_cache(list_id, have)
         to_rem = have.keys() - want
 
     if to_add:
@@ -209,7 +209,7 @@ def main():
              token=token)
         for ip in to_add:
             have[ip] = ''  # ID bilinmiyor; bir sonraki tam okumada güncellenir
-        _save_cache(have)
+        _save_cache(list_id, have)
 
     if to_rem:
         _api('DELETE',
@@ -218,7 +218,7 @@ def main():
              token=token)
         for ip in to_rem:
             have.pop(ip, None)
-        _save_cache(have)
+        _save_cache(list_id, have)
 
     print(f'+{len(to_add)} -{len(to_rem)} total={len(want)}')
 
