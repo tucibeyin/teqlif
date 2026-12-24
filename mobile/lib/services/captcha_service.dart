@@ -12,7 +12,7 @@ import '../core/logger_service.dart';
 class CaptchaService {
   CaptchaService._();
 
-  static const String _siteKey = '0x4AAAAAACu_Bb1lbiRXqw4Q';
+  static const String _siteKey = '0x4AAAAAAHAKyX3GMkrNy4AI';
   static const String _baseUrl = 'https://www.teqlif.com';
   static const Duration _timeout = Duration(seconds: 12);
 
