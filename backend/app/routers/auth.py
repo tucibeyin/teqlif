@@ -270,9 +270,9 @@ async def verify(request: Request, data: VerifyEmail, response: Response, db: As
 
     if user.pending_referred_by and user.is_verified:
         try:
-            from app.services.referral_service import apply_referral
+            from app.use_cases.users.commands.apply_referral_command import ApplyReferralCommand
 
-            await apply_referral(db, user, user.pending_referred_by)
+            await ApplyReferralCommand(db).execute(user, user.pending_referred_by)
         except Exception:
             pass  # Geçersiz/süresi dolmuş kod — doğrulamayı engelleme
     # E-posta + telefon zaten doğrulanmışsa locked teqlikleri ana bakiyeye taşı
@@ -607,59 +607,8 @@ async def init_context(
 
 
 async def _auto_accept_pending_follows(user_id: int) -> None:
-    """
-    Kullanıcı private→public geçişinde tüm pending follow'ları kabul eder,
-    ilgili pending message thread'leri accepted'e çeker ve her çift için
-    relationship_changed WS event'i yayar.
-    """
-    from sqlalchemy import and_, or_, select
-    from sqlalchemy import update as sa_update
-
-    from app.database import AsyncSessionLocal
-    from app.models.follow import Follow
-    from app.models.message_thread import MessageThread
-    from app.services.relationship_service import RelationshipStateService
-    from app.utils.redis_client import get_redis
-
-    async with AsyncSessionLocal() as session:
-        rows = await session.execute(
-            select(Follow.follower_id).where(
-                Follow.followed_id == user_id,
-                Follow.status == "pending",
-            )
-        )
-        follower_ids = [row[0] for row in rows.all()]
-        if not follower_ids:
-            return
-
-        await session.execute(
-            sa_update(Follow).where(Follow.followed_id == user_id, Follow.status == "pending").values(status="accepted")
-        )
-
-        pending_threads_result = await session.execute(
-            select(MessageThread).where(
-                or_(
-                    and_(MessageThread.user_a_id == user_id, MessageThread.user_b_id.in_(follower_ids)),
-                    and_(MessageThread.user_b_id == user_id, MessageThread.user_a_id.in_(follower_ids)),
-                ),
-                MessageThread.status == "pending",
-                MessageThread.initiator_id != user_id,
-            )
-        )
-        pending_threads = pending_threads_result.scalars().all()
-        for t in pending_threads:
-            t.status = "accepted"
-
-        await session.commit()
-
-        if pending_threads:
-            redis = await get_redis()
-            await redis.decrby(f"msg:unread:request:{user_id}", len(pending_threads))
-
-        for follower_id in follower_ids:
-            ua, ub = min(follower_id, user_id), max(follower_id, user_id)
-            state = await RelationshipStateService.recompute_and_cache(ua, ub, session)
-            RelationshipStateService.broadcast(state)
+    from app.use_cases.users.commands.accept_pending_follows_command import AcceptPendingFollowsCommand
+    await AcceptPendingFollowsCommand().execute(user_id)
 
 
 @router.patch("/me", response_model=UserOut)
@@ -1931,9 +1880,9 @@ async def confirm_phone_verification(
         await invalidate_user_session_cache(user.id)
         if user.pending_referred_by and user.email_verified:
             try:
-                from app.services.referral_service import apply_referral
+                from app.use_cases.users.commands.apply_referral_command import ApplyReferralCommand
 
-                await apply_referral(db, user, user.pending_referred_by)
+                await ApplyReferralCommand(db).execute(user, user.pending_referred_by)
             except Exception:
                 pass
         # Daha önce locked olan teqlikler (promo/airdrop/referral bonus) ana bakiyeye taşı
