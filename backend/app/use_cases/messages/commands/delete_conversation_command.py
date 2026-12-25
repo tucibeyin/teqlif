@@ -27,8 +27,15 @@ async def _purge_media(urls: list[str]) -> None:
 
 
 class DeleteConversationCommand:
-    def __init__(self, uow: AbstractUnitOfWork):
+    def __init__(self, uow: AbstractUnitOfWork, session_factory=None):
         self.uow = uow
+        self._session_factory = session_factory
+
+    def _make_session(self):
+        if self._session_factory is not None:
+            return self._session_factory()
+        from app.database import AsyncSessionLocal
+        return AsyncSessionLocal()
 
     async def execute(self, uid: int, other_user_id: int) -> None:
         user_a_id = min(uid, other_user_id)
@@ -102,10 +109,8 @@ class DeleteConversationCommand:
             return
 
         # Taze bağımsız session: kapalı UoW session'ını asla kullanma (IllegalStateChangeError)
-        from app.database import AsyncSessionLocal
-
         rel_state = None
-        async with AsyncSessionLocal() as fresh_session:
+        async with self._make_session() as fresh_session:
             rel_state = await RelationshipStateService.recompute_and_cache(user_a_id, user_b_id, fresh_session)
 
         if media_urls:

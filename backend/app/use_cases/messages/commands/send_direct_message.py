@@ -4,7 +4,6 @@ from app.core.auto_mod import analyze_text_all
 from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.logger import get_logger
 from app.core.uow import AbstractUnitOfWork
-from app.database import AsyncSessionLocal
 from app.models.block import UserBlock
 from app.models.follow import Follow
 from app.models.message import DirectMessage
@@ -23,8 +22,15 @@ def _thread_pair(a: int, b: int) -> tuple[int, int]:
 
 
 class SendDirectMessageCommand:
-    def __init__(self, uow: AbstractUnitOfWork):
+    def __init__(self, uow: AbstractUnitOfWork, session_factory=None):
         self.uow = uow
+        self._session_factory = session_factory
+
+    def _make_session(self):
+        if self._session_factory is not None:
+            return self._session_factory()
+        from app.database import AsyncSessionLocal
+        return AsyncSessionLocal()
 
     async def execute(
         self,
@@ -157,7 +163,7 @@ class SendDirectMessageCommand:
         # _owns_session=True ise session kapatılır; =False ise transaction
         # commit edilmiş olup aynı session üzerinde yeni sorgu hayalet transaction açar.
         if thread_status_changed:
-            async with AsyncSessionLocal() as rel_session:
+            async with self._make_session() as rel_session:
                 state = await RelationshipStateService.recompute_and_cache(user_a, user_b, rel_session)
             RelationshipStateService.broadcast(state)
 
