@@ -23,7 +23,6 @@ from app.database import get_db, get_uow
 from app.models.stream import LiveStream
 from app.models.user import User
 from app.schemas.stream import JoinTokenOut, PeekTokenOut, StreamOut, StreamStart, StreamTokenOut, SwipeLiveConfig
-from app.services.like_service import LikeService
 from app.services.subscription.tier import FEED_TOP_TIER_BOOST, TIER_STANDARD, is_top_tier, require_premium
 from app.utils.auth import bearer_scheme, decode_token, get_current_user
 
@@ -576,7 +575,8 @@ async def like_stream(
     count: istemci throttle ettiği toplam kalp sayısını tek istekte gönderir (max 50).
     stream_like_ticker tarafından saniyede 1 kez stream_like_batch olarak yayılır.
     """
-    return await LikeService(db).add_stream_like(stream_id, current_user.id, current_user.username, count=count)
+    from app.use_cases.streams.commands.misc_commands import LikeStreamCommand
+    return await LikeStreamCommand(db).execute(stream_id, current_user.id, current_user.username, count=count)
 
 
 @router.delete("/{stream_id}/leave", status_code=status.HTTP_204_NO_CONTENT)

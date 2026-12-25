@@ -105,3 +105,12 @@ class UpdateThumbnailCommand:
             pass  # WS bildirimi isteğe bağlı — thumbnail DB'de kaydedildi
 
         return {"thumbnail_url": thumbnail_url}
+
+
+class LikeStreamCommand:
+    def __init__(self, db):
+        self._db = db
+
+    async def execute(self, stream_id: int, user_id: int, username: str, count: int = 1):
+        from app.services.like_service import LikeService
+        return await LikeService(self._db).add_stream_like(stream_id, user_id, username, count=count)
