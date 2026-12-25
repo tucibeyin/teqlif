@@ -96,12 +96,9 @@ user   = "admin"
 secret = "%{env:STALWART_ADMIN_SECRET}%"
 
 # ── Spam filtresi ──────────────────────────────────────────────────────────────
-
-# Spam filtresi: stalwart 0.11.8 GitHub URL 404 döndürüyor
+# stalwart 0.11.8 spam filtresi GitHub'dan fetch yapıyor; URL artık 404 döndürüyor
 # (https://github.com/stalwartlabs/spam-filter/releases/latest/download/spam-filter.toml)
-# Bu URL v0.12+ için geçerli; 0.11.8'de devre dışı bırakılır.
-[spam-filter]
-enable = false
+# [spam-filter] bloğu tamamen kaldırıldı — v0.12+ sürümüne geçilince tekrar eklenecek.
 
 # ── Greylisting ────────────────────────────────────────────────────────────────
 
