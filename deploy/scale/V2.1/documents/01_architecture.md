@@ -1047,32 +1047,40 @@ node2: stalwart.service
   ├── Sieve  :4190 → (ManageSieve, kapalı tutulabilir)
   └── Admin  :8080 → yönetim API (sadece 10.10.0.2 WireGuard)
 
-⚠️  Port 443: Stalwart sahip. nginx node2'de YOKTUR (servis kesintisi dışında).
-  Servis kesintisi senaryosu: stalwart durdurulur → nginx 443'ü alabilir.
-  nginx conf.d/teqlif/webmail.conf: 301 redirect webmail.teqlif.com → https://mail.teqlif.com
+Port dağılımı:
+  Port 443: Stalwart sahip (ACME TLS-ALPN-01 + webmail + OAuth2).
+  Port  80: nginx sahip (webmail.teqlif.com → https://mail.teqlif.com 301 redirect).
+  Admin :8080: sadece WireGuard (10.10.0.2) üzerinden erişilir.
 
 Dizin yapısı:
   /opt/stalwart/etc/config.json   ← {"@type":"RocksDb","path":"/opt/stalwart/data"}
-  /opt/stalwart/etc/.env          ← secrets (repoya girmez)
-  /opt/stalwart/etc/dkim/         ← DKIM özel anahtarları (*.pem, stalwart:stalwart 600)
-  /opt/stalwart/data/             ← RocksDB (tüm mail verisi + sistem ayarları)
+  /opt/stalwart/etc/.env          ← STALWART_HOSTNAME, STALWART_PUBLIC_URL, recovery modu (repoya girmez)
+  /opt/stalwart/data/             ← RocksDB (tüm mail verisi + sistem ayarları + DKIM özel anahtarları)
 ```
 
-### 10.3 İlk Kurulum — Browser Wizard
+### 10.3 Kurulum Durumu (2026-12-26 tamamlandı)
 
-v1.3.x'te ayarlar veritabanında saklanır. Temiz kurulumda (boş DB) OAuth2 istemcisi kayıtlı değildir;
-ilk admin girişi tarayıcı üzerinden `setup wizard` ile yapılır:
+**Hesaplar (12 hesap — tümü şifreli):**
+- teqlif.com: admin, support, noreply, info, destek, teqlif, test
+- fikrimdir.com: iletisim
+- thevetaris.com: admin, info, support, destek
 
+Şifreler `secrets.env`'de (mail_*_password).
+
+**TLS (ACME — Let's Encrypt, TLS-ALPN-01):**
+- mail.teqlif.com, mail.fikrimdir.com, mail.thevetaris.com → 90 günlük cert, otomatik yenilenir.
+
+**STALWART_RECOVERY_ADMIN:** Kaldırıldı (`/opt/stalwart/etc/.env`). Admin hesabı DB'de kayıtlı.
+Acil kurtarma için: `STALWART_RECOVERY_ADMIN=admin:<stalwart_admin_secret>` ekle, restart et, işten sonra kaldır.
+
+**Yeni kurulumda:**
 ```bash
-# Mac'ten SSH tüneli aç (monitor-tunnel alias zaten ~/.ssh/config'de tanımlı)
-ssh -N monitor-tunnel   # localhost:8080 → 10.10.0.2:8080
-
-# Tarayıcıda: http://localhost:8080/
-# Setup wizard: admin kullanıcısı oluştur
-# Şifre: /opt/stalwart/etc/.env → STALWART_RECOVERY_ADMIN değeri
+# 1. Temiz DB başlat (STALWART_RECOVERY_ADMIN ile)
+# 2. SSH tünel: ssh -N monitor-tunnel  # localhost:8080 → 10.10.0.2:8080
+# 3. http://localhost:8080/ → OAuth2 device flow ile admin token al
+# 4. JMAP API ile domain/hesap/ACME yapılandır (create_accounts.py, setup_acme.py)
+# 5. STALWART_RECOVERY_ADMIN kaldır, restart et
 ```
-
-Wizard tamamlandıktan sonra `.env`'den `STALWART_RECOVERY_ADMIN` satırını SİL ve servisi yeniden başlat.
 
 ### 10.4 Güvenlik Katmanları
 
@@ -1103,38 +1111,40 @@ Desteklenen domain'ler:
 - **fikrimdir.com** — fikrimdir projesi
 - **thevetaris.com** — thevetaris projesi
 
-### 10.6 Gerekli DNS Kayıtları (Her Domain için)
+### 10.6 DNS Kayıtları — Mevcut Durum (2026-12-26)
 
-DKIM selector: `mail`, SPF: `~all` (soft fail), DMARC: `p=quarantine`.
+Stalwart v1.3.2 her domain için 2 DKIM imzası oluşturur: Ed25519 + RSA.
+Selector şablonu: `v{version}-{algorithm}-{date}` (otomatik rotasyon: 90 gün).
 
-**teqlif.com**
+**teqlif.com** — Cloudflare (zone: 00937d72408839acf844a92611abc54b, CF_ADMIN_TOKEN)
 ```
-A     mail.teqlif.com          →  135.125.223.43           (DNS Only)
-MX    teqlif.com               →  mail.teqlif.com  10      (DNS Only)
-TXT   teqlif.com               →  "v=spf1 mx ~all"
-TXT   mail._domainkey.teqlif.com → "v=DKIM1; k=rsa; p=..."
-TXT   _dmarc.teqlif.com        →  "v=DMARC1; p=quarantine; rua=mailto:dmarc@teqlif.com"
+A     mail.teqlif.com          →  135.125.223.43           ✓ Mevcut
+MX    teqlif.com               →  mail.teqlif.com  10      ✓ Mevcut
+TXT   teqlif.com               →  "v=spf1 ip4:135.125.223.43 -all"  ✓ Mevcut
+TXT   _dmarc.teqlif.com        →  "v=DMARC1; p=quarantine; rua=mailto:admin@teqlif.com"  ✓ Mevcut
+TXT   v1-ed25519-20261225._domainkey.teqlif.com → "v=DKIM1; k=ed25519; p=0b2ofqh03gY3nd90GFk/t4X/YBOyJDDQ1mUTej+l6Ps="  ✓ Eklendi
+TXT   v1-rsa-20261225._domainkey.teqlif.com → "v=DKIM1; k=rsa; p=MIIBIjAN..."  ✓ Eklendi
 PTR   135.125.223.43           →  mail.teqlif.com          (OVH panelinden)
 ```
 
-**fikrimdir.com**
+**fikrimdir.com** — Cloudflare (farklı hesap — API erişimi yok, MANUEL ekle)
 ```
-A     mail.fikrimdir.com          →  135.125.223.43           (DNS Only)
-MX    fikrimdir.com               →  mail.fikrimdir.com  10   (DNS Only)
-TXT   fikrimdir.com               →  "v=spf1 mx ~all"
-TXT   mail._domainkey.fikrimdir.com → "v=DKIM1; k=rsa; p=..."
-TXT   _dmarc.fikrimdir.com        →  "v=DMARC1; p=quarantine; rua=mailto:dmarc@fikrimdir.com"
-PTR   135.125.223.43              →  mail.teqlif.com          (aynı IP, OVH panelinden)
+A     mail.fikrimdir.com          →  135.125.223.43           ✓ Mevcut
+MX    fikrimdir.com               →  mail.fikrimdir.com  10   ✓ Mevcut
+TXT   fikrimdir.com               →  "v=spf1 ip4:135.125.223.43 -all"  ✓ Mevcut
+TXT   _dmarc.fikrimdir.com        →  "v=DMARC1; p=none; rua=mailto:iletisim@fikrimdir.com"  ✓ Mevcut
+TXT   v1-ed25519-20261225._domainkey.fikrimdir.com → "v=DKIM1; k=ed25519; p=NoeVf/TrUi5MN3qxG3SNjg1ZoFhAzu9nEnEJuj6NG4M="  ⚠ EKLENECEK
+TXT   v1-rsa-20261225._domainkey.fikrimdir.com → "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4dgwYE+vkf9pdDAt9IED/5qQiba/l67WL3azhzm7RVsEzceerR9cFFc4mAA/zQlp3B/IuSVFE43JFQ2L9g/SLou5Agojm7ZoQg3lYVkWIu2ndU3bfReRSy1OEm4KbDfaMujWrj5U6+MoutTdvSF4jnekwOC6OnpsjXLIVa2wv+gAUr3S5qZ8UfPsMLhzQIt7qHRUJxS3uDg7Pc5FNrwPxTxjPWG1Sb3Z5pHw1HCN1ByvfkxIzv+l5EMfE/tUtYzw2bG0qjWolqGyOXA29pbYKE8xO3EabS8l7QmMJzl3WnqFDJzKghcfXxRNECHSDP73ZQMFe+DxnqTSQhC9ZWyhhwIDAQAB"  ⚠ EKLENECEK
 ```
 
-**thevetaris.com**
+**thevetaris.com** — Cloudflare (farklı hesap — API erişimi yok, MANUEL ekle)
 ```
-A     mail.thevetaris.com          →  135.125.223.43           (DNS Only)
-MX    thevetaris.com               →  mail.thevetaris.com  10  (DNS Only)
-TXT   thevetaris.com               →  "v=spf1 mx ~all"
-TXT   mail._domainkey.thevetaris.com → "v=DKIM1; k=rsa; p=..."
-TXT   _dmarc.thevetaris.com        →  "v=DMARC1; p=quarantine; rua=mailto:dmarc@thevetaris.com"
-PTR   135.125.223.43               →  mail.teqlif.com          (aynı IP, OVH panelinden)
+A     mail.thevetaris.com          →  135.125.223.43           ✓ Mevcut
+MX    thevetaris.com               →  mail.thevetaris.com  10  ✓ Mevcut
+TXT   thevetaris.com               →  "v=spf1 ip4:135.125.223.43 ~all"  ✓ Mevcut
+TXT   _dmarc.thevetaris.com        →  "v=DMARC1; p=reject;"  ✓ Mevcut
+TXT   v1-ed25519-20261225._domainkey.thevetaris.com → "v=DKIM1; k=ed25519; p=l/lS1ZERir1jLYPlcCY/GUgBEyCwn1ZiSEnGmNZcxhs="  ⚠ EKLENECEK
+TXT   v1-rsa-20261225._domainkey.thevetaris.com → "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4FGwM6736QWlI93ZF8RGrk+o8vkR4UoSl5nYSNndNtzmX2kGizuFN+5wh9dw8wMOsEZL8BJAmtljtIu4eRjwnFgH3wUQhehzOz8PnNNHErQjGBO9KwYsUOHKRlrn6ZLruLK6/NkhBz9VnGpb6hRnTkjCgeG9hJYmvcW+cf7q/GTjH6mVBs5PexfRvoetXafy6yiZfUYYPY1+dXlFirhiYsMJjAxRxlxJfh20YcUSqO4W6juKDD236xnNWjxGdUXiaetvwDVz5muwmSOjFCk472qjlz68IFvwWaU3owCz4hIX7WZ1nNdgAJIfYo9q+uKrb9sDM/S6JhrNmNkF/GRRuQIDAQAB"  ⚠ EKLENECEK
 ```
 
 ### 10.7 Gözlemlenebilirlik
