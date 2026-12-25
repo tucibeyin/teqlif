@@ -295,7 +295,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 | RAM | 32GB ECC DDR4 | 2400MHz |
 | Disk | 2×4TB HDD RAID-1 | ~70MB/s seq, ~440 IOPS (4k random) |
 | Log shipper | Promtail | 3.x |
-| Mail server | Stalwart | latest |
+| Mail server | Stalwart | 0.11.8 (TOML mode) |
 | Backup PG | pg_receivewal + pg_dump | PG17 tools |
 | Backup MinIO | mc (MinIO client) | latest |
 | Backup Redis | redis-cli + rdb | - |
@@ -1023,10 +1023,10 @@ sudo teqlif-restart
 | Node | node2 (135.125.223.43) |
 | FQDN | mail.teqlif.com |
 | Protokoller | SMTP (25), Submission (465 TLS implicit) [587/STARTTLS kapalı], IMAP (993) |
-| Yönetim | `stalwart-cli` — CLI, web UI isteğe bağlı |
+| Yönetim | Management REST API (`http://10.10.0.2:8080/api`) — Basic auth |
 | Admin HTTP | `10.10.0.2:8080` (WireGuard only) |
 | TLS | Let's Encrypt ACME (**tls-alpn-01, port 443**) |
-| Webmail | SnappyMail (PHP, `webmail.teqlif.com`, CF Flexible → nginx port 80) |
+| Webmail | Stalwart built-in webmail (`mail.teqlif.com`); `webmail.teqlif.com` → 301 redirect |
 | Depolama | RocksDB (index/meta) + filesystem (blobs) |
 | Backup | `teqlif-mail-backup.timer` — 02:30 UTC, 7 gün |
 
@@ -1053,9 +1053,9 @@ node2: stalwart-mail
     3. bind = ["127.0.0.1:8443"] (443'ten çık)
     4. nginx mail.conf: proxy mail.teqlif.com HTTPS → 127.0.0.1:8443
 
-Webmail: SnappyMail (PHP-FPM, /var/www/webmail)
-  nginx conf.d/teqlif/webmail.conf → listen 80 (Cloudflare Flexible)
-  setup: deploy/scale/V2.1/node2/resources/webmail/setup.sh
+Webmail: Stalwart built-in webmail (`https://mail.teqlif.com`)
+  nginx conf.d/teqlif/webmail.conf: 301 redirect webmail.teqlif.com → https://mail.teqlif.com
+  (SnappyMail kaldırıldı; Stalwart kendi webmail arayüzüne sahip)
 
 Depolama:
   /project/mail/data/db/     ← RocksDB (index + meta)
@@ -1072,7 +1072,7 @@ Config:
 
 | Katman | Mekanizma |
 |--------|-----------|
-| Ağ | UFW: sadece 25/443/465/587/993 açık |
+| Ağ | UFW: sadece 25/443/465/993 açık (587/STARTTLS kapalı) |
 | Brute force | Stalwart dahili brute-force koruması + CrowdSec (linux+sshd) |
 | Kimlik doğrulama | SMTP AUTH zorunlu (open relay yok) |
 | Şifreleme (transit) | TLS 1.2+ zorunlu, STARTTLS enforce |
@@ -1083,34 +1083,56 @@ Config:
 
 ### 10.4 Multi-Domain Yönetimi
 
-Tüm yönetim `stalwart-cli` ile yapılır:
+Hesaplar Management REST API (`POST http://10.10.0.2:8080/api/principal`, Basic auth `admin:<STALWART_ADMIN_SECRET>`) ile yönetilir.
+`stalwart-cli` TOML mode'da ayrı kurulum gerektirir ve varsayılan olarak kurulu değildir.
 
+SSH tüneli açarak API'ye erişim (Mac'ten):
 ```bash
-export STALWART_URL=http://10.10.0.2:8080
-export STALWART_CREDENTIALS="admin:<SIFRE>"
+ssh -N -L 8080:10.10.0.2:8080 nodeMonitor
+# → http://localhost:8080/admin/  (tarayıcı)
+# → http://localhost:8080/api/    (curl/REST)
+```
 
-# Domain ekle
-stalwart-cli domain create yenidomain.com
-
-# DKIM üret ve DNS'e ekle
-stalwart-cli dkim generate rsa yenidomain.com mail
-
-# Hesap aç
-stalwart-cli account create info@yenidomain.com --name "Info"
-
-# Alias
-stalwart-cli alias create destek@yenidomain.com info@yenidomain.com
+Örnek: Yeni hesap açma
+```bash
+curl -s -u admin:$STALWART_ADMIN_SECRET \
+  -X POST http://10.10.0.2:8080/api/principal \
+  -H "Content-Type: application/json" \
+  -d '{"type":"individual","name":"info","secrets":["<SIFRE>"],"emails":["info@yenidomain.com"]}'
 ```
 
 ### 10.5 Gerekli DNS Kayıtları (Her Domain için)
 
+DKIM selector: `mail`, SPF: `~all` (soft fail), DMARC: `p=quarantine`.
+
+**teqlif.com**
 ```
-A     mail.teqlif.com     →  135.125.223.43      (DNS Only)
-MX    teqlif.com          →  mail.teqlif.com  10  (DNS Only)
-TXT   teqlif.com          →  "v=spf1 mx -all"
-TXT   mail._domainkey...  →  "v=DKIM1; k=rsa; p=..."  (stalwart-cli dkim list)
-TXT   _dmarc.teqlif.com   →  "v=DMARC1; p=reject; rua=mailto:dmarc@teqlif.com"
-PTR   135.125.223.43      →  mail.teqlif.com     (OVH panelinden)
+A     mail.teqlif.com          →  135.125.223.43           (DNS Only)
+MX    teqlif.com               →  mail.teqlif.com  10      (DNS Only)
+TXT   teqlif.com               →  "v=spf1 mx ~all"
+TXT   mail._domainkey.teqlif.com → "v=DKIM1; k=rsa; p=..."
+TXT   _dmarc.teqlif.com        →  "v=DMARC1; p=quarantine; rua=mailto:dmarc@teqlif.com"
+PTR   135.125.223.43           →  mail.teqlif.com          (OVH panelinden)
+```
+
+**fikrimdir.com**
+```
+A     mail.fikrimdir.com          →  135.125.223.43           (DNS Only)
+MX    fikrimdir.com               →  mail.fikrimdir.com  10   (DNS Only)
+TXT   fikrimdir.com               →  "v=spf1 mx ~all"
+TXT   mail._domainkey.fikrimdir.com → "v=DKIM1; k=rsa; p=..."
+TXT   _dmarc.fikrimdir.com        →  "v=DMARC1; p=quarantine; rua=mailto:dmarc@fikrimdir.com"
+PTR   135.125.223.43              →  mail.teqlif.com          (aynı IP, OVH panelinden)
+```
+
+**thevetaris.com**
+```
+A     mail.thevetaris.com          →  135.125.223.43           (DNS Only)
+MX    thevetaris.com               →  mail.thevetaris.com  10  (DNS Only)
+TXT   thevetaris.com               →  "v=spf1 mx ~all"
+TXT   mail._domainkey.thevetaris.com → "v=DKIM1; k=rsa; p=..."
+TXT   _dmarc.thevetaris.com        →  "v=DMARC1; p=quarantine; rua=mailto:dmarc@thevetaris.com"
+PTR   135.125.223.43               →  mail.teqlif.com          (aynı IP, OVH panelinden)
 ```
 
 ### 10.6 Backup Takvimi
