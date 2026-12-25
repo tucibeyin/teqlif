@@ -1,7 +1,7 @@
 #!/bin/bash
-# Stalwart Mail Server günlük yedeği.
+# Stalwart Mail Server günlük yedeği (v1.3.x).
 #
-# RocksDB tutarlılığı için servis kısa süre durdurulur (~1-2 sn, 16MB veri).
+# RocksDB tutarlılığı için servis kısa süre durdurulur (~1-2 sn).
 # Backup: /project/teqlif/backups/stalwart/
 set -euo pipefail
 
@@ -19,21 +19,18 @@ exec >> "${LOGFILE}" 2>&1
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) mail_backup: start"
 
 # RocksDB tutarlı snapshot için servisi durdur — trap: tar başarısız olsa bile servis yeniden başlar
-trap 'sudo systemctl start stalwart-mail 2>/dev/null || true; rm -f "${DEST_TMP:-}"' EXIT
-sudo systemctl stop stalwart-mail
+trap 'sudo systemctl start stalwart 2>/dev/null || true; rm -f "${DEST_TMP:-}"' EXIT
+sudo systemctl stop stalwart
 
 tar -czf "${DEST_TMP}" \
-    /project/mail/data \
-    /project/mail/config/config.toml \
-    /project/mail/config/.env.mail \
-    /project/mail/config/acme \
-    /project/mail/config/dkim
+    /opt/stalwart/data \
+    /opt/stalwart/etc/dkim
 
 # Bütünlük doğrulaması — bozuk arşiv sentinel yazılmadan önce tespit edilir
 tar -tzf "${DEST_TMP}" >/dev/null
 mv "${DEST_TMP}" "${DEST}"
 
-sudo systemctl start stalwart-mail
+sudo systemctl start stalwart
 
 # Sentinel: health.py bu dosyanın mtime'ına bakar
 touch "${BACKUP_DIR}/.last_mail_backup_ok"

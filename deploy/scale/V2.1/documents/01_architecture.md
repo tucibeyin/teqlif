@@ -320,7 +320,7 @@ node1 PostgreSQL ──pg_basebackup→ node2 /project/teqlif/backups/pg_basebac
 - Mount: `noatime,nodiratime`
 
 **node-exporter (ADR §64):**
-- `/etc/systemd/system/node_exporter.service.d/override.conf` — `--collector.systemd --collector.systemd.unit-include="stalwart-mail\\.service"` + `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'leri.
+- `/etc/systemd/system/node_exporter.service.d/override.conf` — `--collector.systemd --collector.systemd.unit-include="stalwart\\.service"` + `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector` flag'leri.
 - `teqlif-smart-collect.timer` (her 15 dk) → `common/scripts/smart_collect.sh` → `/var/lib/node_exporter/textfile_collector/smartmon.prom`. İzlenen: HDD SMART passed, reallocated_sector_ct, current_pending_sector, offline_uncorrectable, temperature.
 
 ---
@@ -1019,16 +1019,18 @@ sudo teqlif-restart
 
 | Özellik | Değer |
 |---------|-------|
-| Yazılım | Stalwart Mail Server (Rust, tek binary) |
+| Yazılım | Stalwart Mail Server v1.3.x (Rust, tek binary) |
 | Node | node2 (135.125.223.43) |
+| Servis adı | `stalwart.service` |
 | FQDN | mail.teqlif.com |
-| Protokoller | SMTP (25), Submission (465 TLS implicit) [587/STARTTLS kapalı], IMAP (993) |
-| Yönetim | Management REST API (`http://10.10.0.2:8080/api`) — Basic auth |
-| Admin HTTP | `10.10.0.2:8080` (WireGuard only) |
-| TLS | Let's Encrypt ACME (**tls-alpn-01, port 443**) |
+| Protokoller | SMTP (25), Submission (465 TLS implicit), IMAPS (993), HTTPS/webmail (443), Mgmt (8080 WG-only) |
+| Yönetim | Web admin arayüzü `https://mail.teqlif.com` — OAuth2 (ilk kurulumda tarayıcı wizard) |
+| Admin API | `http://10.10.0.2:8080` (WireGuard only; Bearer token ile) |
+| TLS | Let's Encrypt ACME (tls-alpn-01, port 443 — Stalwart'ın doğrudan sahip olduğu port) |
 | Webmail | Stalwart built-in webmail (`mail.teqlif.com`); `webmail.teqlif.com` → 301 redirect |
-| Depolama | RocksDB (index/meta) + filesystem (blobs) |
-| Backup | `teqlif-mail-backup.timer` — 02:30 UTC, 7 gün |
+| Config | JSON (`/opt/stalwart/etc/config.json`) + RocksDB (tüm ayarlar DB'de) |
+| Depolama | `/opt/stalwart/data/` (RocksDB — mail index + gövde + ayarlar) |
+| Backup | `teqlif-mail-backup.timer` — 03:50 UTC, 7 gün |
 
 ### 10.2 Mimari
 
@@ -1036,72 +1038,72 @@ sudo teqlif-restart
 İnternet (MTA)
      │  port 25
      ▼
-node2: stalwart-mail
-  ├── SMTP  :25   → gelen mail
-  ├── Sub   :465  → istemci gönderme (TLS implicit)  [587/STARTTLS kapalı]
-  ├── IMAP  :993  → istemci okuma (TLS implicit)
-  ├── HTTPS :443  → ACME TLS-ALPN-01 challenge + web admin fallback
-  └── Admin :8080 → sadece 10.10.0.2 (WireGuard)
+node2: stalwart.service
+  ├── SMTP   :25   → gelen mail (MTA-to-MTA)
+  ├── Sub    :465  → istemci gönderme (TLS implicit)  [587/STARTTLS kapalı]
+  ├── IMAPS  :993  → istemci okuma (TLS implicit)
+  ├── HTTPS  :443  → ACME TLS-ALPN-01 + webmail + OAuth2 + yönetim
+  ├── POP3S  :995  → (varsayılan, devre dışı bırakılabilir)
+  ├── Sieve  :4190 → (ManageSieve, kapalı tutulabilir)
+  └── Admin  :8080 → yönetim API (sadece 10.10.0.2 WireGuard)
 
-⚠️  Port 443 Çakışması (Bilinen Açık):
-  Stalwart 0.0.0.0:443'ü ACME TLS-ALPN-01 için tutar.
-  nginx normal modda 443'ü bağlayamaz; dr.conf/00-default-reject port 443 dinleyemez.
-  DR Workaround: runbook.sh stalwart-mail'i durdurur → nginx 443'ü alır.
-  Kalıcı Çözüm (TODO): DNS-01 ACME geçişi:
-    1. secrets.env'e CF_DNS_API_TOKEN ekle
-    2. config.toml: challenge = "dns-01" + provider.cloudflare.secret
-    3. bind = ["127.0.0.1:8443"] (443'ten çık)
-    4. nginx mail.conf: proxy mail.teqlif.com HTTPS → 127.0.0.1:8443
-
-Webmail: Stalwart built-in webmail (`https://mail.teqlif.com`)
+⚠️  Port 443: Stalwart sahip. nginx node2'de YOKTUR (servis kesintisi dışında).
+  Servis kesintisi senaryosu: stalwart durdurulur → nginx 443'ü alabilir.
   nginx conf.d/teqlif/webmail.conf: 301 redirect webmail.teqlif.com → https://mail.teqlif.com
-  (SnappyMail kaldırıldı; Stalwart kendi webmail arayüzüne sahip)
 
-Depolama:
-  /project/mail/data/db/     ← RocksDB (index + meta)
-  /project/mail/data/blobs/  ← Mail gövdeleri
-
-Config:
-  /project/mail/config/config.toml
-  /project/mail/config/dkim/       ← DKIM özel anahtarları
-  /project/mail/config/acme/       ← Let's Encrypt cache
-  /project/mail/config/.env.mail   ← Secrets (repoya girmez)
+Dizin yapısı:
+  /opt/stalwart/etc/config.json   ← {"@type":"RocksDb","path":"/opt/stalwart/data"}
+  /opt/stalwart/etc/.env          ← secrets (repoya girmez)
+  /opt/stalwart/etc/dkim/         ← DKIM özel anahtarları (*.pem, stalwart:stalwart 600)
+  /opt/stalwart/data/             ← RocksDB (tüm mail verisi + sistem ayarları)
 ```
 
-### 10.3 Güvenlik Katmanları
+### 10.3 İlk Kurulum — Browser Wizard
+
+v1.3.x'te ayarlar veritabanında saklanır. Temiz kurulumda (boş DB) OAuth2 istemcisi kayıtlı değildir;
+ilk admin girişi tarayıcı üzerinden `setup wizard` ile yapılır:
+
+```bash
+# Mac'ten SSH tüneli aç (monitor-tunnel alias zaten ~/.ssh/config'de tanımlı)
+ssh -N monitor-tunnel   # localhost:8080 → 10.10.0.2:8080
+
+# Tarayıcıda: http://localhost:8080/
+# Setup wizard: admin kullanıcısı oluştur
+# Şifre: /opt/stalwart/etc/.env → STALWART_RECOVERY_ADMIN değeri
+```
+
+Wizard tamamlandıktan sonra `.env`'den `STALWART_RECOVERY_ADMIN` satırını SİL ve servisi yeniden başlat.
+
+### 10.4 Güvenlik Katmanları
 
 | Katman | Mekanizma |
 |--------|-----------|
 | Ağ | UFW: sadece 25/443/465/993 açık (587/STARTTLS kapalı) |
 | Brute force | Stalwart dahili brute-force koruması + CrowdSec (linux+sshd) |
-| Kimlik doğrulama | SMTP AUTH zorunlu (open relay yok) |
-| Şifreleme (transit) | TLS 1.2+ zorunlu, STARTTLS enforce |
+| Kimlik doğrulama | SMTP AUTH zorunlu (open relay yok); web/IMAP OAuth2 |
+| Şifreleme (transit) | TLS 1.2+ zorunlu; 465/993 implicit TLS |
 | MTA bütünlüğü | SPF + DKIM + DMARC (her domain için) |
 | Gelen spam | Stalwart dahili spam filtresi + greylisting |
-| Admin erişimi | WireGuard (10.10.0.0/24) ile kısıtlı |
+| Admin erişimi | WireGuard (10.10.0.0/24) ile kısıtlı; OAuth2 Bearer token |
 | IP kara liste | Spamhaus DNSBL dahili entegrasyon |
 
-### 10.4 Multi-Domain Yönetimi
+### 10.5 Multi-Domain Yönetimi
 
-Hesaplar Management REST API (`POST http://10.10.0.2:8080/api/principal`, Basic auth `admin:<STALWART_ADMIN_SECRET>`) ile yönetilir.
-`stalwart-cli` TOML mode'da ayrı kurulum gerektirir ve varsayılan olarak kurulu değildir.
+Yönetim web arayüzü `https://mail.teqlif.com` — OAuth2 ile giriş yapılır.
+API erişimi için OAuth2 `device_code` akışı ile Bearer token alınır.
 
-SSH tüneli açarak API'ye erişim (Mac'ten):
+SSH tüneli açarak yönetim arayüzüne erişim (Mac'ten):
 ```bash
-ssh -N -L 8080:10.10.0.2:8080 nodeMonitor
-# → http://localhost:8080/admin/  (tarayıcı)
-# → http://localhost:8080/api/    (curl/REST)
+ssh -N monitor-tunnel   # localhost:8080 → 10.10.0.2:8080
+# Tarayıcı: http://localhost:8080/
 ```
 
-Örnek: Yeni hesap açma
-```bash
-curl -s -u admin:$STALWART_ADMIN_SECRET \
-  -X POST http://10.10.0.2:8080/api/principal \
-  -H "Content-Type: application/json" \
-  -d '{"type":"individual","name":"info","secrets":["<SIFRE>"],"emails":["info@yenidomain.com"]}'
-```
+Desteklenen domain'ler:
+- **teqlif.com** — teqlif uygulaması
+- **fikrimdir.com** — fikrimdir projesi
+- **thevetaris.com** — thevetaris projesi
 
-### 10.5 Gerekli DNS Kayıtları (Her Domain için)
+### 10.6 Gerekli DNS Kayıtları (Her Domain için)
 
 DKIM selector: `mail`, SPF: `~all` (soft fail), DMARC: `p=quarantine`.
 
@@ -1135,11 +1137,26 @@ TXT   _dmarc.thevetaris.com        →  "v=DMARC1; p=quarantine; rua=mailto:dmar
 PTR   135.125.223.43               →  mail.teqlif.com          (aynı IP, OVH panelinden)
 ```
 
-### 10.6 Backup Takvimi
+### 10.7 Gözlemlenebilirlik
+
+| Katman | Araç | Durum |
+|--------|------|-------|
+| Log akışı | Promtail → Loki (journal scrape, tüm systemd birimleri) | ✅ Aktif |
+| Servis sağlığı | `node_systemd_unit_state{name="stalwart.service"}` | ✅ Prometheus |
+| Prometheus metriği | `/api/telemetry/metrics` — Enterprise özelliği | ⛔ Ücretsiz sürümde yok |
+| OS metrikleri | node_exporter (10.10.0.2:9100) | ✅ Aktif |
+| Alert | `StalwartMailDown` — 3 dakika down → Telegram kritik | ✅ Alertmanager |
+
+Loki'de Stalwart logları:
+```
+{job="systemd-journal", node="node2"} |= "stalwart"
+```
+
+### 10.8 Backup Takvimi
 
 | Timer | Saat (UTC) | İçerik |
 |-------|-----------|--------|
-| `teqlif-mail-backup.timer` | **03:50** | RocksDB + blobs + DKIM anahtarları, 7 gün saklanır |
+| `teqlif-mail-backup.timer` | **03:50** | RocksDB (`/opt/stalwart/data/`) + DKIM anahtarları, 7 gün saklanır |
 
 ---
 
@@ -1286,7 +1303,7 @@ Bu bölüm `system_timing/V1.0/01_findings.md` verilerini kapsayan ve sistemin t
 | **03:00** | `teqlif-pg-dump.timer` | node1 PG → WireGuard → node2 HDD | Seri yazma |
 | **03:20** | `teqlif-clickhouse-backup.timer` | **nodeData'da** çalışır: CH yerel backup → rsync WG → node2 HDD | Seri yazma |
 | **03:40** | `teqlif-redis-backup.timer` | node2 Redis replica BGSAVE → node2 HDD | Seri yazma |
-| **03:50** | `teqlif-mail-backup.timer` | Stalwart RocksDB + DKIM → node2 HDD; trap ile stalwart-mail restart garantili | Seri yazma |
+| **03:50** | `teqlif-mail-backup.timer` | Stalwart RocksDB (`/opt/stalwart/data/`) + DKIM → node2 HDD; trap ile stalwart restart garantili | Seri yazma |
 | **05:30** | `teqlif-minio-backup.timer` | node1 MinIO → WireGuard → node2 HDD (3x retry); tamamlanınca PG `stream_recordings.node2_confirmed_at` setler | Seri yazma |
 | **06:00** | `teqlif-loki-backup.timer` | nodeMonitor Loki chunks → node2 HDD | Seri yazma |
 | **06:05** | `teqlif-uptime-kuma-backup.timer` | nodeMonitor Uptime Kuma MariaDB → node2 HDD | Seri yazma |
