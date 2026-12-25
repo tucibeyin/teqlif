@@ -57,9 +57,9 @@ protocol = "http"
 [acme."letsencrypt"]
 directory  = "https://acme-v02.api.letsencrypt.org/directory"
 challenge  = "tls-alpn-01"
-contact    = ["%{env:MAIL_ACME_CONTACT}%"]
+contact    = ["mailto:admin@teqlif.com"]
 cache-path = "/project/mail/config/acme"
-domains    = ["%{env:MAIL_HOSTNAME}%"]
+domains    = ["mail.teqlif.com", "mail.fikrimdir.com", "mail.thevetaris.com"]
 
 # ── Depolama ───────────────────────────────────────────────────────────────────
 # RocksDB: tüm depolama (index, meta, rate-limit, greylisting)
@@ -135,6 +135,24 @@ algorithm        = "rsa-sha256"
 domain           = "teqlif.com"
 selector         = "mail"
 private-key      = "%{file:/project/mail/config/dkim/teqlif.com.pem}%"
+headers          = ["From", "To", "Date", "Subject", "Message-ID"]
+canonicalization = "relaxed/relaxed"
+expire           = "7d"
+
+[signature."rsa-fikrimdir.com"]
+algorithm        = "rsa-sha256"
+domain           = "fikrimdir.com"
+selector         = "mail"
+private-key      = "%{file:/project/mail/config/dkim/fikrimdir.com.pem}%"
+headers          = ["From", "To", "Date", "Subject", "Message-ID"]
+canonicalization = "relaxed/relaxed"
+expire           = "7d"
+
+[signature."rsa-thevetaris.com"]
+algorithm        = "rsa-sha256"
+domain           = "thevetaris.com"
+selector         = "mail"
+private-key      = "%{file:/project/mail/config/dkim/thevetaris.com.pem}%"
 headers          = ["From", "To", "Date", "Subject", "Message-ID"]
 canonicalization = "relaxed/relaxed"
 expire           = "7d"
