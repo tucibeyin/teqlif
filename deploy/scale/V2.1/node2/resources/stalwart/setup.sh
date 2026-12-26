@@ -35,7 +35,9 @@ fi
 install -d -o stalwart -g stalwart -m 750 \
     "${STALWART_BASE}" \
     "${STALWART_BASE}/etc" \
-    "${STALWART_BASE}/data" \
+    "${STALWART_BASE}/data"
+# logs: 755 — Promtail (tucibeyin user) ve CrowdSec okuyabilmeli
+install -d -o stalwart -g stalwart -m 755 \
     "${STALWART_BASE}/logs"
 echo "[OK] Dizinler hazır: ${STALWART_BASE}/"
 
@@ -101,6 +103,12 @@ install -m 644 "${REPO_DIR}/../systemd/node_exporter-override.conf" \
 systemctl daemon-reload
 systemctl restart node_exporter 2>/dev/null || true
 echo "[OK] node_exporter override güncellendi"
+
+# ── 9. Promtail config — repo'dan doğrudan okunsun (drift yok) ───────────────
+# Loki/Prometheus ile aynı pattern: config repo path'inden symlink ile sunulur.
+ln -sf "${REPO_DIR}/promtail/config.yml" /etc/promtail/config.yml
+systemctl restart promtail 2>/dev/null || true
+echo "[OK] Promtail config repo'ya symlink edildi; stalwart job aktif"
 
 # ── Sonraki adımlar ───────────────────────────────────────────────────────────
 cat <<EOF

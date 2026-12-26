@@ -1193,10 +1193,10 @@ TXT   v1-rsa-20261225._domainkey.thevetaris.com → "v=DKIM1; k=rsa; p=MIIBIjANB
 Ruler konfigürasyonu (`loki.yml`): `ruler.storage.local.directory` git repo'dan doğrudan okunur — `git pull` ile kurallar güncellenir, deploy script gereksiz.
 
 ```bash
-# Loki ruler durumu kontrol
-curl -s http://10.10.0.99:3100/ruler/api/v1/rules | python3 -m json.tool
-# Aktif alert'ler
-curl -s http://10.10.0.99:3100/ruler/api/v1/alerts | python3 -m json.tool
+# Loki ruler yüklü kurallar (Loki 3.x — X-Scope-OrgID: fake gerekli)
+curl -s -H 'X-Scope-OrgID: fake' http://10.10.0.99:3100/prometheus/api/v1/rules | python3 -m json.tool
+# Stalwart log akışı — node2 promtail
+# /etc/promtail/config.yml → repo symlink; git pull yeterli
 ```
 
 ### 10.8 Backup Takvimi
