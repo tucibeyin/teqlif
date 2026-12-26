@@ -4,8 +4,9 @@
 # İdempotent: birden fazla kez çalıştırılabilir
 #
 # Dizin yapısı (tüm projelerden bağımsız):
-#   /opt/stalwart/etc/        config.json + .env + dkim/
-#   /opt/stalwart/data/       RocksDB (tüm mail verisi)
+#   /opt/stalwart/etc/        config.json + .env
+#   /opt/stalwart/data/       RocksDB (tüm mail verisi + DKIM özel anahtarları)
+#   /opt/stalwart/logs/       Günlük rotate log (debug, CrowdSec tarafından okunur)
 #   Kullanıcı: stalwart (sistem kullanıcısı)
 #
 # v1.3.x NOT: config formatı JSON (TOML değil).
@@ -30,11 +31,12 @@ else
 fi
 
 # ── 2. Dizinler ────────────────────────────────────────────────────────────────
+# Not: /opt/stalwart/etc/dkim/ oluşturulmaz — v1.3.x DKIM anahtarları RocksDB'de.
 install -d -o stalwart -g stalwart -m 750 \
     "${STALWART_BASE}" \
     "${STALWART_BASE}/etc" \
-    "${STALWART_BASE}/etc/dkim" \
-    "${STALWART_BASE}/data"
+    "${STALWART_BASE}/data" \
+    "${STALWART_BASE}/logs"
 echo "[OK] Dizinler hazır: ${STALWART_BASE}/"
 
 # ── 3. Binary kurulumu ─────────────────────────────────────────────────────────

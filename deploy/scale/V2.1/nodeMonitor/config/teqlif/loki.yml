@@ -45,3 +45,13 @@ compactor:
   retention_enabled: true
   retention_delete_delay: 2h
   delete_request_store: filesystem
+
+ruler:
+  alertmanager_url: http://10.10.0.99:9093
+  enable_alertmanager_v2: true
+  storage:
+    type: local
+    local:
+      # Git repo'dan doğrudan okunur — git pull yeterli, deploy script gereksiz
+      directory: /var/www/teqlif.com/deploy/scale/V2.1/nodeMonitor/config/teqlif/loki-rules
+  rule_path: /opt/monitor/teqlif/loki/data/ruler-tmp

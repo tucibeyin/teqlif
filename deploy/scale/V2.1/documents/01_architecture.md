@@ -1165,22 +1165,69 @@ TXT   v1-rsa-20261225._domainkey.thevetaris.com → "v=DKIM1; k=rsa; p=MIIBIjANB
 
 | Katman | Araç | Durum |
 |--------|------|-------|
-| Log akışı | Promtail → Loki (journal scrape, tüm systemd birimleri) | ✅ Aktif |
-| Servis sağlığı | `node_systemd_unit_state{name="stalwart.service"}` | ✅ Prometheus |
+| Log yazma | `/opt/stalwart/logs/stalwart.log.*` — debug level, daily rotate | ✅ Aktif |
+| **Loki log akışı** | node2 Promtail `{job="stalwart"}` → nodeMonitor Loki | ✅ Aktif |
+| **Loki alert kuralları** | `stalwart_loki` grubu — 3 alert (auth spike, delivery failure, store error) | ✅ Aktif |
+| Servis sağlığı (Prometheus) | `node_systemd_unit_state{name="stalwart.service"}` → `StalwartMailDown` alert | ✅ Aktif |
 | Prometheus metriği | `/api/telemetry/metrics` — Enterprise özelliği | ⛔ Ücretsiz sürümde yok |
 | OS metrikleri | node_exporter (10.10.0.2:9100) | ✅ Aktif |
-| Alert | `StalwartMailDown` — 3 dakika down → Telegram kritik | ✅ Alertmanager |
+| CrowdSec | Per-IP auth.failed brute-force → nftables ban (§10.9) | ✅ Aktif |
 
-Loki'de Stalwart logları:
+**Log formatı** (plain text, key=value çiftleri):
 ```
-{job="systemd-journal", node="node2"} |= "stalwart"
+2026-12-26T01:16:31Z DEBUG Authentication failed (auth.failed) listenerId = "imaps", remoteIp = 1.2.3.4, ...
+```
+
+**Tracer konfigürasyonu** (JMAP `x:Tracer/set`):
+- `path: /opt/stalwart/logs`, `prefix: stalwart.log`, `rotate: daily`, `level: debug`
+- `ReadWritePaths` systemd unit'e `/opt/stalwart/logs` eklendi (repo'da güncel)
+
+**Loki ruler kuralları** (`nodeMonitor/config/teqlif/loki-rules/fake/stalwart.yml`):
+
+| Alert | Koşul | Severity |
+|-------|-------|----------|
+| `StalwartAuthFailedSpike` | `auth.failed` sayısı > 50 / 15dk | warning |
+| `StalwartDeliveryFailed` | `queue.message.failed` sayısı > 10 / 10dk | warning |
+| `StalwartStoreError` | `store.unexpected-error` sayısı > 3 / 5dk | critical |
+
+Ruler konfigürasyonu (`loki.yml`): `ruler.storage.local.directory` git repo'dan doğrudan okunur — `git pull` ile kurallar güncellenir, deploy script gereksiz.
+
+```bash
+# Loki ruler durumu kontrol
+curl -s http://10.10.0.99:3100/ruler/api/v1/rules | python3 -m json.tool
+# Aktif alert'ler
+curl -s http://10.10.0.99:3100/ruler/api/v1/alerts | python3 -m json.tool
 ```
 
 ### 10.8 Backup Takvimi
 
 | Timer | Saat (UTC) | İçerik |
 |-------|-----------|--------|
-| `teqlif-mail-backup.timer` | **03:50** | RocksDB (`/opt/stalwart/data/`) + DKIM anahtarları, 7 gün saklanır |
+| `teqlif-mail-backup.timer` | **03:50** | RocksDB (`/opt/stalwart/data/`) + `config.json` + `.env`, 7 gün saklanır |
+
+Not: DKIM özel anahtarları RocksDB içinde — ayrıca `etc/dkim/` yedeklenmez.
+
+### 10.9 CrowdSec Entegrasyonu (ADR-18)
+
+Stalwart auth.failed event'leri CrowdSec tarafından parse edilir; 10 başarısız giriş / 5 dk → nftables ban.
+
+| Dosya | Konum |
+|-------|-------|
+| Acquisition | `/etc/crowdsec/acquis.d/stalwart.yaml` |
+| Parser | `/etc/crowdsec/parsers/s01-parse/stalwart-logs.yaml` |
+| Scenario | `/etc/crowdsec/scenarios/stalwart-bf.yaml` |
+| Repo şablonları | `deploy/scale/V2.1/node2/resources/crowdsec/` |
+| Deploy | `sudo bash crowdsec/deploy.sh` |
+
+Parser event filter: `(auth.failed)` satırından `remoteIp` extract edilir.
+Scenario: `capacity: 10`, `leakspeed: 30s`, `blackhole: 10m`.
+
+```bash
+# Durum kontrolü
+sudo cscli parsers list | grep stalwart
+sudo cscli scenarios list | grep stalwart
+sudo cscli metrics | grep stalwart
+```
 
 ---
 

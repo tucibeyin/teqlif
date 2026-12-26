@@ -24,7 +24,8 @@ sudo systemctl stop stalwart
 
 tar -czf "${DEST_TMP}" \
     /opt/stalwart/data \
-    /opt/stalwart/etc/dkim
+    /opt/stalwart/etc/config.json \
+    /opt/stalwart/etc/.env
 
 # Bütünlük doğrulaması — bozuk arşiv sentinel yazılmadan önce tespit edilir
 tar -tzf "${DEST_TMP}" >/dev/null

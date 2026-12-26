@@ -227,3 +227,4 @@ Tüm önemli mimari kararlar README.md §9'da ADR olarak kayıt altındadır. Ye
 | §70 | ClickHouse backup nodeData'ya taşındı (node2'den kaldırıldı) |
 | ADR-16 | nginx per-project subdirectory izolasyonu: `conf.d/<proje>/`; `00-shared/` global; `sync_nginx()` sadece kendi subdir'ine dokunur |
 | ADR-17 | nginx güvenlik taban çizgisi: `$remote_addr` (IP spoofing önlemi), `$global_blocked_ip`, `00-default-reject.conf`, CF mTLS, `Connection ""` keepalive, `/static/` başlık tekrarı |
+| ADR-18 | Stalwart mail sunucusu hostname: proje-nötr `mail.tucibeyin.com` (teqlif.com değil); CrowdSec custom parser/scenario auth.failed → nftables ban |

@@ -1,0 +1,34 @@
+groups:
+  - name: stalwart_loki
+    # 5 dakikada bir değerlendirilir. Range vektörler bu pencereyi aşar → kesintisiz izleme.
+    interval: 5m
+    rules:
+      # ── Brute-force: global oran (CrowdSec per-IP; bu total akış) ─────────────
+      - alert: StalwartAuthFailedSpike
+        expr: sum(count_over_time({job="stalwart"} |= "auth.failed" [15m])) > 50
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Stalwart: yüksek auth başarısız oranı"
+          description: "Son 15 dakikada {{ $value }} başarısız giriş denemesi (tüm IP'ler). CrowdSec per-IP ban devrede; anormal trafik araştır."
+
+      # ── Delivery hataları ───────────────────────────────────────────────────
+      - alert: StalwartDeliveryFailed
+        expr: sum(count_over_time({job="stalwart"} |= "queue.message.failed" [10m])) > 10
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Stalwart: yüksek mesaj iletim hatası"
+          description: "Son 10 dakikada {{ $value }} mesaj iletilemedi. DNS/blacklist/MX sorunu olabilir."
+
+      # ── RocksDB depolama hatası ─────────────────────────────────────────────
+      - alert: StalwartStoreError
+        expr: sum(count_over_time({job="stalwart"} |= "store.unexpected-error" [5m])) > 3
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Stalwart: beklenmeyen depolama hatası"
+          description: "Son 5 dakikada {{ $value }} RocksDB depolama hatası. Disk veya veri bütünlüğünü kontrol et: df -h /opt/stalwart/data"

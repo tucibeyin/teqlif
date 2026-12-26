@@ -25,6 +25,15 @@ scrape_configs:
       - source_labels: [__journal__systemd_unit]
         target_label: unit
 
+  # Stalwart mail log dosyaları — auth.failed, delivery, queue events
+  - job_name: stalwart
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: stalwart
+          node: node2
+          __path__: /opt/stalwart/logs/stalwart.log*
+
   # Nginx DR logları
   - job_name: nginx-dr
     static_configs:
