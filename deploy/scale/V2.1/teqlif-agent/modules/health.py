@@ -82,7 +82,7 @@ _ALL_SERVICES = [
     "minio",
     "clickhouse-server",
     "haproxy",
-    "stalwart-mail",
+    "stalwart",
     "restic-rest-server",               # node101 — offsite backup hedef
 ]
 
@@ -235,7 +235,7 @@ class HealthMonitor:
             "minio":                             "MinIO",
             "clickhouse-server":      "ClickHouse",
             "haproxy":                "HAProxy",
-            "stalwart-mail":          "Stalwart Mail",
+            "stalwart":               "Stalwart Mail",
             "restic-rest-server":     "Restic REST Server (node101)",
         }
         for svc, data in services.items():
