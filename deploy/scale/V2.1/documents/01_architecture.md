@@ -1069,7 +1069,7 @@ Dizin yapısı:
 Şifreler `secrets.env`'de (mail_*_password).
 
 **TLS (ACME — Let's Encrypt, TLS-ALPN-01):**
-- mail.tucibeyin.com ✓, mail.teqlif.com ✓, mail.fikrimdir.com ✓, mail.thevetaris.com ✓ → 90 günlük cert, otomatik yenilenir.
+- mail.tucibeyin.com ✓ (SAN: autoconfig, autodiscover, mta-sts, ua-auto-config), mail.teqlif.com ✓, mail.fikrimdir.com ✓, mail.thevetaris.com ✓ → 90 günlük cert, otomatik yenilenir.
 
 **STALWART_RECOVERY_ADMIN:** Kaldırıldı (`/opt/stalwart/etc/.env`). Admin hesabı DB'de kayıtlı.
 Acil kurtarma için: `echo "STALWART_RECOVERY_ADMIN=admin:<şifre>" >> /opt/stalwart/etc/.env` + restart, işten sonra kaldır.
