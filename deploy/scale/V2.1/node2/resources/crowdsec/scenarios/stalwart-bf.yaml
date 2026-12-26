@@ -1,0 +1,18 @@
+# Stalwart Mail Server brute-force scenario for CrowdSec
+#
+# Triggers on repeated auth.failed events from the same IP.
+# Thresholds: 10 failures in 5 minutes → ban
+# Protocols covered: IMAPS (993), Submission TLS (465), HTTP admin (443)
+
+type: leaky
+name: stalwart/stalwart-bf
+description: "Stalwart Mail Server brute force (IMAP/SMTP/admin)"
+filter: "evt.Meta.service == 'stalwart' && evt.Meta.log_type == 'auth.failed'"
+groupby: "evt.Meta.source_ip"
+capacity: 10
+leakspeed: "30s"
+blackhole: 10m
+labels:
+  service: stalwart
+  type: brute-force
+  remediation: true

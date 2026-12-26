@@ -1,0 +1,27 @@
+# Stalwart Mail Server log parser for CrowdSec
+# Parses auth.failed events and extracts remoteIp as the source IP to block.
+#
+# Log format:
+#   <ISO8601> <LEVEL> <message> (<event.type>) key = "value", ... remoteIp = <IP>, ...
+#
+# Example:
+#   2026-12-26T01:16:31Z DEBUG Authentication failed (auth.failed) listenerId = "imaps",
+#     localPort = 993, remotePort = 43815, accountName = "user@domain.com",
+#     reason = "Account not found", remoteIp = 1.2.3.4
+
+filter: "evt.Line.Labels.type == 'stalwart'"
+name: stalwart/stalwart-logs
+description: "Stalwart Mail Server authentication failure parser"
+nodes:
+  - grok:
+      pattern: '%{TIMESTAMP_ISO8601:timestamp} %{WORD:log_level} %{DATA:evt_message} \(%{DATA:event_type}\)%{GREEDYDATA}remoteIp = %{IP:src_ip}%{GREEDYDATA}'
+      apply_on: Line.Raw
+    statics:
+      - meta: service
+        value: stalwart
+      - meta: log_type
+        expression: evt.Parsed.event_type
+      - meta: source_ip
+        expression: evt.Parsed.src_ip
+      - target: evt.StrTime
+        expression: evt.Parsed.timestamp
