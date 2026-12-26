@@ -1119,15 +1119,15 @@ Desteklenen domain'ler:
 Stalwart v1.3.2 her domain için 2 DKIM imzası oluşturur: Ed25519 + RSA.
 Selector şablonu: `v{version}-{algorithm}-{date}` (otomatik rotasyon: 90 gün).
 
-**tucibeyin.com** — Cloudflare (CF_ADMIN_TOKEN) ⚠️ DNS kayıtları eklenecek
+**tucibeyin.com** — Cloudflare (CF_ADMIN_TOKEN) ✓ Tüm kayıtlar eklendi (2026-12-26)
 ```
 A     mail.tucibeyin.com       →  135.125.223.43           ✓ Eklendi
-MX    tucibeyin.com            →  mail.tucibeyin.com  10   ⚠ EKLENECEK
-TXT   tucibeyin.com            →  "v=spf1 mx -all"         ⚠ EKLENECEK
-TXT   _dmarc.tucibeyin.com     →  "v=DMARC1; p=reject; rua=mailto:postmaster@tucibeyin.com"  ⚠ EKLENECEK
-TXT   v1-ed25519-20261226._domainkey.tucibeyin.com → "v=DKIM1; k=ed25519; h=sha256; p=yDRtwnGrkoQ/HlmpQ7RwIh8gxk8PvWYDNdX3J8tVJIs="  ⚠ EKLENECEK
-TXT   v1-rsa-20261226._domainkey.tucibeyin.com → "v=DKIM1; k=rsa; h=sha256; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq4DyHKhNkX/yuYmrEQ6X8+JEWHrNSHs2u4w8wYiaYdLn8G7MtOmT6V4Ux9SGxfkiVu1mclZNv5129OAuSEgmfAN7ffRwegYrceK1cQj/tCMmRm9lkm5/0kKtxKbubXaYJBPEYTCNzY8koSrFF1K3iz1k+R7RpjtkMSFJfFkde1Te5Zf7vUJWrPdpzNc/s3p34cSJqEku+aMN40dwz6OKgckbbk/5eOdC+vALG1G5FbvuedPaJk/iRcstKNqwzvcM5/cspntlS6ZpVyeYcXEltSde423f3W/AIVxAyEKPNXpKcUcM6aL+6zXorxsBTJBX44Dgc2rdrWTu4+1BZwRGWwIDAQAB"  ⚠ EKLENECEK
-PTR   135.125.223.43           →  mail.tucibeyin.com       ⚠ OVH panelinden güncellenmeli (eski: mail.teqlif.com)
+MX    tucibeyin.com            →  mail.tucibeyin.com  10   ✓ Eklendi
+TXT   tucibeyin.com            →  "v=spf1 mx -all"         ✓ Eklendi
+TXT   _dmarc.tucibeyin.com     →  "v=DMARC1; p=reject; rua=mailto:postmaster@tucibeyin.com"  ✓ Eklendi
+TXT   v1-ed25519-20261226._domainkey.tucibeyin.com → "v=DKIM1; k=ed25519; h=sha256; p=yDRtwnGrkoQ/HlmpQ7RwIh8gxk8PvWYDNdX3J8tVJIs="  ✓ Eklendi
+TXT   v1-rsa-20261226._domainkey.tucibeyin.com → "v=DKIM1; k=rsa; h=sha256; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq4DyHKhNkX/yuYmrEQ6X8+JEWHrNSHs2u4w8wYiaYdLn8G7MtOmT6V4Ux9SGxfkiVu1mclZNv5129OAuSEgmfAN7ffRwegYrceK1cQj/tCMmRm9lkm5/0kKtxKbubXaYJBPEYTCNzY8koSrFF1K3iz1k+R7RpjtkMSFJfFkde1Te5Zf7vUJWrPdpzNc/s3p34cSJqEku+aMN40dwz6OKgckbbk/5eOdC+vALG1G5FbvuedPaJk/iRcstKNqwzvcM5/cspntlS6ZpVyeYcXEltSde423f3W/AIVxAyEKPNXpKcUcM6aL+6zXorxsBTJBX44Dgc2rdrWTu4+1BZwRGWwIDAQAB"  ✓ Eklendi
+PTR   135.125.223.43           →  mail.tucibeyin.com       ✓ OVH güncellendi (2026-12-26)
 ```
 
 **teqlif.com** — Cloudflare (zone: 00937d72408839acf844a92611abc54b, CF_ADMIN_TOKEN)
@@ -1138,7 +1138,7 @@ TXT   teqlif.com               →  "v=spf1 ip4:135.125.223.43 -all"  ✓ Mevcut
 TXT   _dmarc.teqlif.com        →  "v=DMARC1; p=quarantine; rua=mailto:admin@teqlif.com"  ✓ Mevcut
 TXT   v1-ed25519-20261225._domainkey.teqlif.com → "v=DKIM1; k=ed25519; p=0b2ofqh03gY3nd90GFk/t4X/YBOyJDDQ1mUTej+l6Ps="  ✓ Eklendi
 TXT   v1-rsa-20261225._domainkey.teqlif.com → "v=DKIM1; k=rsa; p=MIIBIjAN..."  ✓ Eklendi
-PTR   135.125.223.43           →  mail.tucibeyin.com       ⚠ OVH panelinden güncellenmeli
+PTR   135.125.223.43           →  mail.tucibeyin.com       ✓ OVH güncellendi (2026-12-26)
 ```
 
 **fikrimdir.com** — Cloudflare (farklı hesap — API erişimi yok, MANUEL ekle)

@@ -85,7 +85,7 @@ apt-get install -y smartmontools jq
 mkdir -p /var/lib/node_exporter/textfile_collector
 chmod 755 "${REPO_ROOT}/deploy/scale/V2.1/common/scripts/smart_collect.sh"
 
-# node_exporter drop-in: textfile_collector ekle (stalwart-mail collector korunur)
+# node_exporter drop-in: textfile_collector + stalwart.service systemd collector
 mkdir -p /etc/systemd/system/node_exporter.service.d
 cp "${NODE_DIR}/systemd/node_exporter-override.conf" \
    /etc/systemd/system/node_exporter.service.d/override.conf

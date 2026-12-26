@@ -300,9 +300,9 @@ if $prereq_ok; then
     # Stalwart'ı durdur → nginx 443'ü bağlayabilir.
     # Mail servisi (25/465/993) DR boyunca durur — teqlif.com ayakta kalması öncelik.
     # Kalıcı çözüm: Stalwart → DNS-01 ACME + 127.0.0.1:8443 (bkz. 01_architecture.md)
-    if systemctl is-active stalwart-mail >/dev/null 2>&1; then
-        systemctl stop stalwart-mail
-        log_ok "stalwart-mail durduruldu (nginx port 443 için — P0 DR güvenliği)"
+    if systemctl is-active stalwart >/dev/null 2>&1; then
+        systemctl stop stalwart
+        log_ok "stalwart durduruldu (nginx port 443 için — P0 DR güvenliği)"
     fi
 
     # nginx config güncelle ve başlat

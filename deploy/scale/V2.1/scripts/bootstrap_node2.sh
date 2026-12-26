@@ -109,7 +109,7 @@ DROPIN
     # DMS script çalıştırma izni
     chmod 755 "${node_dir}/resources/scripts/nodemonitor_dms_check.sh"
 
-    # node_exporter drop-in override — systemd collector (stalwart-mail.service izleme)
+    # node_exporter drop-in override — systemd collector (stalwart.service izleme)
     mkdir -p /etc/systemd/system/node_exporter.service.d
     cp "${REPO_DIR}/deploy/scale/V2.1/node2/systemd/node_exporter-override.conf" \
         /etc/systemd/system/node_exporter.service.d/override.conf
