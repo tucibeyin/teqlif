@@ -19,8 +19,8 @@ exec >> "${LOGFILE}" 2>&1
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) mail_backup: start"
 
 # RocksDB tutarlı snapshot için servisi durdur — trap: tar başarısız olsa bile servis yeniden başlar
-trap 'sudo systemctl start stalwart 2>/dev/null || true; rm -f "${DEST_TMP:-}"' EXIT
-sudo systemctl stop stalwart
+trap 'systemctl start stalwart 2>/dev/null || true; rm -f "${DEST_TMP:-}"' EXIT
+systemctl stop stalwart
 
 tar -czf "${DEST_TMP}" \
     /opt/stalwart/data \
@@ -31,7 +31,7 @@ tar -czf "${DEST_TMP}" \
 tar -tzf "${DEST_TMP}" >/dev/null
 mv "${DEST_TMP}" "${DEST}"
 
-sudo systemctl start stalwart
+systemctl start stalwart
 
 # Sentinel: health.py bu dosyanın mtime'ına bakar
 touch "${BACKUP_DIR}/.last_mail_backup_ok"
