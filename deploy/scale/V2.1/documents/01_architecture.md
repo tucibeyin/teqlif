@@ -1022,12 +1022,12 @@ sudo teqlif-restart
 | Yazılım | Stalwart Mail Server v1.3.x (Rust, tek binary) |
 | Node | node2 (135.125.223.43) |
 | Servis adı | `stalwart.service` |
-| FQDN | mail.teqlif.com |
+| FQDN | **mail.tucibeyin.com** (proje-nötr altyapı sunucusu — teqlif'e özgü değil) |
 | Protokoller | SMTP (25), Submission (465 TLS implicit), IMAPS (993), HTTPS/webmail (443), Mgmt (8080 WG-only) |
-| Yönetim | Web admin arayüzü `https://mail.teqlif.com` — OAuth2 (ilk kurulumda tarayıcı wizard) |
+| Yönetim | Web admin arayüzü `https://mail.tucibeyin.com/admin/` — OAuth2 |
 | Admin API | `http://10.10.0.2:8080` (WireGuard only; Bearer token ile) |
 | TLS | Let's Encrypt ACME (tls-alpn-01, port 443 — Stalwart'ın doğrudan sahip olduğu port) |
-| Webmail | Stalwart built-in webmail (`mail.teqlif.com`); `webmail.teqlif.com` → 301 redirect |
+| Webmail | Stalwart built-in webmail (`mail.tucibeyin.com`); `webmail.teqlif.com` + `webmail.tucibeyin.com` → 301 redirect |
 | Config | JSON (`/opt/stalwart/etc/config.json`) + RocksDB (tüm ayarlar DB'de) |
 | Depolama | `/opt/stalwart/data/` (RocksDB — mail index + gövde + ayarlar) |
 | Backup | `teqlif-mail-backup.timer` — 03:50 UTC, 7 gün |
@@ -1049,7 +1049,7 @@ node2: stalwart.service
 
 Port dağılımı:
   Port 443: Stalwart sahip (ACME TLS-ALPN-01 + webmail + OAuth2).
-  Port  80: nginx sahip (webmail.teqlif.com → https://mail.teqlif.com 301 redirect).
+  Port  80: nginx sahip (webmail.teqlif.com + webmail.tucibeyin.com → https://mail.tucibeyin.com 301 redirect).
   Admin :8080: sadece WireGuard (10.10.0.2) üzerinden erişilir.
 
 Dizin yapısı:
@@ -1060,26 +1060,28 @@ Dizin yapısı:
 
 ### 10.3 Kurulum Durumu (2026-12-26 tamamlandı)
 
-**Hesaplar (12 hesap — tümü şifreli):**
+**Hesaplar (13 hesap — tümü şifreli):**
 - teqlif.com: admin, support, noreply, info, destek, teqlif, test
 - fikrimdir.com: iletisim
 - thevetaris.com: admin, info, support, destek
+- tucibeyin.com: me
 
 Şifreler `secrets.env`'de (mail_*_password).
 
 **TLS (ACME — Let's Encrypt, TLS-ALPN-01):**
-- mail.teqlif.com, mail.fikrimdir.com, mail.thevetaris.com → 90 günlük cert, otomatik yenilenir.
+- mail.tucibeyin.com ✓, mail.teqlif.com ✓, mail.fikrimdir.com ✓, mail.thevetaris.com ✓ → 90 günlük cert, otomatik yenilenir.
 
 **STALWART_RECOVERY_ADMIN:** Kaldırıldı (`/opt/stalwart/etc/.env`). Admin hesabı DB'de kayıtlı.
-Acil kurtarma için: `STALWART_RECOVERY_ADMIN=admin:<stalwart_admin_secret>` ekle, restart et, işten sonra kaldır.
+Acil kurtarma için: `echo "STALWART_RECOVERY_ADMIN=admin:<şifre>" >> /opt/stalwart/etc/.env` + restart, işten sonra kaldır.
 
 **Yeni kurulumda:**
 ```bash
 # 1. Temiz DB başlat (STALWART_RECOVERY_ADMIN ile)
-# 2. SSH tünel: ssh -N monitor-tunnel  # localhost:8080 → 10.10.0.2:8080
-# 3. http://localhost:8080/ → OAuth2 device flow ile admin token al
-# 4. JMAP API ile domain/hesap/ACME yapılandır (create_accounts.py, setup_acme.py)
-# 5. STALWART_RECOVERY_ADMIN kaldır, restart et
+# 2. SSH tünel: ssh -L 8081:10.10.0.2:8081 node2  # recovery port
+# 3. http://localhost:8081/ → OAuth2 device flow ile admin token al
+# 4. JMAP API ile domain/hesap/ACME yapılandır
+# 5. STALWART_RECOVERY_ADMIN kaldır: sed -i '/STALWART_RECOVERY_ADMIN/d' /opt/stalwart/etc/.env
+# 6. restart et
 ```
 
 ### 10.4 Güvenlik Katmanları
@@ -1097,16 +1099,17 @@ Acil kurtarma için: `STALWART_RECOVERY_ADMIN=admin:<stalwart_admin_secret>` ekl
 
 ### 10.5 Multi-Domain Yönetimi
 
-Yönetim web arayüzü `https://mail.teqlif.com` — OAuth2 ile giriş yapılır.
-API erişimi için OAuth2 `device_code` akışı ile Bearer token alınır.
+Yönetim web arayüzü `https://mail.tucibeyin.com/admin/` — OAuth2 ile giriş yapılır.
+API erişimi için OAuth2 `device_code` akışı ile Bearer token alınır (1 saat ömür).
 
-SSH tüneli açarak yönetim arayüzüne erişim (Mac'ten):
+SSH tüneli açarak recovery portuna erişim (Mac'ten):
 ```bash
-ssh -N monitor-tunnel   # localhost:8080 → 10.10.0.2:8080
-# Tarayıcı: http://localhost:8080/
+ssh -L 8081:10.10.0.2:8081 node2   # recovery port (sadece STALWART_RECOVERY_ADMIN aktifken)
+# Tarayıcı: http://localhost:8081/
 ```
 
 Desteklenen domain'ler:
+- **tucibeyin.com** — altyapı sahibi (server hostname, proje-nötr)
 - **teqlif.com** — teqlif uygulaması
 - **fikrimdir.com** — fikrimdir projesi
 - **thevetaris.com** — thevetaris projesi
@@ -1116,6 +1119,17 @@ Desteklenen domain'ler:
 Stalwart v1.3.2 her domain için 2 DKIM imzası oluşturur: Ed25519 + RSA.
 Selector şablonu: `v{version}-{algorithm}-{date}` (otomatik rotasyon: 90 gün).
 
+**tucibeyin.com** — Cloudflare (CF_ADMIN_TOKEN) ⚠️ DNS kayıtları eklenecek
+```
+A     mail.tucibeyin.com       →  135.125.223.43           ✓ Eklendi
+MX    tucibeyin.com            →  mail.tucibeyin.com  10   ⚠ EKLENECEK
+TXT   tucibeyin.com            →  "v=spf1 mx -all"         ⚠ EKLENECEK
+TXT   _dmarc.tucibeyin.com     →  "v=DMARC1; p=reject; rua=mailto:postmaster@tucibeyin.com"  ⚠ EKLENECEK
+TXT   v1-ed25519-20261226._domainkey.tucibeyin.com → "v=DKIM1; k=ed25519; h=sha256; p=yDRtwnGrkoQ/HlmpQ7RwIh8gxk8PvWYDNdX3J8tVJIs="  ⚠ EKLENECEK
+TXT   v1-rsa-20261226._domainkey.tucibeyin.com → "v=DKIM1; k=rsa; h=sha256; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq4DyHKhNkX/yuYmrEQ6X8+JEWHrNSHs2u4w8wYiaYdLn8G7MtOmT6V4Ux9SGxfkiVu1mclZNv5129OAuSEgmfAN7ffRwegYrceK1cQj/tCMmRm9lkm5/0kKtxKbubXaYJBPEYTCNzY8koSrFF1K3iz1k+R7RpjtkMSFJfFkde1Te5Zf7vUJWrPdpzNc/s3p34cSJqEku+aMN40dwz6OKgckbbk/5eOdC+vALG1G5FbvuedPaJk/iRcstKNqwzvcM5/cspntlS6ZpVyeYcXEltSde423f3W/AIVxAyEKPNXpKcUcM6aL+6zXorxsBTJBX44Dgc2rdrWTu4+1BZwRGWwIDAQAB"  ⚠ EKLENECEK
+PTR   135.125.223.43           →  mail.tucibeyin.com       ⚠ OVH panelinden güncellenmeli (eski: mail.teqlif.com)
+```
+
 **teqlif.com** — Cloudflare (zone: 00937d72408839acf844a92611abc54b, CF_ADMIN_TOKEN)
 ```
 A     mail.teqlif.com          →  135.125.223.43           ✓ Mevcut
@@ -1124,7 +1138,7 @@ TXT   teqlif.com               →  "v=spf1 ip4:135.125.223.43 -all"  ✓ Mevcut
 TXT   _dmarc.teqlif.com        →  "v=DMARC1; p=quarantine; rua=mailto:admin@teqlif.com"  ✓ Mevcut
 TXT   v1-ed25519-20261225._domainkey.teqlif.com → "v=DKIM1; k=ed25519; p=0b2ofqh03gY3nd90GFk/t4X/YBOyJDDQ1mUTej+l6Ps="  ✓ Eklendi
 TXT   v1-rsa-20261225._domainkey.teqlif.com → "v=DKIM1; k=rsa; p=MIIBIjAN..."  ✓ Eklendi
-PTR   135.125.223.43           →  mail.teqlif.com          (OVH panelinden)
+PTR   135.125.223.43           →  mail.tucibeyin.com       ⚠ OVH panelinden güncellenmeli
 ```
 
 **fikrimdir.com** — Cloudflare (farklı hesap — API erişimi yok, MANUEL ekle)
