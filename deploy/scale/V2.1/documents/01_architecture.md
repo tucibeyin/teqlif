@@ -1147,8 +1147,8 @@ A     mail.fikrimdir.com          →  135.125.223.43           ✓ Mevcut
 MX    fikrimdir.com               →  mail.fikrimdir.com  10   ✓ Mevcut
 TXT   fikrimdir.com               →  "v=spf1 ip4:135.125.223.43 -all"  ✓ Mevcut
 TXT   _dmarc.fikrimdir.com        →  "v=DMARC1; p=none; rua=mailto:iletisim@fikrimdir.com"  ✓ Mevcut
-TXT   v1-ed25519-20261225._domainkey.fikrimdir.com → "v=DKIM1; k=ed25519; p=NoeVf/TrUi5MN3qxG3SNjg1ZoFhAzu9nEnEJuj6NG4M="  ⚠ EKLENECEK
-TXT   v1-rsa-20261225._domainkey.fikrimdir.com → "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4dgwYE+vkf9pdDAt9IED/5qQiba/l67WL3azhzm7RVsEzceerR9cFFc4mAA/zQlp3B/IuSVFE43JFQ2L9g/SLou5Agojm7ZoQg3lYVkWIu2ndU3bfReRSy1OEm4KbDfaMujWrj5U6+MoutTdvSF4jnekwOC6OnpsjXLIVa2wv+gAUr3S5qZ8UfPsMLhzQIt7qHRUJxS3uDg7Pc5FNrwPxTxjPWG1Sb3Z5pHw1HCN1ByvfkxIzv+l5EMfE/tUtYzw2bG0qjWolqGyOXA29pbYKE8xO3EabS8l7QmMJzl3WnqFDJzKghcfXxRNECHSDP73ZQMFe+DxnqTSQhC9ZWyhhwIDAQAB"  ⚠ EKLENECEK
+TXT   v1-ed25519-20261225._domainkey.fikrimdir.com → "v=DKIM1; k=ed25519; p=NoeVf/TrUi5MN3qxG3SNjg1ZoFhAzu9nEnEJuj6NG4M="  ✓ Eklendi
+TXT   v1-rsa-20261225._domainkey.fikrimdir.com → "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4dgwYE+vkf9pdDAt9IED/5qQiba/l67WL3azhzm7RVsEzceerR9cFFc4mAA/zQlp3B/IuSVFE43JFQ2L9g/SLou5Agojm7ZoQg3lYVkWIu2ndU3bfReRSy1OEm4KbDfaMujWrj5U6+MoutTdvSF4jnekwOC6OnpsjXLIVa2wv+gAUr3S5qZ8UfPsMLhzQIt7qHRUJxS3uDg7Pc5FNrwPxTxjPWG1Sb3Z5pHw1HCN1ByvfkxIzv+l5EMfE/tUtYzw2bG0qjWolqGyOXA29pbYKE8xO3EabS8l7QmMJzl3WnqFDJzKghcfXxRNECHSDP73ZQMFe+DxnqTSQhC9ZWyhhwIDAQAB"  ✓ Eklendi
 ```
 
 **thevetaris.com** — Cloudflare (farklı hesap — API erişimi yok, MANUEL ekle)
@@ -1157,8 +1157,8 @@ A     mail.thevetaris.com          →  135.125.223.43           ✓ Mevcut
 MX    thevetaris.com               →  mail.thevetaris.com  10  ✓ Mevcut
 TXT   thevetaris.com               →  "v=spf1 ip4:135.125.223.43 ~all"  ✓ Mevcut
 TXT   _dmarc.thevetaris.com        →  "v=DMARC1; p=reject;"  ✓ Mevcut
-TXT   v1-ed25519-20261225._domainkey.thevetaris.com → "v=DKIM1; k=ed25519; p=l/lS1ZERir1jLYPlcCY/GUgBEyCwn1ZiSEnGmNZcxhs="  ⚠ EKLENECEK
-TXT   v1-rsa-20261225._domainkey.thevetaris.com → "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4FGwM6736QWlI93ZF8RGrk+o8vkR4UoSl5nYSNndNtzmX2kGizuFN+5wh9dw8wMOsEZL8BJAmtljtIu4eRjwnFgH3wUQhehzOz8PnNNHErQjGBO9KwYsUOHKRlrn6ZLruLK6/NkhBz9VnGpb6hRnTkjCgeG9hJYmvcW+cf7q/GTjH6mVBs5PexfRvoetXafy6yiZfUYYPY1+dXlFirhiYsMJjAxRxlxJfh20YcUSqO4W6juKDD236xnNWjxGdUXiaetvwDVz5muwmSOjFCk472qjlz68IFvwWaU3owCz4hIX7WZ1nNdgAJIfYo9q+uKrb9sDM/S6JhrNmNkF/GRRuQIDAQAB"  ⚠ EKLENECEK
+TXT   v1-ed25519-20261225._domainkey.thevetaris.com → "v=DKIM1; k=ed25519; p=l/lS1ZERir1jLYPlcCY/GUgBEyCwn1ZiSEnGmNZcxhs="  ✓ Eklendi
+TXT   v1-rsa-20261225._domainkey.thevetaris.com → "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4FGwM6736QWlI93ZF8RGrk+o8vkR4UoSl5nYSNndNtzmX2kGizuFN+5wh9dw8wMOsEZL8BJAmtljtIu4eRjwnFgH3wUQhehzOz8PnNNHErQjGBO9KwYsUOHKRlrn6ZLruLK6/NkhBz9VnGpb6hRnTkjCgeG9hJYmvcW+cf7q/GTjH6mVBs5PexfRvoetXafy6yiZfUYYPY1+dXlFirhiYsMJjAxRxlxJfh20YcUSqO4W6juKDD236xnNWjxGdUXiaetvwDVz5muwmSOjFCk472qjlz68IFvwWaU3owCz4hIX7WZ1nNdgAJIfYo9q+uKrb9sDM/S6JhrNmNkF/GRRuQIDAQAB"  ✓ Eklendi
 ```
 
 ### 10.7 Gözlemlenebilirlik
